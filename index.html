@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.11.29.1"/>
+<meta name="sc-version" content="2026.11.29.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -55704,11 +55704,17 @@ async function dsStorageDownload(path, opts = {}) {
 
 async function dsStorageRemove(paths) {
   if (!paths.length) return new Response('[]', { status: 200 });
-  return sbStorageFetch(SUPA_URL + '/storage/v1/object/' + DS_BUCKET, {
-    method: 'DELETE',
-    headers: dsStorageHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ prefixes: paths })
-  });
+  // Storage 一次最多刪 1000 個,分批送;任何一批失敗就回傳那一批的結果
+  let last = null;
+  for (let i = 0; i < paths.length; i += 1000) {
+    last = await sbStorageFetch(SUPA_URL + '/storage/v1/object/' + DS_BUCKET, {
+      method: 'DELETE',
+      headers: dsStorageHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ prefixes: paths.slice(i, i + 1000) })
+    });
+    if (!last.ok && last.status !== 404) return last;
+  }
+  return last;
 }
 
 async function dsDbDirect(path, opts = {}) {
@@ -57790,7 +57796,17 @@ async function dsProcessCleanupQueue() {
       const queueResult = await dsDbDirect('/rest/v1/drawing_cleanup_queue?select=id,file_id,storage_key&order=requested_at&limit=100');
       if (!queueResult.ok || !Array.isArray(queueResult.data) || !queueResult.data.length) break;
       const rows = queueResult.data;
-      const storageResult = await dsStorageRemove(rows.map(row => row.storage_key).filter(Boolean));
+      // 佇列只記 PDF 本體;分段檔(part-00N)與每頁預覽圖(preview-pNNN.jpg)要從索引補算,否則會殘留在 Storage 佔空間
+      const qIds = rows.map(row => row.file_id).filter(id => /^[0-9a-f-]{36}$/i.test(String(id)));
+      const extra = [];
+      if (qIds.length) {
+        const fr = await dsDbDirect('/rest/v1/drawing_files?select=id,storage_key,storage_parts,page_count&id=in.(' + qIds.join(',') + ')');
+        (fr.ok && Array.isArray(fr.data) ? fr.data : []).forEach(f => {
+          if (Array.isArray(f.storage_parts)) f.storage_parts.forEach(part => { if (part && part.storage_key) extra.push(part.storage_key); });
+          if (f.storage_key) for (let i = 1; i <= (Number(f.page_count) || 0); i++) extra.push(dsPreviewPath(f, i));
+        });
+      }
+      const storageResult = await dsStorageRemove(Array.from(new Set([...rows.map(row => row.storage_key), ...extra].filter(Boolean))));
       if (!storageResult.ok && storageResult.status !== 404) { console.warn('圖面自動清理：Storage 刪除失敗', await storageResult.text()); break; }
       const fileIds = rows.map(row => row.file_id).filter(id => /^[0-9a-f-]{36}$/i.test(String(id)));
       if (fileIds.length) {
