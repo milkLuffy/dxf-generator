@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.11.27.5"/>
+<meta name="sc-version" content="2026.11.29.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -17698,7 +17698,7 @@ function egFillTemplate(D){
   // 工作表(分頁)名稱改為報表日期(民國點式,例 115.07.01)
   const wbPath='xl/workbook.xml';
   if(zip.file(wbPath)){ zip.file(wbPath, zip.file(wbPath).asText().replace(/(<sheet\b[^>]*\bname=")[^"]*(")/, '$1'+egRocDot(D.dateISO)+'$2')); }
-  return zip.generate({type:'blob', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  return zip.generate({type:'blob', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression:'DEFLATE'});
 }
 // ── 下載 Excel（自產版面,模板不可用時的後備）──
 function egDownloadXLSXPlain(){
@@ -31710,9 +31710,11 @@ async function inspBuildDocx(checked, ctx) {
   });
   doc.render(data);
   inspForceBlackZipText(doc.getZip());
+  // 一定要壓縮:沒加 compression 時 PizZip 用 STORE(不壓縮),每份申驗單約 700 KB,壓縮後約 1/10,存檔(inspection-reports)才不會吃光空間
   const out = doc.getZip().generate({
     type: 'blob',
-    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    compression: 'DEFLATE'
   });
   const ymd = String(today.getFullYear()) + String(today.getMonth()+1).padStart(2,'0') + String(today.getDate()).padStart(2,'0');
   const fname = (ctx.proj_no || '申驗單') + '_申驗單_' + ymd + '_' + docNo + (ctx.fnameSuffix || '') + '.docx';
@@ -38882,7 +38884,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
       var rlf=zip.file('word/_rels/settings.xml.rels');
       if(rlf){ var rx=rlf.asText().replace(/<Relationship\b[^>]*mailMergeSource[^>]*\/>/g,''); zip.file('word/_rels/settings.xml.rels',rx); }
     }catch(mmErr){ console.warn('移除合併列印設定失敗', mmErr); }
-    return zip.generate({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+    return zip.generate({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});
   }
   function downloadBlob(blob,fname){
     var url=URL.createObjectURL(blob);
@@ -54357,7 +54359,7 @@ window.lmBuild=async function(){
     }
     zip.file('word/document.xml',xml);
     zip.file('word/_rels/document.xml.rels',rels);
-    const blob=zip.generate({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+    const blob=zip.generate({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});
     const fname=docno+(sp?'(外勞)':'')+'.docx';
     const saved=await lmSaveDocx(blob,fname,proj);
     const openBtn=document.getElementById('lm-open-word-btn');
@@ -59351,7 +59353,7 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
       zip.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
       zip.folder('_rels').file('.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
       zip.folder('word').file('document.xml',doc);
-      var blob=zip.generate({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+      var blob=zip.generate({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'}),url=URL.createObjectURL(blob),a=document.createElement('a');
       a.href=url;a.download='姓名貼_'+new Date().toISOString().slice(0,10)+'.docx';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1000);nlSetStatus('✓ Word 已產生','ok');
     }catch(e){console.error(e);nlSetStatus('產生失敗：'+(e.message||e),'err');}
   };
