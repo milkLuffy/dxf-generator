@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.01.13"/>
+<meta name="sc-version" content="2026.12.01.14"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2661,7 +2661,11 @@ table.att-overview-grid tr.ov-grand td{background:var(--bg3);font-weight:700;bor
 .att-m-hol .att-m-opt{margin-left:8px;padding:4px 12px}
 .att-m-boss{border:1px solid var(--border-hi);border-radius:12px;padding:9px 11px;margin:8px 0;background:var(--bg3)}
 .att-m-boss .lbl{margin-bottom:7px}
-.att-m-boss input[type=number]{width:84px}
+.att-m-boss .att-m-opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}   /* 快速金額四格一列,自訂金額/元/清除整列在下面,不再零散換行 */
+.att-m-boss .att-m-opt{padding:0 4px;min-width:0}
+.att-m-boss .att-m-boss-custom{grid-column:1/-1;display:flex;align-items:center;gap:6px;min-width:0}
+.att-m-boss .att-m-boss-custom input[type=number]{flex:1 1 0;width:auto;min-width:0}
+.att-m-boss .att-m-boss-custom .att-m-opt{flex:none;padding:0 16px}
 /* ── 待審核提醒與審核彈窗(手機也要能審核)───────────────────── */
 .apv-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:690;display:flex;align-items:center;gap:10px;
   background:var(--bg2);border:1px solid var(--accent2);border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.4);
@@ -37239,9 +37243,9 @@ function attUpdateNavLabels(){
   const prevBtn=document.getElementById('att-nav-prev');
   const nextBtn=document.getElementById('att-nav-next');
   const todayBtn=document.getElementById('att-nav-today');
-  if(prevBtn) prevBtn.textContent='« 前一天（'+attWeekdayShort(prev)+'）';
-  if(nextBtn) nextBtn.textContent='後一天（'+attWeekdayShort(next)+'） »';
-  if(todayBtn) todayBtn.textContent='今日（'+attWeekdayShort(new Date())+'）';
+  if(prevBtn) prevBtn.textContent='« 前一天('+attWeekdayShort(prev)+')';   // 半形括號:手機三等分按鈕才放得下
+  if(nextBtn) nextBtn.textContent='後一天('+attWeekdayShort(next)+') »';
+  if(todayBtn) todayBtn.textContent='今日('+attWeekdayShort(new Date())+')';
 }
 
 function attRenderDailyGrid(){
@@ -38075,9 +38079,9 @@ function attMBossStrip(date){
       +(cur>0?' · <b style="color:var(--accent2)">'+attN(cur)+' 元</b>':' · 未登記')+'</div>'
     +'<div class="att-m-opts">'
       +attBossBentoQuick().map(v=>attMOpt(cur===v, v+'', 'attMBossBento('+v+')')).join('')
-      +'<input type="number" inputmode="numeric" step="1" min="0" value="'+(cur>0?attN(cur):'')
-        +'" placeholder="金額" onchange="attMBossBento(this.value)" aria-label="老闆便當金額"><span class="unit">元</span>'
-      +(cur>0?attMOpt(false,'清除','attMBossBento(0)'):'')
+      +'<span class="att-m-boss-custom"><input type="number" inputmode="numeric" step="1" min="0" value="'+(cur>0?attN(cur):'')
+        +'" placeholder="其他金額" onchange="attMBossBento(this.value)" aria-label="老闆便當金額"><span class="unit">元</span>'
+      +(cur>0?attMOpt(false,'清除','attMBossBento(0)'):'')+'</span>'
     +'</div></div>';
 }
 function attMBossBento(v){
@@ -62465,6 +62469,7 @@ async function ldDashPlan(){
   #page-attendance .dash-date-nav>.dash-nav-btn[onclick$="(0)"]{grid-column:auto;order:3}
   #page-attendance .dash-date-nav>.dash-nav-btn[onclick$="(1)"]{grid-column:auto;order:4}
   #page-attendance .dash-date-nav :is(.dash-nav-btn,.btn-add-new){width:100%;min-height:40px;padding:0 4px;font-size:14px;justify-content:center;white-space:nowrap}
+  #page-attendance .dash-date-nav>.dash-nav-btn{overflow:hidden;text-overflow:clip;font-size:13px;letter-spacing:-.02em}   /* 前一天(週一)等字不得凸出按鈕外 */
   #page-attendance .dash-date-nav>span[id]:not([id$="-label"]){text-align:center}
   /* 主頁月份:月份框佔兩欄,重新整理放同一列右邊 */
   #att-tab-main .dash-date-nav>.dash-date{grid-column:1/3}
