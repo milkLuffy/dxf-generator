@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.01.17"/>
+<meta name="sc-version" content="2026.12.01.18"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -307,6 +307,31 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .hz-preview.err,.hz-status.err{color:var(--danger)}
 .hz-input{background:var(--bg3);border:1px solid var(--border);border-radius:var(--rad);color:var(--text);font-family:var(--mono);font-size:16px;padding:10px 14px;outline:none;transition:border-color .15s}
 .hz-input:focus{border-color:var(--accent2)}
+.wi-rows{display:flex;flex-direction:column;gap:10px}
+.wi-row{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:var(--rad);background:var(--bg3)}
+.wi-name{min-width:210px;font-size:13px;color:var(--text2)}
+.wi-name b{font-family:var(--mono);color:var(--text);margin-left:4px}
+.wi-calc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--text2)}
+.wi-calc input{width:84px;height:38px;box-sizing:border-box;padding:0 10px;border:1px solid var(--border);border-radius:var(--rad);background:var(--bg2);color:var(--text);font:16px var(--mono);text-align:right}
+.wi-calc input:focus{border-color:var(--accent2);outline:none}
+.wi-total{font-family:var(--mono);font-size:20px;color:var(--accent2);min-width:44px;text-align:right}
+.wi-note{color:var(--text3);font-size:12px}
+.wi-layout{display:grid;grid-template-columns:minmax(0,520px) minmax(0,1fr);gap:16px;margin-top:18px;align-items:start}
+.wi-preview{max-width:520px;box-shadow:0 2px 10px rgba(0,0,0,.25);background:#fff}
+.wi-hist table{width:100%;border-collapse:collapse;font-size:13px}
+.wi-hist th,.wi-hist td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+.wi-hist th:first-child,.wi-hist td:first-child{text-align:left}
+.wi-hist th{color:var(--text3);font-weight:600;font-size:12px}
+.wi-hist tr[data-ym]{cursor:pointer}.wi-hist tr[data-ym]:hover td{background:var(--bg3)}
+.wi-hist tr.on td{color:var(--accent2);font-weight:600}
+@media(max-width:900px){.wi-layout{grid-template-columns:1fr}.wi-name{min-width:0;flex-basis:100%}}
+/* 盤點表(預覽與列印共用):底圖 1654×2338(200dpi A4),座標用百分比、字級用 cqw,螢幕縮小或列印 A4 都對得上 */
+.wi-sheet{position:relative;width:100%;aspect-ratio:1654/2338;container-type:inline-size;overflow:hidden;background:#fff;color:#000;font-family:"Times New Roman","PMingLiU","新細明體",serif}
+.wi-sheet>img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.wi-sheet .t{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;line-height:1}
+.wi-sheet .l{transform:translate(0,-50%)}
+.wi-sheet .box{position:absolute;background:#000}
+.wi-sheet .wipe{position:absolute;background:#fff}
 .hz-fieldlabel{font-family:var(--mono);font-size:11px;color:var(--text3);letter-spacing:.1em}
 .page-title{font-family:'Bebas Neue',sans-serif;font-size:32px;letter-spacing:.1em;color:var(--text);margin-bottom:24px}
 
@@ -3713,6 +3738,9 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
           <div class="nav-item" onclick="navTo('hazard')" id="nav-hazard">
             <span class="nav-icon">🖨️</span><span class="nav-label">列印危害告知</span>
           </div>
+          <div class="nav-item" onclick="navTo('weldinv')" id="nav-weldinv">
+            <span class="nav-icon">📦</span><span class="nav-label">每月焊材庫存盤點</span>
+          </div>
           <div class="nav-item" onclick="navTo('selfcheck')" id="nav-selfcheck">
             <span class="nav-icon">📋</span><span class="nav-label">自檢表產生器</span>
           </div>
@@ -3901,6 +3929,7 @@ window.normalizeFullWidth=function(value){
       'nav-sp':'<path d="M4 20 20 4M7 17l-2-2M11 13l-2-2M15 9l-2-2M3 21h18"/>',
       'nav-dxf':'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H3v-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V3h4v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/>',
       'nav-hazard':'<path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/><path d="M18 12h.01"/>',
+      'nav-weldinv':'<path d="M3 8l9-5 9 5v10l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v10"/><path d="M7.5 5.5l9 5"/>',
       'nav-selfcheck':'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h5"/><path d="m8.5 16.5 2 2 4.5-4.5"/>',
       'nav-namelabels':'<path d="M3 5h10l8 7-9 9-9-9z"/><circle cx="8" cy="10" r="1.5"/><path d="M13 8h4"/>',
       'nav-drawingsearch':'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 9h6M8 12h4"/>',
@@ -5771,6 +5800,53 @@ window.normalizeFullWidth=function(value){
     </div>
 
     <!-- 計價（管理員） -->
+    <div class="page" id="page-weldinv">
+      <div class="page-title">每月焊材庫存盤點</div>
+      <div class="proj-section">
+        <div class="section-label">① 盤點年月與日期</div>
+        <div class="proj-row" style="align-items:flex-end;gap:18px;flex-wrap:wrap">
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <label class="hz-fieldlabel">年 / 月（民國，例：115/12）</label>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button class="btn" onclick="weldInvShiftMonth(-1)" title="上一個月">‹ 上一個月</button>
+              <input type="text" id="wi-ym" class="hz-input" placeholder="115/12" oninput="weldInvYmChanged()" style="width:130px"/>
+              <button class="btn" onclick="weldInvShiftMonth(1)" title="下一個月">下一個月 ›</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <label class="hz-fieldlabel">盤點日期</label>
+            <input type="date" id="wi-date" class="hz-input" onchange="weldInvChanged()" style="width:180px"/>
+          </div>
+        </div>
+      </div>
+      <div class="proj-section" style="margin-top:16px">
+        <div class="section-label">② 盤點數量（單位：盒）</div>
+        <div class="wi-rows">
+          <div class="wi-row"><div class="wi-name">CO2包藥焊線 <b>KFX-71T 1.4</b></div>
+            <div class="wi-calc"><input type="number" inputmode="numeric" min="0" step="1" id="wi-kfx71-p" oninput="weldInvChanged()"/><span>棧板 × 72 盒 ＋</span><input type="number" inputmode="numeric" min="0" step="1" id="wi-kfx71-b" oninput="weldInvChanged()"/><span>盒 ＝</span><b class="wi-total" id="wi-kfx71-t">0</b><span>盒</span></div></div>
+          <div class="wi-row"><div class="wi-name">CO2包藥焊線 <b>KFX-81TN 1.4</b></div>
+            <div class="wi-calc"><input type="number" inputmode="numeric" min="0" step="1" id="wi-kfx81-p" oninput="weldInvChanged()"/><span>棧板 × 72 盒 ＋</span><input type="number" inputmode="numeric" min="0" step="1" id="wi-kfx81-b" oninput="weldInvChanged()"/><span>盒 ＝</span><b class="wi-total" id="wi-kfx81-t">0</b><span>盒</span></div></div>
+          <div class="wi-row"><div class="wi-name">AC焊條 <b>G83G 4.0</b></div>
+            <div class="wi-calc"><input type="number" inputmode="numeric" min="0" step="1" id="wi-g83g-b" oninput="weldInvChanged()"/><span>盒</span><span class="wi-note">（一棧板為 60 盒）</span></div></div>
+        </div>
+        <div class="hz-status" id="wi-status" style="margin-top:10px;font-family:var(--mono);font-size:13px;min-height:18px;color:var(--text2)"></div>
+      </div>
+      <div class="dxf-actions" style="margin-top:18px">
+        <button class="btn btn-gen" onclick="weldInvPrint()">▶ 產生盤點表 PDF</button>
+      </div>
+      <div class="wi-layout">
+        <div class="proj-section wi-prev-box">
+          <div class="section-label">預覽</div>
+          <div class="wi-preview" id="wi-preview"></div>
+        </div>
+        <div class="proj-section wi-hist-box">
+          <div class="section-label">歷史紀錄（點一列帶入）</div>
+          <div id="wi-hist"></div>
+        </div>
+      </div>
+      <div class="notice-bar" style="margin-top:16px"><strong>說明：</strong>底圖是蓋好印章的空白盤點表，原本的表格內容不會變動。系統只會在上面填入月份、勾選「鎮山」（黑框）、三種焊材的盒數與盤點日期；年份不是 115 時才會蓋掉原本印的 115，改成你填的年份。數量輸入後會自動儲存，一個月一筆。產生 PDF 時會跳出列印視窗，在「目的地」選「另存為 PDF」即可。</div>
+    </div>
+
     <div class="page" id="page-pricing">
       <div class="page-title">計價</div>
       <div class="proj-section">
@@ -15344,6 +15420,7 @@ const PAGE_META=[
   {k:'beveljig',     label:'削翼靠磨',       sec:'tools'},
   {k:'dxf',          label:'水電靠模生產器', sec:'tools'},
   {k:'hazard',       label:'列印危害告知',   sec:'tools'},
+  {k:'weldinv',      label:'每月焊材庫存盤點',sec:'tools'},
   {k:'selfcheck',    label:'自檢表產生器',   sec:'tools'},
   {k:'namelabels',   label:'製作姓名條',     sec:'tools'},
   {k:'drawingsearch',label:'圖面快搜',       sec:'tools'},
@@ -15710,6 +15787,113 @@ window.addEventListener('resize', ()=>{
 // Esc 關閉抽屜
 window.addEventListener('keydown', e=>{ if(e.key==='Escape') closeNav(); });
 
+// ── 每月焊材庫存盤點(工具):蓋好章的空白表當底圖,只疊上 月份/鎮山黑框/三種焊材盒數/盤點日期 ──
+// 底圖 assets/forms/weld-inventory-blank.jpg = 200dpi A4 掃描(1654×2338),下面座標都是底圖像素。
+const WI_IMG='assets/forms/weld-inventory-blank.jpg', WI_W=1654, WI_H=2338, WI_BASE_YEAR=115;
+const WI_ITEMS=[{k:'kfx71',per:72,y:861.5},{k:'kfx81',per:72,y:1611.5},{k:'g83g',per:0,y:1687}];   // 數量欄中心 y(KFX-71T 1.4 / KFX-81TN 1.4 / G83G)
+let wiRows=[], wiLoaded=false, wiSaveT=null, wiCur=null;
+function wiParseYM(v){ const m=String(v||'').trim().match(/^(\d{2,3})\s*[\/\-\.]\s*(\d{1,2})$/); if(!m) return null; const y=+m[1], mo=+m[2]; return (y>0&&mo>=1&&mo<=12)?{y,m:mo}:null; }
+function wiYmStr(o){ return o.y+'/'+String(o.m).padStart(2,'0'); }
+function wiNum(id){ const v=parseInt((document.getElementById(id)||{}).value,10); return isFinite(v)&&v>0?v:0; }
+function wiRead(){
+  const ym=wiParseYM(document.getElementById('wi-ym').value);
+  const data={kfx71:{p:wiNum('wi-kfx71-p'),b:wiNum('wi-kfx71-b')},kfx81:{p:wiNum('wi-kfx81-p'),b:wiNum('wi-kfx81-b')},g83g:{b:wiNum('wi-g83g-b')}};
+  return {ym, date:document.getElementById('wi-date').value||'', data};
+}
+function wiTotal(it,d){ const x=d&&d[it.k]||{}; return (it.per?(+x.p||0)*it.per:0)+(+x.b||0); }
+function wiPct(v,full){ return (v/full*100).toFixed(3)+'%'; }
+function wiSheetHtml(st,imgSrc){
+  const ym=st.ym, t=(cls,x,y,txt,cqw)=>'<span class="t'+(cls?' '+cls:'')+'" style="left:'+wiPct(x,WI_W)+';top:'+wiPct(y,WI_H)+';font-size:'+cqw+'cqw">'+esc(txt)+'</span>';
+  let h='<div class="wi-sheet"><img src="'+imgSrc+'" alt="">';
+  if(ym){
+    if(ym.y!==WI_BASE_YEAR) h+='<div class="wipe" style="left:'+wiPct(598,WI_W)+';top:'+wiPct(190,WI_H)+';width:'+wiPct(74,WI_W)+';height:'+wiPct(54,WI_H)+'"></div>'+t('',634,216,String(ym.y),3.1);   // 年份不是 115 才蓋掉原本印的年份
+    h+=t('',814,216,String(ym.m),3.1);
+  }
+  h+='<div class="box" style="left:'+wiPct(1233,WI_W)+';top:'+wiPct(256,WI_H)+';width:'+wiPct(22,WI_W)+';height:'+wiPct(25,WI_H)+'"></div>';   // 鎮山:黑框
+  WI_ITEMS.forEach(it=>{ const n=wiTotal(it,st.data); if(n>0) h+=t('',1083,it.y,String(n),1.85); });
+  if(st.date){ const d=new Date(st.date+'T00:00:00'); if(!isNaN(d)) h+=t('l',1022,2047,(d.getMonth()+1)+'/'+d.getDate(),1.85); }
+  return h+'</div>';
+}
+function wiRender(){
+  const st=wiRead();
+  WI_ITEMS.forEach(it=>{ const el=document.getElementById('wi-'+it.k+'-t'); if(el) el.textContent=wiTotal(it,st.data); });
+  const pv=document.getElementById('wi-preview'); if(pv) pv.innerHTML=wiSheetHtml(st,WI_IMG);
+  wiRenderHist();
+}
+function wiRenderHist(){
+  const el=document.getElementById('wi-hist'); if(!el) return;
+  if(!wiLoaded){ el.innerHTML='<div class="empty-state" style="padding:12px">載入中…</div>'; return; }
+  if(!wiRows.length){ el.innerHTML='<div class="empty-state" style="padding:12px">還沒有盤點紀錄</div>'; return; }
+  const cur=wiParseYM(document.getElementById('wi-ym').value), ck=cur?wiYmStr(cur):'';
+  el.innerHTML='<table><thead><tr><th>年月</th><th>盤點日期</th><th>KFX-71T 1.4</th><th>KFX-81TN 1.4</th><th>G83G</th></tr></thead><tbody>'+
+    wiRows.map(r=>{ const k=wiYmStr({y:r.roc_year,m:r.month}), d=r.count_date?r.count_date.slice(5).replace('-','/'):'—';
+      return '<tr data-ym="'+k+'"'+(k===ck?' class="on"':'')+' onclick="weldInvPick(\''+k+'\')"><td>'+k+'</td><td>'+d+'</td>'+WI_ITEMS.map(it=>'<td>'+(wiTotal(it,r.data)||'—')+'</td>').join('')+'</tr>'; }).join('')+'</tbody></table>';
+}
+function wiFill(ym){
+  const r=wiRows.find(x=>x.roc_year===ym.y&&x.month===ym.m), d=(r&&r.data)||{};
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v?v:''; };
+  set('wi-kfx71-p',d.kfx71&&d.kfx71.p); set('wi-kfx71-b',d.kfx71&&d.kfx71.b);
+  set('wi-kfx81-p',d.kfx81&&d.kfx81.p); set('wi-kfx81-b',d.kfx81&&d.kfx81.b);
+  set('wi-g83g-b',d.g83g&&d.g83g.b);
+  const de=document.getElementById('wi-date');
+  if(r&&r.count_date) de.value=r.count_date;
+  else { const t=new Date(), last=new Date(ym.y+1911,ym.m,0); const use=(t.getFullYear()-1911===ym.y&&t.getMonth()+1===ym.m)?t:last; de.value=use.getFullYear()+'-'+String(use.getMonth()+1).padStart(2,'0')+'-'+String(use.getDate()).padStart(2,'0'); }
+  wiCur=wiYmStr(ym);
+  wiStatus(r?'已載入 '+wiCur+' 的盤點紀錄'+(r.updated_name?'（'+r.updated_name+'）':''):'新的月份，輸入後自動儲存','');
+  wiRender();
+}
+function wiStatus(msg,cls){ const el=document.getElementById('wi-status'); if(el){ el.textContent=msg; el.className='hz-status'+(cls?' '+cls:''); } }
+async function wiLoad(){
+  const r=await sbFetch('/rest/v1/weld_inventory?select=roc_year,month,count_date,data,updated_name,updated_at&order=roc_year.desc,month.desc');
+  wiRows=r.ok&&Array.isArray(r.data)?r.data:[]; wiLoaded=true;
+  if(!r.ok) wiStatus('讀取盤點紀錄失敗('+r.status+')','err');
+}
+window.weldInvInit=async function(){
+  const ymEl=document.getElementById('wi-ym');
+  const ro=pagePerm('weldinv')!=='edit';
+  document.querySelectorAll('#page-weldinv .wi-calc input,#wi-date').forEach(el=>el.disabled=ro);
+  wiRender();
+  await wiLoad();
+  if(!ymEl.value){ const t=new Date(); ymEl.value=wiYmStr({y:t.getFullYear()-1911,m:t.getMonth()+1}); }
+  const ym=wiParseYM(ymEl.value); if(ym) wiFill(ym); else wiRender();
+};
+window.weldInvYmChanged=function(){ const ym=wiParseYM(document.getElementById('wi-ym').value); if(!ym){ wiStatus('請輸入正確格式，例如 115/12','err'); return; } if(wiYmStr(ym)!==wiCur){ weldInvFlush(); wiFill(ym); } };
+window.weldInvShiftMonth=function(n){
+  const el=document.getElementById('wi-ym'); const ym=wiParseYM(el.value)||{y:new Date().getFullYear()-1911,m:new Date().getMonth()+1};
+  const d=new Date(ym.y+1911,ym.m-1+n,1); el.value=wiYmStr({y:d.getFullYear()-1911,m:d.getMonth()+1}); weldInvYmChanged();
+};
+window.weldInvPick=function(k){ document.getElementById('wi-ym').value=k; weldInvYmChanged(); };
+window.weldInvChanged=function(){ wiRender(); if(pagePerm('weldinv')!=='edit') return; clearTimeout(wiSaveT); wiStatus('輸入中…',''); wiSaveT=setTimeout(weldInvFlush,700); };
+window.weldInvFlush=async function(){
+  if(!wiSaveT) return; clearTimeout(wiSaveT); wiSaveT=null;
+  const st=wiRead(); if(!st.ym||wiYmStr(st.ym)!==wiCur) return;
+  const row={roc_year:st.ym.y,month:st.ym.m,count_date:st.date||null,data:st.data,updated_name:(currentUser&&currentUser.name)||null,updated_at:new Date().toISOString()};
+  const r=await sbFetch('/rest/v1/weld_inventory?on_conflict=roc_year,month',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(row)});
+  if(!r.ok){ wiStatus('✗ 儲存失敗('+r.status+')，請稍後再試','err'); return; }
+  const i=wiRows.findIndex(x=>x.roc_year===row.roc_year&&x.month===row.month);
+  if(i>=0) wiRows[i]=Object.assign({},wiRows[i],row); else { wiRows.push(row); wiRows.sort((a,b)=>(b.roc_year-a.roc_year)||(b.month-a.month)); }
+  wiStatus('✓ 已儲存 '+wiCur,'ok'); wiRenderHist();
+};
+window.weldInvPrint=async function(){
+  const st=wiRead();
+  if(!st.ym){ wiStatus('✗ 請先輸入正確的年月，例如 115/12','err'); return; }
+  await weldInvFlush();
+  const src=new URL(WI_IMG,location.href).href;
+  const css='@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{margin:0;padding:0;background:#fff}'+
+    '.wi-sheet{position:relative;width:210mm;height:297mm;container-type:inline-size;overflow:hidden;background:#fff;color:#000;font-family:"Times New Roman","PMingLiU","新細明體",serif}'+
+    '.wi-sheet>img{position:absolute;inset:0;width:100%;height:100%;display:block}.wi-sheet .t{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;line-height:1}.wi-sheet .l{transform:translate(0,-50%)}'+
+    '.wi-sheet .box{position:absolute;background:#000}.wi-sheet .wipe{position:absolute;background:#fff}'+
+    '@media screen{body{background:#525659}.wi-sheet{margin:10px auto;box-shadow:0 2px 8px rgba(0,0,0,.4)}}';
+  const title=st.ym.y+'年'+String(st.ym.m).padStart(2,'0')+'月焊材庫存量盤點';
+  const w=window.open('','_blank');
+  if(!w){ wiStatus('✗ 視窗被瀏覽器封鎖，請允許彈出視窗後再試','err'); return; }
+  w.document.open(); w.document.write('<!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><title>'+esc(title)+'</title><style>'+css+'</style></head><body>'+wiSheetHtml(st,src)+'</body></html>'); w.document.close();
+  const img=w.document.querySelector('img');
+  const fire=()=>setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },300);
+  if(img&&!img.complete){ img.onload=fire; img.onerror=fire; } else fire();
+  wiStatus('✓ 已開啟列印視窗 — 請在列印對話框選「另存為 PDF」','ok');
+};
+
 function navTo(page, viewState) {
   window._scNavCount=(window._scNavCount||0)+1;   // 推播開啟時判斷「App 已經在某一頁了嗎」
   if(pagePerm(page)==='hide'){          // 無權限的頁面:改導向第一個可見頁,避免空白畫面
@@ -15757,6 +15941,7 @@ function navTo(page, viewState) {
   if(page==='layout') layoutInit();
   if(page==='daily') loadDaily();
   if(page==='hazard') hazardInit();
+  if(page==='weldinv') weldInvInit();
   if(page==='multilevel') maInit(viewState&&viewState.page===page?viewState:null);
   if(page==='selfcheck') selfcheckInit();
   if(page==='drawingsearch') drawingSearchInit();
