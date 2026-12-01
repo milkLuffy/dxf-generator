@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.01.15"/>
+<meta name="sc-version" content="2026.12.01.16"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -351,6 +351,9 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .pr-zbtn{font-family:var(--mono);font-size:13px;font-weight:600;padding:7px 14px;border:1px solid var(--border);background:var(--bg2);color:var(--text2);border-radius:8px;cursor:pointer;white-space:nowrap;transition:all .12s}
 .pr-zbtn:hover{border-color:var(--accent2);color:var(--text)}
 .pr-zbtn.active{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.pr-zbtn-alt{border-style:dashed;opacity:.7;font-weight:500}
+.pr-zbtn-alt small{margin-left:6px;font-family:var(--sans);font-size:11px;color:var(--text3)}
+.pr-zbtn-alt:disabled{cursor:default}
 .pr-basic-wrap{overflow-x:auto}
 .pr-basic{border-collapse:collapse;font-family:var(--mono);font-size:13px}
 .pr-basic th,.pr-basic td{border:1px solid var(--border);padding:6px 10px}
@@ -5770,7 +5773,7 @@ window.normalizeFullWidth=function(value){
     <div class="page" id="page-pricing">
       <div class="page-title">計價</div>
       <div class="proj-section">
-        <div class="section-label">① 選擇工程（工程區依代號尾字自動分類：G 大樑 · B 小樑 · C 柱 · 其餘雜項；含「水電」者歸大小樑水電）</div>
+        <div class="section-label">① 選擇工程（工程區依代號尾字自動分類：G 大樑 · B 小樑 · C 柱 · P 小柱（可選用柱子或雜項計價，預設柱子）· 其餘雜項；含「水電」者歸大小樑水電）</div>
         <div class="ov-neg-seg" style="margin-bottom:8px">
           <button class="ov-neg-btn active" id="pr-flt-open" onclick="pricingSetFilter('open')">未議價</button>
           <button class="ov-neg-btn" id="pr-flt-done" onclick="pricingSetFilter('done')">已議價（唯讀）</button>
@@ -39220,7 +39223,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
   function S(){ var k=PICK[CAT]; return k?SHEETS[k]:null; }
   function curDual(){ var g=curGroup(); return !!(g&&g.dual); }
 
-  // 工程區代號尾字分類：G 大樑 / B 小樑 / C 柱 / 含「水電」歸水電 / 其餘雜項
+  // 工程區代號尾字分類：G 大樑 / B 小樑 / C 柱 / P 小柱 / 含「水電」歸水電 / 其餘雜項
   function classifyZone(code){
     code=String(code||'').trim();
     if(/水電/.test(code)) return 'U';
@@ -39228,9 +39231,11 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     if(last==='G') return 'G';
     if(last==='B') return 'B';
     if(last==='C') return 'C';
+    if(last==='P') return 'P';
     return 'X';
   }
-  function catOfLast(last){ return (last==='G'||last==='B')?'beam':last==='C'?'col':last==='X'?'misc':null; }
+  // 小柱(P)每區自己選用柱子或雜項計價(zones.price_as,空白＝柱子);同一區只會出現在其中一個分頁可選,不會重複計價
+  function catOfZone(z){ var l=z.last; if(l==='P') return z.price_as==='misc'?'misc':'col'; return (l==='G'||l==='B')?'beam':l==='C'?'col':l==='X'?'misc':null; }
 
   // 預設項目
   function singleFromRaw(field){   // 單一欄：以 RAW 的 bg 或 sb 當單價；該側不適用者略過
@@ -39317,15 +39322,18 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
   function sumZones(list,field){ var s=0; list.forEach(function(z){ s+=num(z[field]); }); return s; }
 
   // 依「未議價」工程區分組；beam/柱依代號前綴分組，雜項則每一區各自一組，交由使用者自由複選。
+  var ALT_P={misc:[],col:[]};   // 分頁 -> 在另一個分頁計價的小柱
   function computeGroups(){
-    GROUPS={beam:[],misc:[],col:[]};
+    GROUPS={beam:[],misc:[],col:[]}; ALT_P={misc:[],col:[]};
     var byKey={};
     ZONES.forEach(function(z){
       // 一般模式只收未議價;唯讀檢視只收已議價;解鎖重新議價時兩種都收
       if(PR_VIEW_ONLY ? !z.neg : (z.neg && !PR_UNLOCKED)) return;
-      var cat=catOfLast(z.last); if(!cat) return;    // 'U' 水電不列
+      var cat=catOfZone(z); if(!cat) return;    // 'U' 水電不列
+      if(z.last==='P') (ALT_P[cat==='col'?'misc':'col']).push(z);   // 另一個分頁顯示「目前用 X 計價」可切換
       var key=cat==='misc'
         ? 'misc|zone|'+z.id                          // 雜項不可預先綁組：每區各一顆按鈕
+        : z.last==='P' ? 'col|'+z.code               // 小柱自成一組,不跟同前綴的 C 柱合併(舊存檔的 key 才不會變)
         : cat+'|'+z.code.slice(0,-1);                // 大小樑/柱：前綴＝代號去尾字
       (byKey[key]||(byKey[key]=[])).push(z);
     });
@@ -39334,7 +39342,8 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
       var zones=byKey[key], cat=key.split('|')[0], prefix=key.split('|').slice(1).join('|');
       zones.sort(function(a,b){ var ra=rank[a.last]==null?9:rank[a.last], rb=rank[b.last]==null?9:rank[b.last]; return ra-rb || String(a.code).localeCompare(String(b.code),undefined,{numeric:true}); });
       var hasG=zones.some(function(z){return z.last==='G';}), hasB=zones.some(function(z){return z.last==='B';});
-      var typeWord = cat==='beam' ? ((hasG&&hasB)?'大小樑':hasG?'大樑':'小樑') : cat==='col' ? '柱' : '雜項';
+      var isP=zones.every(function(z){return z.last==='P';});
+      var typeWord = cat==='beam' ? ((hasG&&hasB)?'大小樑':hasG?'大樑':'小樑') : isP ? '小柱' : cat==='col' ? '柱' : '雜項';
       var label=zones.map(function(z){return z.code;}).join('.')+typeWord;
       var dual = cat==='beam' && hasG && hasB;
       var G=zones.filter(function(z){return z.last==='G';}), B=zones.filter(function(z){return z.last==='B';});
@@ -39774,7 +39783,8 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     PR_VIEW_ONLY = !PR_UNLOCKED && (PR_FILTER==='done' || (!!PR_PRICED[pid] && !PR_UNPRICED[pid]));
     tabsEl.style.display='none';
     sheetEl.innerHTML='<div class="empty-state">載入工程區與構件資料中…</div>';
-    var zr=await sbFetch('/rest/v1/zones?select=id,zone_code,unit_price,util_proc_code,util_weight_kg,util_price,price_note,status&project_id=eq.'+pid+'&order=zone_code');
+    var zr=await sbFetch('/rest/v1/zones?select=id,zone_code,unit_price,util_proc_code,util_weight_kg,util_price,price_note,status,price_as&project_id=eq.'+pid+'&order=zone_code');
+    if(!zr.ok) zr=await sbFetch('/rest/v1/zones?select=id,zone_code,unit_price,util_proc_code,util_weight_kg,util_price,price_note,status&project_id=eq.'+pid+'&order=zone_code');   // price_as 欄位還沒建時退回舊查詢
     var zs=Array.isArray(zr.data)?zr.data:[];
     // 轉包工程區整區不計價:不列工程區按鈕、也不抓它的構件公斤/支數
     var zsAll=zs.length; zs=zs.filter(function(z){ return !zIsSub(z); }); PR_SUB_HIDDEN=zsAll-zs.length;
@@ -39798,7 +39808,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
       var a=byZone[z.id]||{kg:0,cnt:0};
       return {id:z.id, code:z.zone_code||'', last:classifyZone(z.zone_code), kg:a.kg, cnt:a.cnt,
         util_proc_code:z.util_proc_code||'', util_weight_kg:num(z.util_weight_kg), util_price:(z.util_price==null?null:Number(z.util_price)),
-        unit_price:(z.unit_price==null?null:Number(z.unit_price)), price_note:z.price_note||'', neg:zNegotiated(z)};
+        unit_price:(z.unit_price==null?null:Number(z.unit_price)), price_note:z.price_note||'', price_as:z.price_as||'', neg:zNegotiated(z)};
     });
     IMPORTED_QTY={};
     var qr=await sbFetchAll('/rest/v1/pricing_zone_items?select=zone_id,item_name,qty&project_id=eq.'+pid);
@@ -39831,6 +39841,24 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     CAT=cat;
     Object.keys(CATS).forEach(function(c){ var b=document.getElementById('prtab-'+c); if(b) b.classList.toggle('active', c===cat); });
     pricingRender();
+  };
+  // 小柱改用柱子/雜項計價:寫回 zones.price_as,兩個分頁的選取都清掉重來(避免同一區同時在兩張表)
+  window.pricingSetPAs=async function(zid,toCat){
+    if(PR_VIEW_ONLY) return;
+    var z=ZONES.find(function(x){return String(x.id)===String(zid);}); if(!z||z.last!=='P') return;
+    var cur=z.price_as==='misc'?'misc':'col'; if(cur===toCat) return;
+    if(!await uiConfirm('把「'+z.code+'」小柱改用「'+CATS[toCat].label+'」計價？\n\n原本「'+CATS[cur].label+'」計價表裡這區填過的數字會保留(改回來還在),但不會列入報價。')) return;
+    flushSync();
+    var r=await sbFetch('/rest/v1/zones?id=eq.'+z.id,{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({price_as:toCat})});
+    if(!r.ok){ alert('切換失敗：'+(r.status===400?'資料庫還沒有 price_as 欄位':'請稍後再試')+'('+r.status+')'); return; }
+    z.price_as=toCat;
+    computeGroups();
+    var gk=toCat==='misc'?'misc|zone|'+z.id:'col|'+z.code, ok=function(k){ return !!(GROUPS[k.split('|')[0]]||[]).find(function(g){return g.key===k;}); };
+    MISC_PICK=MISC_PICK.filter(ok); COL_PICK=COL_PICK.filter(ok);
+    rebuildMiscGroup(); rebuildColGroup();
+    CAT=toCat;
+    Object.keys(CATS).forEach(function(c){ var b=document.getElementById('prtab-'+c); if(b) b.classList.toggle('active', c===toCat); });
+    pricingPickGroup(toCat,gk);
   };
   window.pricingPickGroup=function(cat,key){
     flushSync();
@@ -39912,16 +39940,24 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
 
   // ── 渲染 ──
   function fld(id,label,val,ro){ return '<div class="pr-field"><label>'+label+'</label><input id="'+id+'" '+(ro?'readonly':'oninput="pricingRecalc()"')+' value="'+escAttr(val==null?'':val)+'"></div>'; }
+  function altPHtml(cat){
+    var other=cat==='col'?'雜項':'柱子';
+    return (ALT_P[cat]||[]).map(function(z){
+      var ro=PR_VIEW_ONLY;
+      return '<button class="pr-zbtn pr-zbtn-alt"'+(ro?' disabled':'')+' title="'+escAttr(z.code+' 小柱目前用'+other+'計價'+(ro?'':',按一下改用'+CATS[cat].label+'計價'))+'" onclick="pricingSetPAs('+z.id+',\''+cat+'\')">'+esc(z.code)+'小柱<small>用'+other+'計價'+(ro?'':' · 改用'+CATS[cat].label)+'</small></button>';
+    }).join('');
+  }
   function groupsBar(cat){
     var gs=GROUPS[cat]||[];
-    if(!gs.length) return '<div class="pr-zones"><span class="pr-zempty">（此工程沒有'+(PR_VIEW_ONLY?'已':PR_UNLOCKED?'':'未')+'議價的「'+esc(CATS[cat].label)+'」工程區）</span></div>';
+    var alt=altPHtml(cat);
+    if(!gs.length) return '<div class="pr-zones">'+(alt?'選擇工程區：'+alt:'')+'<span class="pr-zempty">（此工程沒有'+(PR_VIEW_ONLY?'已':PR_UNLOCKED?'':'未')+'議價的「'+esc(CATS[cat].label)+'」工程區）</span></div>';
     var btns=gs.map(function(g){
       var picks=cat==='misc'?MISC_PICK:(cat==='beam'?BEAM_PICK:COL_PICK);
       var active=picks.indexOf(g.key)>=0;
       return '<button class="pr-zbtn'+(active?' active':'')+'" onclick="pricingPickGroup(\''+cat+'\',\''+escAttr(g.key)+'\')">'+esc(g.label)+'</button>';
     }).join('');
     var hint='<span class="pr-auto-hint">可複選；再按一次取消，選到的工程區會一起報價</span>';
-    return '<div class="pr-zones">選擇工程區：'+btns+hint+'</div>';
+    return '<div class="pr-zones">選擇工程區：'+btns+alt+hint+'</div>';
   }
   function inp(id,val,ro){ return '<input id="'+id+'" '+(ro?'readonly class="pr-ro"':'oninput="pricingRecalc()"')+' value="'+escAttr(val==null?'':val)+'">'; }
   // 柱子仍用單欄基本資料卡（大小樑/雜項改用 cardHTML 卡片）
@@ -51640,13 +51676,15 @@ let PM_PRICING_CTX=null;
 const PM_PRICING_MIGRATION_MSG='計價核對資料表尚未建立。請先在 Supabase SQL Editor 執行 pricing_import_migration.sql，再重試。';
 const PM_PRICING_ITEMS=['剪力釘數5-10元','剪力釘數(/支)','續接器','續接器(/顆)','扭斷螺絲','繫桿(/支)(含鑽孔*2)'];
 // 品名分類 → 預設計價項目(柱區 C 結尾的剪力釘、續接器走柱子表;樑的續接器對單價表的「續接器」)。瓷罩、普通六角螺栓不計價,回傳 null 直接不列。
+// 柱區:C 結尾;P 結尾的小柱預設也算柱,除非計價頁選了「用雜項計價」(zones.price_as='misc')
+function pmIsColZone(zone,db){ return /C$/i.test(zone) || (/P$/i.test(zone) && !(db&&db.price_as==='misc')); }
 function pmPricingKind(item){
   const s=String(item||'');
   if(/瓷罩|磁罩/.test(s)&&!/剪力釘/.test(s)) return null;
   if(/六角螺栓/.test(s)) return null;
   if(/防爆拉桿/.test(s)) return {kind:'防爆拉桿',target:'繫桿(/支)(含鑽孔*2)',use:true};
-  if(/剪力釘/.test(s)) return {kind:'剪力釘',target:zone=>/C$/i.test(zone)?'剪力釘數(/支)':'剪力釘數5-10元',use:true};
-  if(/續接器/.test(s)) return {kind:'續接器',target:zone=>/C$/i.test(zone)?'續接器(/顆)':'續接器',use:true};
+  if(/剪力釘/.test(s)) return {kind:'剪力釘',target:(zone,db)=>pmIsColZone(zone,db)?'剪力釘數(/支)':'剪力釘數5-10元',use:true};
+  if(/續接器/.test(s)) return {kind:'續接器',target:(zone,db)=>pmIsColZone(zone,db)?'續接器(/顆)':'續接器',use:true};
   if(/鎖斷螺栓|扭斷/.test(s)) return {kind:'扭斷螺栓',target:'扭斷螺絲',use:true};
   return {kind:pmReasonItem(s)||s||'（未命名）',target:'',use:false};
 }
@@ -51768,10 +51806,10 @@ async function pmRenderPricingReview(){
   if(PM_PRICING_CTX!==ctx||ctx.proj!==sel) return;
   const projMap={}; (pr.ok&&Array.isArray(pr.data)?pr.data:[]).forEach(p=>{ projMap[String(p.proj_num||'').trim().toUpperCase()]=p; });
   const ids=Object.values(projMap).map(p=>p.id);
-  const zr=ids.length?await sbFetch('/rest/v1/zones?select=id,zone_code,project_id&project_id='+encodeURIComponent('in.('+ids.join(',')+')')+'&order=zone_code'):{ok:true,data:[]};
+  const zr=ids.length?await sbFetch('/rest/v1/zones?select=id,zone_code,project_id,price_as&project_id='+encodeURIComponent('in.('+ids.join(',')+')')+'&order=zone_code'):{ok:true,data:[]};
   if(PM_PRICING_CTX!==ctx||ctx.proj!==sel) return;
   const zoneMap={}; (zr.ok&&Array.isArray(zr.data)?zr.data:[]).forEach(z=>{ zoneMap[z.project_id+'\u0001'+String(z.zone_code||'').trim().toUpperCase()]=z; });
-  lines.forEach(l=>{ l.project=projMap[l.proj.toUpperCase()]||null; l.db=l.project?(zoneMap[l.project.id+'\u0001'+l.zone]||null):null; l.qty=pmRound2(l.qty); l.target=typeof l.def.target==='function'?l.def.target(l.zone):l.def.target; });
+  lines.forEach(l=>{ l.project=projMap[l.proj.toUpperCase()]||null; l.db=l.project?(zoneMap[l.project.id+'\u0001'+l.zone]||null):null; l.qty=pmRound2(l.qty); l.target=typeof l.def.target==='function'?l.def.target(l.zone,l.db):l.def.target; });
   ctx.lines=lines;
   const gk=l=>l.proj+'\u0001'+l.zone, zoneSpan={}; lines.forEach(l=>{zoneSpan[gk(l)]=(zoneSpan[gk(l)]||0)+1;});
   const seen={};
