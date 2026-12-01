@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.01.8"/>
+<meta name="sc-version" content="2026.12.01.9"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -539,6 +539,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .dash-staff-mix span{font-size:11px;line-height:1.5;padding:0 5px;border-radius:5px;white-space:nowrap;background:rgba(59,130,246,.12);color:var(--accent2)}
 .dash-staff-mix span b{font-family:var(--mono);font-weight:600}
 .dash-staff-mix em{font-style:normal}
+.dash-staff-mix span[data-tip]{cursor:help}
+.dash-staff-tip{position:fixed;z-index:9000;display:none;pointer-events:none;padding:4px 8px;border-radius:6px;background:var(--text);color:var(--bg);font-size:12px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .dash-staff-mix span.fw{background:rgba(234,179,8,.16);color:var(--yellow)}
 .dash-staff-mix span.of{background:var(--bg3);color:var(--text2)}
 @container (max-width:185px){.dash-staff-mix em{display:none}.dash-staff-mix{gap:0 6px;margin-top:3px}.dash-staff-mix span,.dash-staff-mix span.fw,.dash-staff-mix span.of{padding:0;background:none;line-height:1.35}}
@@ -17821,22 +17823,31 @@ document.addEventListener('keydown',function(e){
 // ── Dashboard ──
 // 員工人數旁的各類人數:辦公人員→辦公室;自有外勞/長榮外勞分開;其餘(本工)依職稱 西工/焊工(顯示電焊)/研磨。
 // 各類互不重疊,加起來 = 員工人數;分不到類的才多一格「其他」
-function dashRenderStaffMix(list){
+function dashRenderStaffMix(list, todayNames){
   const el=document.getElementById('stat-staff-mix'); if(!el) return;
   const n={西工:0,電焊:0,研磨:0,自有外勞:0,長榮外勞:0,辦公室:0,其他:0};
+  const t={西工:0,電焊:0,研磨:0,自有外勞:0,長榮外勞:0,辦公室:0,其他:0};   // 今日出勤(出勤回報當天有工數或加班)
+  const todaySet=new Set([...(todayNames||[])].map(x=>String(x||'').trim()));
   (list||[]).forEach(s=>{
     const dept=String(s.department||'').trim(), role=String(s.role||'').trim();
-    if(dept==='辦公人員') n.辦公室++;
-    else if(/長榮/.test(dept)) n.長榮外勞++;
-    else if(/外勞/.test(dept)) n.自有外勞++;
-    else if(/西工/.test(role)) n.西工++;
-    else if(/焊/.test(role)) n.電焊++;
-    else if(/研磨/.test(role)) n.研磨++;
-    else n.其他++;
+    const k0=dept==='辦公人員'?'辦公室':/長榮/.test(dept)?'長榮外勞':/外勞/.test(dept)?'自有外勞':/西工/.test(role)?'西工':/焊/.test(role)?'電焊':/研磨/.test(role)?'研磨':'其他';
+    n[k0]++;
+    if(todaySet.has(String(s.name||'').trim())) t[k0]++;
   });
   const cls={自有外勞:'fw',長榮外勞:'fw',辦公室:'of',其他:'of'};
   el.innerHTML=Object.keys(n).filter(k=>k!=='其他'||n[k]>0)
-    .map(k=>'<span'+(cls[k]?' class="'+cls[k]+'"':'')+'>'+k.replace('外勞','<em>外勞</em>')+' <b>'+n[k]+'</b></span>').join('');   // 卡片太窄時藏「外勞」二字 → 自有/長榮
+    .map(k=>'<span'+(cls[k]?' class="'+cls[k]+'"':'')+' data-tip="'+k+' 今日出勤 '+t[k]+' 人／共 '+n[k]+' 人">'+k.replace('外勞','<em>外勞</em>')+' <b>'+n[k]+'</b></span>').join('');   // 卡片太窄時藏「外勞」二字 → 自有/長榮
+  if(!el._tipBound){ el._tipBound=true;
+    // 卡片 overflow:hidden 會切掉 CSS 提示框,改用掛在 body 的浮動提示;滑鼠滑過顯示,手機點一下顯示 2.5 秒
+    const tip=()=>document.getElementById('dash-staff-tip')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'dash-staff-tip',className:'dash-staff-tip'}));
+    const show=sp=>{ const d=tip(), r=sp.getBoundingClientRect(); d.textContent=sp.dataset.tip; d.style.display='block';
+      const w=d.offsetWidth; d.style.left=Math.max(6,Math.min(innerWidth-w-6, r.left+r.width/2-w/2))+'px'; d.style.top=Math.max(6,r.top-d.offsetHeight-6)+'px'; };
+    const hide=()=>{ const d=document.getElementById('dash-staff-tip'); if(d) d.style.display='none'; };
+    el.addEventListener('mouseover',e=>{ const sp=e.target.closest('span[data-tip]'); if(sp) show(sp); });
+    el.addEventListener('mouseleave',hide);
+    el.addEventListener('click',e=>{ const sp=e.target.closest('span[data-tip]'); if(!sp) return; show(sp); clearTimeout(el._tipT); el._tipT=setTimeout(hide,2500); });
+    window.addEventListener('scroll',hide,{passive:true,capture:true});
+  }
 }
 async function loadDashboard() {
   renderDashboardFavorites();
@@ -17857,7 +17868,6 @@ async function loadDashboard() {
   const staff=Array.isArray(sRes.data)?sRes.data:[];
   const active=projects.filter(p=>p.status==='進行中');
   document.getElementById('stat-staff').textContent=staff.filter(s=>s.status!=='離職').length;  // 只算在職
-  dashRenderStaffMix(staff.filter(s=>s.status!=='離職'));
   // 出勤統計:當月有任一天出勤(工數或加班>0)就算出勤員工;本日出勤=今天有出勤的人數
   const attRows=Array.isArray(aRes.data)?aRes.data:[];
   const attWorked=r=>(parseFloat(r.work_hours)||0)>0||(parseFloat(r.ot_hours)||0)>0;
@@ -17866,6 +17876,7 @@ async function loadDashboard() {
   const todayNames=new Set(attRows.filter(r=>r.work_date===today&&attWorked(r)).map(r=>r.staff_name));
   document.getElementById('stat-att-month').textContent=monthNames.size;
   document.getElementById('stat-att-today').textContent=todayNames.size;
+  dashRenderStaffMix(staff.filter(s=>s.status!=='離職'), todayNames);   // 各類人數;滑過/點一下看該類今日出勤
   // 進行中的工程(chips 小標籤,只列狀態=進行中,點擊開工程明細)
   const cntEl=document.getElementById('dash-projects-count');
   if(cntEl) cntEl.textContent=active.length?('· '+active.length+' 件'):'';
