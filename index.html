@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.01.11"/>
+<meta name="sc-version" content="2026.12.01.12"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -540,11 +540,13 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .dash-staff-mix span b{font-family:var(--mono);font-weight:600}
 .dash-staff-mix em{font-style:normal}
 .dash-staff-mix span[data-tip]{cursor:help}
-.dash-staff-tip{position:fixed;z-index:9000;display:none;pointer-events:none;padding:4px 8px;border-radius:6px;background:var(--text);color:var(--bg);font-size:12px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.dash-staff-tip{position:fixed;z-index:9000;display:none;pointer-events:none;padding:4px 8px;border-radius:6px;background:var(--text);color:var(--bg);font-size:12px;line-height:1.5;white-space:pre;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .dash-staff-mix span.fw{background:rgba(234,179,8,.16);color:var(--yellow)}
 .dash-staff-mix span.of{background:var(--bg3);color:var(--text2)}
 @container (max-width:185px){.dash-staff-mix em{display:none}.dash-staff-mix{gap:0 6px;margin-top:3px}.dash-staff-mix span,.dash-staff-mix span.fw,.dash-staff-mix span.of{padding:0;background:none;line-height:1.35}}
 .dash-duty-badge{margin-top:7px;padding:5px 9px;border-radius:8px;background:#ffcc00;border:1px solid #e6b800;color:#3d2f00;font-size:11px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 8px rgba(255,204,0,.28)}
+#dash-weekly-duty{cursor:pointer;user-select:none}
+@media(pointer:coarse){#dash-weekly-duty{padding-right:26px;position:relative}#dash-weekly-duty:after{content:"";position:absolute;right:8px;top:50%;width:13px;height:13px;transform:translateY(-50%);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233d2f00' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2'/%3E%3Cpath d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'/%3E%3C/svg%3E") center/contain no-repeat}#dash-weekly-duty:active{filter:brightness(.92)}}   /* 手機:值班標籤右側加複製圖示,點一下複製今日出勤 */
 .dash-mini-card{display:flex;flex-direction:column;min-width:0}
 /* 清單卡的捲動區 flex 撐滿,短內容也貼齊整列高度,長清單則封頂捲動不撐爆 */
 .dash-mini-scroll{flex:1 1 auto;min-height:0;max-height:122px;overflow:auto}
@@ -584,17 +586,12 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
   .rdy-dash-item>.rdy-dash-feed{grid-column:4;display:flex;justify-content:space-between;gap:6px}   /* 「進料」靠左、數字靠右 */
   .rdy-dash-item>:is(.rdy-dash-due,.rdy-dash-go){grid-column:5;justify-self:end}
 }
-@media(max-width:768px),(pointer:coarse) and (max-width:1100px){   /* 手機／平板:進料換到名稱下一行,不擠掉工程區名稱 */
-  .rdy-dash-item{flex-wrap:wrap;row-gap:2px}
-  .rdy-dash-feed{order:9;flex:1 1 100%;padding-left:17px;font-size:12px}
-  @supports (grid-template-columns:subgrid){
-    #dash-ready{grid-template-columns:auto minmax(0,1fr) auto auto}
-    #dash-ready>.rdy-dash-item{row-gap:2px}
-    .rdy-dash-item>:is(.rdy-dot,.rdy-dash-name,.rdy-dash-chips,.rdy-dash-due,.rdy-dash-go){grid-row:1}
-    .rdy-dash-item>:is(.rdy-dash-due,.rdy-dash-go){grid-column:4}
-    .rdy-dash-item>.rdy-dash-feed{grid-column:2/-1;grid-row:2;padding-left:0;justify-content:flex-start}
-  }
+@media(max-width:768px),(pointer:coarse) and (max-width:1100px){   /* 手機／平板:同樣一行,間距縮小 */
+  .rdy-dash-item{gap:6px;padding:6px 6px}
+  #dash-ready>.rdy-dash-item{column-gap:6px}
+  .rdy-dash-chips{gap:2px}
 }
+@media(max-width:380px){.rdy-dash-feed .lbl{display:none}}   /* 很窄的手機:只留進料數字 */
 /* 主頁產量卡:月排程達成率 */
 .dash-plan{margin-top:8px;cursor:pointer}
 .dash-plan[hidden]{display:none}
@@ -17843,15 +17840,38 @@ function dashRenderStaffMix(list, todayNames){
     .map(k=>'<span'+(cls[k]?' class="'+cls[k]+'"':'')+' data-tip="'+k+' 今日出勤 '+t[k]+' 人／共 '+n[k]+' 人">'+k.replace('外勞','<em>外勞</em>')+' <b>'+n[k]+'</b></span>').join('');   // 卡片太窄時藏「外勞」二字 → 自有/長榮
   if(!el._tipBound){ el._tipBound=true;
     // 卡片 overflow:hidden 會切掉 CSS 提示框,改用掛在 body 的浮動提示;滑鼠滑過顯示,手機點一下顯示 2.5 秒
-    const tip=()=>document.getElementById('dash-staff-tip')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'dash-staff-tip',className:'dash-staff-tip'}));
-    const show=sp=>{ const d=tip(), r=sp.getBoundingClientRect(); d.textContent=sp.dataset.tip; d.style.display='block';
-      const w=d.offsetWidth; d.style.left=Math.max(6,Math.min(innerWidth-w-6, r.left+r.width/2-w/2))+'px'; d.style.top=Math.max(6,r.top-d.offsetHeight-6)+'px'; };
-    const hide=()=>{ const d=document.getElementById('dash-staff-tip'); if(d) d.style.display='none'; };
-    el.addEventListener('mouseover',e=>{ const sp=e.target.closest('span[data-tip]'); if(sp) show(sp); });
-    el.addEventListener('mouseleave',hide);
-    el.addEventListener('click',e=>{ const sp=e.target.closest('span[data-tip]'); if(!sp) return; show(sp); clearTimeout(el._tipT); el._tipT=setTimeout(hide,2500); });
-    window.addEventListener('scroll',hide,{passive:true,capture:true});
+    el.addEventListener('mouseover',e=>{ const sp=e.target.closest('span[data-tip]'); if(sp) dashTipShow(sp,sp.dataset.tip); });
+    el.addEventListener('mouseleave',dashTipHide);
+    el.addEventListener('click',e=>{ const sp=e.target.closest('span[data-tip]'); if(sp) dashTipShow(sp,sp.dataset.tip,2500); });
   }
+  // 值班標籤:今日出勤 本工(西工/電焊/研磨/其他)/外勞(自有+長榮)/辦公室,滑過顯示、點一下複製
+  const duty=document.getElementById('dash-weekly-duty');
+  if(duty){
+    const bg=t.西工+t.電焊+t.研磨+t.其他, fw=t.自有外勞+t.長榮外勞, of=t.辦公室;
+    duty.dataset.att=dashTodayStr().slice(5).replace('-','/')+' 出勤：本工 '+bg+' 人、外勞 '+fw+' 人、辦公室 '+of+' 人，共 '+(bg+fw+of)+' 人';
+    dashBindDutyTip(duty);
+  }
+}
+function dashTipShow(anchor,text,autoHideMs){
+  const d=document.getElementById('dash-staff-tip')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'dash-staff-tip',className:'dash-staff-tip'}));
+  const r=anchor.getBoundingClientRect(); d.textContent=text; d.style.display='block';
+  const w=d.offsetWidth; d.style.left=Math.max(6,Math.min(innerWidth-w-6, r.left+r.width/2-w/2))+'px'; d.style.top=Math.max(6,r.top-d.offsetHeight-6)+'px';
+  clearTimeout(dashTipShow._t); if(autoHideMs) dashTipShow._t=setTimeout(dashTipHide,autoHideMs);
+  if(!dashTipShow._sc){ dashTipShow._sc=true; window.addEventListener('scroll',dashTipHide,{passive:true,capture:true}); }
+}
+function dashTipHide(){ clearTimeout(dashTipShow._t); const d=document.getElementById('dash-staff-tip'); if(d) d.style.display='none'; }
+function dashBindDutyTip(el){
+  if(el._tipBound) return; el._tipBound=true;
+  const txt=()=>(el.dataset.duty||el.textContent)+(el.dataset.att?'\n'+el.dataset.att:'');
+  el.addEventListener('mouseenter',()=>{ if(el.dataset.att) dashTipShow(el,txt()+'\n（點一下複製出勤人數）'); });
+  el.addEventListener('mouseleave',dashTipHide);
+  el.addEventListener('click',async()=>{
+    const att=el.dataset.att; if(!att) return;
+    let ok=false;
+    try{ if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(att); ok=true; } }catch(e){}
+    if(!ok){ const ta=Object.assign(document.createElement('textarea'),{value:att}); ta.style.cssText='position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); }
+    dashTipShow(el,(ok?'已複製 ✓\n':'複製失敗,請手動記下\n')+att,2500);
+  });
 }
 async function loadDashboard() {
   renderDashboardFavorites();
@@ -18042,7 +18062,7 @@ function dashUpdateWeeklyDuty(names,failed){
   const el=document.getElementById('dash-weekly-duty'); if(!el)return;
   const value=failed?'無法讀取':(names.length?names.join('、'):'未排定');
   el.textContent='本週值班：'+value;
-  el.title=el.textContent;
+  el.dataset.duty=el.textContent;   // 完整名字改由滑過提示顯示(含今日出勤),不用原生 title 免得兩個提示疊在一起
 }
 
 function dashParseAppleCalendar(ics,today,ICAL,rangeDays){
@@ -61421,7 +61441,7 @@ function rdyFeedColor(f){ return (f&&f.need&&f.feed>=f.need)?'var(--green)':((f&
 function rdyFeedTxt(f){ if(!f) return '…'; if(!f.need) return f.err?'—':'無BOM'; return f.feed+'/'+f.need; }
 function rdyDashFeedHtml(r){
   const f=rdyFeedOf(r.z);
-  return '<span class="rdy-dash-feed" title="進料：累計進料支數／BOM 總支數（非本公司製作不列入）">進料 <b style="color:'+rdyFeedColor(f)+'">'+rdyFeedTxt(f)+'</b></span>';
+  return '<span class="rdy-dash-feed" title="進料：累計進料支數／BOM 總支數（非本公司製作不列入）"><span class="lbl">進料</span> <b style="color:'+rdyFeedColor(f)+'">'+rdyFeedTxt(f)+'</b></span>';
 }
 // 工程區詳情頁:沒資料或超過 30 秒就背景重抓,抓完只重畫上線準備段落
 function rdyFeedEnsure(z){
