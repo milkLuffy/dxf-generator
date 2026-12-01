@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.02.3"/>
+<meta name="sc-version" content="2026.12.02.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -15827,8 +15827,18 @@ window.addEventListener('keydown', e=>{ if(e.key==='Escape') closeNav(); });
 // 印章改用電子印章 SVG(使用者要求,手蓋的不清楚)。
 // 只會填:年月、鎮山黑框、KFX-71T 1.4 / KFX-81TN 1.4 / G83G 盒數、盤點日期;合計 0 照原表。
 // 電子印章(使用者本人「鄭季豪」,原本手蓋不清楚):紅色長方框＋橫排三字,大小同原印章(約 9.5×4.8mm)
-const WI_STAMP_SVG='<svg class="stamp" viewBox="0 0 95 48" xmlns="http://www.w3.org/2000/svg"><rect x="2" y="2" width="91" height="44" rx="1.5" fill="none" stroke="#c8102e" stroke-width="3.2"/>'+
-  '<g fill="#c8102e" font-family="&quot;標楷體&quot;,&quot;DFKai-SB&quot;,&quot;BiauKai&quot;,&quot;Kaiti TC&quot;,&quot;STKaiti&quot;,serif" font-size="31" font-weight="700" text-anchor="middle"><text x="18.5" y="35">鄭</text><text x="47.5" y="35">季</text><text x="76.5" y="35">豪</text></g></svg>';
+const WI_STAMP_SVG='<svg class="stamp" viewBox="0 0 95 48" xmlns="http://www.w3.org/2000/svg"><defs>'+
+  // 仿手蓋:邊緣微抖(displacement)、印泥斑駁(turbulence 當透明遮罩)、左輕右重(漸層遮罩)、略歪、右下框線較粗
+  '<filter id="wiInk" x="-6%" y="-8%" width="112%" height="116%"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="7" result="n"/>'+
+  '<feDisplacementMap in="SourceGraphic" in2="n" scale="1.1" xChannelSelector="R" yChannelSelector="G" result="d"/>'+
+  '<feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" seed="3" result="n2"/>'+
+  '<feColorMatrix in="n2" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.2 2.6" result="sp"/><feComposite in="d" in2="sp" operator="in"/></filter>'+
+  '<linearGradient id="wiPress" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".4" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff"/></linearGradient>'+
+  '<mask id="wiPressM" maskUnits="userSpaceOnUse" x="-5" y="-5" width="105" height="58"><rect x="-5" y="-5" width="105" height="58" fill="url(#wiPress)"/></mask></defs>'+
+  '<g mask="url(#wiPressM)"><g filter="url(#wiInk)" transform="rotate(-0.7 47.5 24)" fill="#d93a5e" stroke="#d93a5e">'+
+  '<rect x="2.4" y="2.6" width="90" height="43" fill="none" stroke-width="2.6"/><path d="M92.6 2.4V46.2H2.6" fill="none" stroke-width="1.6" transform="translate(.9 .7)"/>'+
+  '<g font-family="&quot;標楷體&quot;,&quot;DFKai-SB&quot;,&quot;BiauKai&quot;,&quot;Kaiti TC&quot;,&quot;STKaiti&quot;,serif" font-size="30" text-anchor="middle" stroke-width="0.15">'+
+  '<text x="18.5" y="35">鄭</text><text x="48" y="35.5">季</text><text x="77" y="35">豪</text></g></g></g></svg>';
 const WI_ITEMS=[{k:'kfx71',per:72,label:'KFX-71T 1.4'},{k:'kfx81',per:72,label:'KFX-81TN 1.4'},{k:'g83g',per:0,label:'G83G'}];
 const WI_UP=[['BOX SAW焊線','KW-3','4.8','350',''],['BOX SAW焊粉','KF-990','','25','每棧板40包'],['BOX SAW焊粉','KF-550','','25','每棧板40包'],
   ['SES焊線','KW-6P','','400',''],['SES焊粉','KF-600','','25',''],['CO2實心焊線(盒)','KM-58','1.2','20','每棧板60盒'],['CO2實心焊線(盒)','KM-58','1.4','20',''],
