@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.02.1"/>
+<meta name="sc-version" content="2026.12.02.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -15862,14 +15862,19 @@ function wiRead(){
   return {ym, date:document.getElementById('wi-date').value||'', data};
 }
 function wiTotal(it,d){ const x=d&&d[it.k]||{}; return (it.per?(+x.p||0)*it.per:0)+(+x.b||0); }
-// 印章去背:非紅色像素變透明(掃描紙底的灰點不會印出來)
+// 印章加強:非紅色去背、依附近最深的紅色拉齊深淺(原掃描左半邊偏淡)、統一印泥色,再放大 6 倍平滑,列印比較清楚
 function wiStampLoad(){
   if(wiStampData) return Promise.resolve(wiStampData);
   return new Promise(res=>{ const im=new Image(); im.onload=()=>{ try{
-      const c=document.createElement('canvas'); c.width=im.width; c.height=im.height; const g=c.getContext('2d'); g.drawImage(im,0,0);
-      const id=g.getImageData(0,0,c.width,c.height), d=id.data;
-      for(let i=0;i<d.length;i+=4){ const red=d[i]-(d[i+1]+d[i+2])/2; d[i+3]=(d[i]<80)?0:Math.max(0,Math.min(255,(red-8)*4.5)); d[i]=196; d[i+1]=28; d[i+2]=38; }
-      g.putImageData(id,0,0); wiStampData=c.toDataURL('image/png'); }catch(e){ wiStampData=new URL(WI_STAMP,location.href).href; } res(wiStampData); };
+      const w=im.width, h=im.height, R=14, S=6;
+      const c=document.createElement('canvas'); c.width=w; c.height=h; const g=c.getContext('2d'); g.drawImage(im,0,0);
+      const id=g.getImageData(0,0,w,h), d=id.data, red=new Float32Array(w*h), mx=new Float32Array(w*h);
+      for(let p=0,i=0;p<w*h;p++,i+=4) red[p]=d[i]<80?0:Math.max(0,d[i]-(d[i+1]+d[i+2])/2-6);
+      for(let y=0;y<h;y++) for(let x=0;x<w;x++){ let m=0; for(let yy=Math.max(0,y-R);yy<=Math.min(h-1,y+R);yy++) for(let xx=Math.max(0,x-R);xx<=Math.min(w-1,x+R);xx++) if(red[yy*w+xx]>m) m=red[yy*w+xx]; mx[y*w+x]=m; }
+      for(let p=0,i=0;p<w*h;p++,i+=4){ const n=mx[p]>14?Math.min(1,red[p]/(mx[p]*0.75)):0; d[i]=178; d[i+1]=24; d[i+2]=36; d[i+3]=Math.round(Math.pow(n,0.6)*255); }
+      g.putImageData(id,0,0);
+      const B=document.createElement('canvas'); B.width=w*S; B.height=h*S; const bg=B.getContext('2d'); bg.imageSmoothingEnabled=true; bg.imageSmoothingQuality='high'; bg.drawImage(c,0,0,w*S,h*S);
+      wiStampData=B.toDataURL('image/png'); }catch(e){ wiStampData=new URL(WI_STAMP,location.href).href; } res(wiStampData); };
     im.onerror=()=>res(new URL(WI_STAMP,location.href).href); im.src=WI_STAMP; });
 }
 function wiSheetHtml(st,stampSrc){
