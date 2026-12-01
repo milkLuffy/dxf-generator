@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.01.6"/>
+<meta name="sc-version" content="2026.12.01.7"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -523,7 +523,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .bom-mini.st-進行中{border-left-color:var(--green)}
 .bom-mini.st-未開始{border-left-color:var(--yellow)}
 /* 主頁頂列:在職人數 / 產量 / SP備料 / 公司公佈欄 */
-.dash-top-grid{display:grid;grid-template-columns:minmax(150px,.86fr) minmax(145px,.72fr) minmax(350px,1.75fr) minmax(360px,1.7fr);gap:12px;margin-bottom:16px;align-items:stretch}
+.dash-top-grid{display:grid;grid-template-columns:minmax(170px,1fr) minmax(145px,.72fr) minmax(340px,1.35fr) minmax(360px,1.85fr);gap:12px;margin-bottom:16px;align-items:stretch}
 .dash-top-grid>.card,.dash-top-grid>.stat-card{padding:12px;height:170px;min-height:170px;max-height:170px;overflow:hidden}
 /* KPI 卡(在職人數/產量):數字群垂直置中、icon 浮右上角 */
 .dash-top-grid>.stat-card{display:flex;flex-direction:column;justify-content:center}
@@ -531,15 +531,16 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .dash-top-grid>.stat-card .stat-icon{position:absolute;top:12px;right:13px;margin:0;font-size:18px}
 .dash-top-grid>.stat-card .dash-card-link{position:absolute;top:12px;right:13px;z-index:1}
 .dash-top-grid>.stat-card .stat-value{font-size:34px;margin-bottom:4px}
-/* 員工人數旁的五類人數(西工/電焊/研磨只算本工,外勞另計,加起來=員工人數) */
+/* 員工人數旁的各類人數(西工/電焊/研磨只算本工,外勞分自有/長榮,加起來=員工人數) */
 .dash-staff-mix{display:flex;flex-wrap:wrap;gap:3px 4px;margin-top:4px;min-width:0}
 .dash-staff-card .stat-sub{row-gap:2px}
 .dash-top-grid>.dash-staff-card{container-type:inline-size}
 .dash-staff-mix span{font-size:11px;line-height:1.5;padding:0 5px;border-radius:5px;white-space:nowrap;background:rgba(59,130,246,.12);color:var(--accent2)}
 .dash-staff-mix span b{font-family:var(--mono);font-weight:600}
+.dash-staff-mix em{font-style:normal}
 .dash-staff-mix span.fw{background:rgba(234,179,8,.16);color:var(--yellow)}
 .dash-staff-mix span.of{background:var(--bg3);color:var(--text2)}
-@container (max-width:185px){.dash-staff-mix{gap:0 6px;margin-top:3px}.dash-staff-mix span,.dash-staff-mix span.fw,.dash-staff-mix span.of{padding:0;background:none;line-height:1.35}}
+@container (max-width:185px){.dash-staff-mix em{display:none}.dash-staff-mix{gap:0 6px;margin-top:3px}.dash-staff-mix span,.dash-staff-mix span.fw,.dash-staff-mix span.of{padding:0;background:none;line-height:1.35}}
 .dash-duty-badge{margin-top:7px;padding:5px 9px;border-radius:8px;background:#ffcc00;border:1px solid #e6b800;color:#3d2f00;font-size:11px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 8px rgba(255,204,0,.28)}
 .dash-mini-card{display:flex;flex-direction:column;min-width:0}
 /* 清單卡的捲動區 flex 撐滿,短內容也貼齊整列高度,長清單則封頂捲動不撐爆 */
@@ -17817,23 +17818,24 @@ document.addEventListener('keydown',function(e){
 },true);
 
 // ── Dashboard ──
-// 員工人數旁的五類人數:辦公人員→辦公室;自有/長榮外勞→外勞;其餘(本工)依職稱 西工/焊工(顯示電焊)/研磨。
-// 五類互不重疊,加起來 = 員工人數;分不到類的才多一格「其他」
+// 員工人數旁的各類人數:辦公人員→辦公室;自有外勞/長榮外勞分開;其餘(本工)依職稱 西工/焊工(顯示電焊)/研磨。
+// 各類互不重疊,加起來 = 員工人數;分不到類的才多一格「其他」
 function dashRenderStaffMix(list){
   const el=document.getElementById('stat-staff-mix'); if(!el) return;
-  const n={西工:0,電焊:0,研磨:0,外勞:0,辦公室:0,其他:0};
+  const n={西工:0,電焊:0,研磨:0,自有外勞:0,長榮外勞:0,辦公室:0,其他:0};
   (list||[]).forEach(s=>{
     const dept=String(s.department||'').trim(), role=String(s.role||'').trim();
     if(dept==='辦公人員') n.辦公室++;
-    else if(/外勞/.test(dept)) n.外勞++;
+    else if(/長榮/.test(dept)) n.長榮外勞++;
+    else if(/外勞/.test(dept)) n.自有外勞++;
     else if(/西工/.test(role)) n.西工++;
     else if(/焊/.test(role)) n.電焊++;
     else if(/研磨/.test(role)) n.研磨++;
     else n.其他++;
   });
-  const cls={外勞:'fw',辦公室:'of',其他:'of'};
+  const cls={自有外勞:'fw',長榮外勞:'fw',辦公室:'of',其他:'of'};
   el.innerHTML=Object.keys(n).filter(k=>k!=='其他'||n[k]>0)
-    .map(k=>'<span'+(cls[k]?' class="'+cls[k]+'"':'')+'>'+k+' <b>'+n[k]+'</b></span>').join('');
+    .map(k=>'<span'+(cls[k]?' class="'+cls[k]+'"':'')+'>'+k.replace('外勞','<em>外勞</em>')+' <b>'+n[k]+'</b></span>').join('');   // 卡片太窄時藏「外勞」二字 → 自有/長榮
 }
 async function loadDashboard() {
   renderDashboardFavorites();
