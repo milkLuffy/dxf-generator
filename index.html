@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.01.1"/>
+<meta name="sc-version" content="2026.12.01.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -29562,9 +29562,25 @@ async function inspGetDefaultCover() {
 let inspLayoutPool = null;
 async function inspLoadLayoutPool() {
   const r = await sbFetchAll('/rest/v1/layout_items?select=proj_num,zone_code,part_no,status');
+  const rows = Array.isArray(r.data) ? r.data : [];
+  // 資料庫存的「待出貨/預報」只是明細輸入頁上次存檔的結果;報驗在每日產量被刪掉後,
+  // 要等明細輸入再存一次才會改回「上線中」,這段期間報驗頁會漏列。
+  // 跟 layoutApplyDailyStatus 一樣以每日產量為準:每日產量查不到就視為上線中。
+  const waitKey = x => String(x.proj_num||'').trim().toUpperCase() + '|' + String(x.part_no||'').trim().toUpperCase();
+  const waitRows = rows.filter(x => ['待出貨','預報'].includes(String(x.status||'').trim()) && x.part_no);
+  const dailyKeys = new Set();
+  const waitParts = [...new Set(waitRows.map(x => String(x.part_no).trim()))];
+  for (let i = 0; i < waitParts.length; i += 150) {
+    const inList = waitParts.slice(i, i + 150).map(p => '"' + p.replace(/"/g, '') + '"').join(',');
+    const dr = await sbFetchAll('/rest/v1/daily_output?select=proj_num,part_no&part_no=in.(' + encodeURIComponent(inList) + ')');
+    if (!dr.ok) { waitRows.forEach(x => dailyKeys.add(waitKey(x))); break; }   // 查不到就照舊(不放寬)
+    (dr.data || []).forEach(d => dailyKeys.add(waitKey(d)));
+  }
   const projs = new Set(), zonesByProj = {}, partsByPZ = {}, partsNoZone = {};
-  (Array.isArray(r.data) ? r.data : []).forEach(x => {
-    if ((String(x.status||'').trim() || '上線中') !== '上線中') return;   // 只計入「上線中」的構件(未填狀態視為上線中,與明細輸入頁一致)
+  rows.forEach(x => {
+    let st = String(x.status||'').trim() || '上線中';   // 未填狀態視為上線中,與明細輸入頁一致
+    if ((st === '待出貨' || st === '預報') && !dailyKeys.has(waitKey(x))) st = '上線中';
+    if (st !== '上線中') return;   // 只計入「上線中」的構件
     const p = String(x.proj_num||'').trim().toUpperCase();
     if (!p) return;
     projs.add(p);
