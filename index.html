@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.01.2"/>
+<meta name="sc-version" content="2026.12.01.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -61286,8 +61286,17 @@ async function rdyFetchRowsNow(){
   ]);
   const projById={}; (Array.isArray(rp.data)?rp.data:[]).forEach(p=>projById[String(p.id)]=String(p.proj_num||'').trim());
   const online=new Set((ro.ok&&Array.isArray(ro.data)?ro.data:[]).map(o=>rdyUp(o.proj_no)+'|'+rdyUp(o.zone)));
-  const zs=(Array.isArray(rz.data)?rz.data:[]).map(z=>({z, proj:projById[String(z.project_id)]||'', zone:String(z.zone_code||'').trim()}))
+  let zs=(Array.isArray(rz.data)?rz.data:[]).map(z=>({z, proj:projById[String(z.project_id)]||'', zone:String(z.zone_code||'').trim()}))
     .filter(x=>x.proj && x.zone && !['已完成','轉包'].includes(String(x.z.status||'').trim()) && !online.has(rdyUp(x.proj)+'|'+rdyUp(x.zone)));
+  // 明細輸入已經有構件上線過的工程區 = 已上線,不必再按「可上線 ✓」(否則上線好幾週還天天提醒準備逾期)
+  if(zs.length){
+    const inPj='('+[...new Set(zs.map(x=>x.proj))].map(p=>'"'+p.replace(/"/g,'')+'"').join(',')+')';
+    const rl=await sbFetchAll('/rest/v1/layout_items?select=proj_num,zone_code&proj_num=in.'+encodeURIComponent(inPj));
+    if(rl.ok && Array.isArray(rl.data)){
+      const started=new Set(rl.data.map(l=>rdyUp(l.proj_num)+'|'+rdyUp(l.zone_code)));
+      zs=zs.filter(x=>!started.has(rdyUp(x.proj)+'|'+rdyUp(x.zone)));
+    }
+  }
   if(!zs.length) return done([], '還沒有設定吊裝期的工程區（在月產量排程或工程區詳情頁填）');
   const inP='('+[...new Set(zs.map(x=>x.proj))].map(p=>'"'+p.replace(/"/g,'')+'"').join(',')+')';
   const [rt,rr,rpm,rc,rg]=await Promise.all([
