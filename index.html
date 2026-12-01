@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.01.16"/>
+<meta name="sc-version" content="2026.12.01.17"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -354,6 +354,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .pr-zbtn-alt{border-style:dashed;opacity:.7;font-weight:500}
 .pr-zbtn-alt small{margin-left:6px;font-family:var(--sans);font-size:11px;color:var(--text3)}
 .pr-zbtn-alt:disabled{cursor:default}
+.pr-zalt-sel{height:32px;padding:0 8px;border:1px dashed var(--border);border-radius:8px;background:var(--bg2);color:var(--text2);font-size:12px}
 .pr-basic-wrap{overflow-x:auto}
 .pr-basic{border-collapse:collapse;font-family:var(--mono);font-size:13px}
 .pr-basic th,.pr-basic td{border:1px solid var(--border);padding:6px 10px}
@@ -5773,7 +5774,7 @@ window.normalizeFullWidth=function(value){
     <div class="page" id="page-pricing">
       <div class="page-title">計價</div>
       <div class="proj-section">
-        <div class="section-label">① 選擇工程（工程區依代號尾字自動分類：G 大樑 · B 小樑 · C 柱 · P 小柱（可選用柱子或雜項計價，預設柱子）· 其餘雜項；含「水電」者歸大小樑水電）</div>
+        <div class="section-label">① 選擇工程（工程區依代號尾字自動分類：G 大樑 · B 小樑 · C 柱 · 其餘雜項（雜項可個別改用柱子計價）；含「水電」者歸大小樑水電）</div>
         <div class="ov-neg-seg" style="margin-bottom:8px">
           <button class="ov-neg-btn active" id="pr-flt-open" onclick="pricingSetFilter('open')">未議價</button>
           <button class="ov-neg-btn" id="pr-flt-done" onclick="pricingSetFilter('done')">已議價（唯讀）</button>
@@ -39223,7 +39224,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
   function S(){ var k=PICK[CAT]; return k?SHEETS[k]:null; }
   function curDual(){ var g=curGroup(); return !!(g&&g.dual); }
 
-  // 工程區代號尾字分類：G 大樑 / B 小樑 / C 柱 / P 小柱 / 含「水電」歸水電 / 其餘雜項
+  // 工程區代號尾字分類：G 大樑 / B 小樑 / C 柱 / 含「水電」歸水電 / 其餘雜項(P 也是雜項:內容有樑有柱有管,不能靠尾字判斷)
   function classifyZone(code){
     code=String(code||'').trim();
     if(/水電/.test(code)) return 'U';
@@ -39231,11 +39232,10 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     if(last==='G') return 'G';
     if(last==='B') return 'B';
     if(last==='C') return 'C';
-    if(last==='P') return 'P';
     return 'X';
   }
-  // 小柱(P)每區自己選用柱子或雜項計價(zones.price_as,空白＝柱子);同一區只會出現在其中一個分頁可選,不會重複計價
-  function catOfZone(z){ var l=z.last; if(l==='P') return z.price_as==='misc'?'misc':'col'; return (l==='G'||l==='B')?'beam':l==='C'?'col':l==='X'?'misc':null; }
+  // 雜項工程區可個別改用柱子計價(zones.price_as='col',空白/misc＝雜項);同一區只會出現在其中一個分頁可選,不會重複計價
+  function catOfZone(z){ var l=z.last; if(l==='X') return z.price_as==='col'?'col':'misc'; return (l==='G'||l==='B')?'beam':l==='C'?'col':null; }
 
   // 預設項目
   function singleFromRaw(field){   // 單一欄：以 RAW 的 bg 或 sb 當單價；該側不適用者略過
@@ -39322,7 +39322,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
   function sumZones(list,field){ var s=0; list.forEach(function(z){ s+=num(z[field]); }); return s; }
 
   // 依「未議價」工程區分組；beam/柱依代號前綴分組，雜項則每一區各自一組，交由使用者自由複選。
-  var ALT_P={misc:[],col:[]};   // 分頁 -> 在另一個分頁計價的小柱
+  var ALT_P={misc:[],col:[]};   // 分頁 -> 在另一個分頁計價的雜項工程區(misc:已改柱子的,顯示可改回;col:還是雜項的,下拉可改柱子)
   function computeGroups(){
     GROUPS={beam:[],misc:[],col:[]}; ALT_P={misc:[],col:[]};
     var byKey={};
@@ -39330,10 +39330,10 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
       // 一般模式只收未議價;唯讀檢視只收已議價;解鎖重新議價時兩種都收
       if(PR_VIEW_ONLY ? !z.neg : (z.neg && !PR_UNLOCKED)) return;
       var cat=catOfZone(z); if(!cat) return;    // 'U' 水電不列
-      if(z.last==='P') (ALT_P[cat==='col'?'misc':'col']).push(z);   // 另一個分頁顯示「目前用 X 計價」可切換
+      if(z.last==='X') (ALT_P[cat==='col'?'misc':'col']).push(z);
       var key=cat==='misc'
         ? 'misc|zone|'+z.id                          // 雜項不可預先綁組：每區各一顆按鈕
-        : z.last==='P' ? 'col|'+z.code               // 小柱自成一組,不跟同前綴的 C 柱合併(舊存檔的 key 才不會變)
+        : z.last==='X' ? 'col|'+z.code               // 雜項改柱子:自成一組,不跟同前綴的 C 柱合併(舊柱子存檔的 key 才不會變)
         : cat+'|'+z.code.slice(0,-1);                // 大小樑/柱：前綴＝代號去尾字
       (byKey[key]||(byKey[key]=[])).push(z);
     });
@@ -39342,8 +39342,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
       var zones=byKey[key], cat=key.split('|')[0], prefix=key.split('|').slice(1).join('|');
       zones.sort(function(a,b){ var ra=rank[a.last]==null?9:rank[a.last], rb=rank[b.last]==null?9:rank[b.last]; return ra-rb || String(a.code).localeCompare(String(b.code),undefined,{numeric:true}); });
       var hasG=zones.some(function(z){return z.last==='G';}), hasB=zones.some(function(z){return z.last==='B';});
-      var isP=zones.every(function(z){return z.last==='P';});
-      var typeWord = cat==='beam' ? ((hasG&&hasB)?'大小樑':hasG?'大樑':'小樑') : isP ? '小柱' : cat==='col' ? '柱' : '雜項';
+      var typeWord = cat==='beam' ? ((hasG&&hasB)?'大小樑':hasG?'大樑':'小樑') : cat==='col' ? (zones[0].last==='X'?'(雜項改柱子)':'柱') : '雜項';
       var label=zones.map(function(z){return z.code;}).join('.')+typeWord;
       var dual = cat==='beam' && hasG && hasB;
       var G=zones.filter(function(z){return z.last==='G';}), B=zones.filter(function(z){return z.last==='B';});
@@ -39842,12 +39841,12 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     Object.keys(CATS).forEach(function(c){ var b=document.getElementById('prtab-'+c); if(b) b.classList.toggle('active', c===cat); });
     pricingRender();
   };
-  // 小柱改用柱子/雜項計價:寫回 zones.price_as,兩個分頁的選取都清掉重來(避免同一區同時在兩張表)
+  // 雜項工程區改用柱子/改回雜項計價:寫回 zones.price_as,兩個分頁的選取都清掉重來(避免同一區同時在兩張表)
   window.pricingSetPAs=async function(zid,toCat){
     if(PR_VIEW_ONLY) return;
-    var z=ZONES.find(function(x){return String(x.id)===String(zid);}); if(!z||z.last!=='P') return;
-    var cur=z.price_as==='misc'?'misc':'col'; if(cur===toCat) return;
-    if(!await uiConfirm('把「'+z.code+'」小柱改用「'+CATS[toCat].label+'」計價？\n\n原本「'+CATS[cur].label+'」計價表裡這區填過的數字會保留(改回來還在),但不會列入報價。')) return;
+    var z=ZONES.find(function(x){return String(x.id)===String(zid);}); if(!z||z.last!=='X') return;
+    var cur=z.price_as==='col'?'col':'misc'; if(cur===toCat){ pricingRender(); return; }
+    if(!await uiConfirm('把「'+z.code+'」改用「'+CATS[toCat].label+'」計價？\n\n原本「'+CATS[cur].label+'」計價表裡這區填過的數字會保留(改回來還在),但不會列入報價。')) return;
     flushSync();
     var r=await sbFetch('/rest/v1/zones?id=eq.'+z.id,{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({price_as:toCat})});
     if(!r.ok){ alert('切換失敗：'+(r.status===400?'資料庫還沒有 price_as 欄位':'請稍後再試')+'('+r.status+')'); return; }
@@ -39941,10 +39940,13 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
   // ── 渲染 ──
   function fld(id,label,val,ro){ return '<div class="pr-field"><label>'+label+'</label><input id="'+id+'" '+(ro?'readonly':'oninput="pricingRecalc()"')+' value="'+escAttr(val==null?'':val)+'"></div>'; }
   function altPHtml(cat){
-    var other=cat==='col'?'雜項':'柱子';
-    return (ALT_P[cat]||[]).map(function(z){
+    var list=ALT_P[cat]||[]; if(!list.length||PR_VIEW_ONLY&&cat==='col') return '';
+    if(cat==='col')   // 柱子分頁:下拉挑一個雜項工程區改用柱子計價
+      return '<select class="pr-zalt-sel" onchange="if(this.value)pricingSetPAs(this.value,\'col\')"><option value="">＋ 雜項改用柱子計價…</option>'
+        +list.map(function(z){ return '<option value="'+z.id+'">'+esc(z.code)+'</option>'; }).join('')+'</select>';
+    return list.map(function(z){   // 雜項分頁:已改柱子的顯示虛線按鈕,可改回雜項
       var ro=PR_VIEW_ONLY;
-      return '<button class="pr-zbtn pr-zbtn-alt"'+(ro?' disabled':'')+' title="'+escAttr(z.code+' 小柱目前用'+other+'計價'+(ro?'':',按一下改用'+CATS[cat].label+'計價'))+'" onclick="pricingSetPAs('+z.id+',\''+cat+'\')">'+esc(z.code)+'小柱<small>用'+other+'計價'+(ro?'':' · 改用'+CATS[cat].label)+'</small></button>';
+      return '<button class="pr-zbtn pr-zbtn-alt"'+(ro?' disabled':'')+' title="'+escAttr(z.code+' 目前用柱子計價'+(ro?'':',按一下改回雜項計價'))+'" onclick="pricingSetPAs('+z.id+',\'misc\')">'+esc(z.code)+'雜項<small>用柱子計價'+(ro?'':' · 改回雜項')+'</small></button>';
     }).join('');
   }
   function groupsBar(cat){
@@ -51676,8 +51678,8 @@ let PM_PRICING_CTX=null;
 const PM_PRICING_MIGRATION_MSG='計價核對資料表尚未建立。請先在 Supabase SQL Editor 執行 pricing_import_migration.sql，再重試。';
 const PM_PRICING_ITEMS=['剪力釘數5-10元','剪力釘數(/支)','續接器','續接器(/顆)','扭斷螺絲','繫桿(/支)(含鑽孔*2)'];
 // 品名分類 → 預設計價項目(柱區 C 結尾的剪力釘、續接器走柱子表;樑的續接器對單價表的「續接器」)。瓷罩、普通六角螺栓不計價,回傳 null 直接不列。
-// 柱區:C 結尾;P 結尾的小柱預設也算柱,除非計價頁選了「用雜項計價」(zones.price_as='misc')
-function pmIsColZone(zone,db){ return /C$/i.test(zone) || (/P$/i.test(zone) && !(db&&db.price_as==='misc')); }
+// 柱區:C 結尾,或計價頁把雜項工程區改成「用柱子計價」(zones.price_as='col')
+function pmIsColZone(zone,db){ return /C$/i.test(zone) || !!(db&&db.price_as==='col'); }
 function pmPricingKind(item){
   const s=String(item||'');
   if(/瓷罩|磁罩/.test(s)&&!/剪力釘/.test(s)) return null;
