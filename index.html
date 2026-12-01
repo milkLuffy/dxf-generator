@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.02.2"/>
+<meta name="sc-version" content="2026.12.02.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -5879,7 +5879,7 @@ window.normalizeFullWidth=function(value){
           <div class="wi-preview" id="wi-preview"></div>
         </div>
       </div>
-      <div class="notice-bar" style="margin-top:16px"><strong>說明：</strong>表格依原本的盤點表重新繪製（線條與文字為向量，列印清晰），印章取自你蓋好章的那張表。系統只會填入年月、「鎮山」黑框、三種焊材的盒數與盤點日期，其餘欄位（含合計 0）維持原樣。數量輸入後自動儲存，一個月一筆。按「產生盤點表 PDF」後在列印視窗的「目的地」選「另存為 PDF」。</div>
+      <div class="notice-bar" style="margin-top:16px"><strong>說明：</strong>表格依原本的盤點表重新繪製（線條與文字為向量，列印清晰），印章為「鄭季豪」電子章。系統只會填入年月、「鎮山」黑框、三種焊材的盒數與盤點日期，其餘欄位（含合計 0）維持原樣。數量輸入後自動儲存，一個月一筆。按「產生盤點表 PDF」後在列印視窗的「目的地」選「另存為 PDF」。</div>
     </div>
 
     <div class="page" id="page-pricing">
@@ -15824,9 +15824,11 @@ window.addEventListener('keydown', e=>{ if(e.key==='Escape') closeNav(); });
 
 // ── 每月焊材庫存盤點(工具) ──
 // 表格依原本的盤點表重畫成向量(掃描檔不夠清晰),位置/欄寬照原表量(底圖 200dpi:1px≈0.127mm)。
-// 印章取自使用者蓋好章的那張表(assets/forms/weld-inventory-stamp.jpg),執行時把非紅色去背。
+// 印章改用電子印章 SVG(使用者要求,手蓋的不清楚)。
 // 只會填:年月、鎮山黑框、KFX-71T 1.4 / KFX-81TN 1.4 / G83G 盒數、盤點日期;合計 0 照原表。
-const WI_STAMP='assets/forms/weld-inventory-stamp.jpg';
+// 電子印章(使用者本人「鄭季豪」,原本手蓋不清楚):紅色長方框＋橫排三字,大小同原印章(約 9.5×4.8mm)
+const WI_STAMP_SVG='<svg class="stamp" viewBox="0 0 95 48" xmlns="http://www.w3.org/2000/svg"><rect x="2" y="2" width="91" height="44" rx="1.5" fill="none" stroke="#c8102e" stroke-width="3.2"/>'+
+  '<g fill="#c8102e" font-family="&quot;標楷體&quot;,&quot;DFKai-SB&quot;,&quot;BiauKai&quot;,&quot;Kaiti TC&quot;,&quot;STKaiti&quot;,serif" font-size="31" font-weight="700" text-anchor="middle"><text x="18.5" y="35">鄭</text><text x="47.5" y="35">季</text><text x="76.5" y="35">豪</text></g></svg>';
 const WI_ITEMS=[{k:'kfx71',per:72,label:'KFX-71T 1.4'},{k:'kfx81',per:72,label:'KFX-81TN 1.4'},{k:'g83g',per:0,label:'G83G'}];
 const WI_UP=[['BOX SAW焊線','KW-3','4.8','350',''],['BOX SAW焊粉','KF-990','','25','每棧板40包'],['BOX SAW焊粉','KF-550','','25','每棧板40包'],
   ['SES焊線','KW-6P','','400',''],['SES焊粉','KF-600','','25',''],['CO2實心焊線(盒)','KM-58','1.2','20','每棧板60盒'],['CO2實心焊線(盒)','KM-58','1.4','20',''],
@@ -15850,9 +15852,9 @@ const WI_CSS='.wi-sheet{position:relative;width:210mm;height:297mm;background:#f
   '.wi-sheet tr.h td{height:4.83mm}.wi-sheet td.n{text-align:left;font-size:8pt;padding-left:.9mm}.wi-sheet td.q{font-size:11pt}'+
   '.wi-sheet table{border:.55mm solid #000}.wi-sheet tr.thk td{border-bottom:.55mm solid #000}.wi-sheet tr.thkt td{border-top:.55mm solid #000}'+
   '.wi-sheet .sg{left:111.8mm;font-size:11pt;font-weight:700;transform:translateY(-50%)}'+
-  '.wi-sheet .stamp{position:absolute;left:128.8mm;top:251.3mm;width:11.2mm;height:6.35mm}'+
+  '.wi-sheet .stamp{position:absolute;left:129.5mm;top:251.6mm;width:9.6mm;height:4.85mm;overflow:visible}'+
   '.wi-sheet .dt{left:130mm;top:260mm;transform:translateY(-50%);font-size:11pt}';
-let wiRows=[], wiLoaded=false, wiSaveT=null, wiCur=null, wiStampData=null;
+let wiRows=[], wiLoaded=false, wiSaveT=null, wiCur=null;
 function wiParseYM(v){ const m=String(v||'').trim().match(/^(\d{2,3})\s*[\/\-\.]\s*(\d{1,2})$/); if(!m) return null; const y=+m[1], mo=+m[2]; return (y>0&&mo>=1&&mo<=12)?{y,m:mo}:null; }
 function wiYmStr(o){ return o.y+'/'+String(o.m).padStart(2,'0'); }
 function wiNum(id){ const v=parseInt((document.getElementById(id)||{}).value,10); return isFinite(v)&&v>0?v:0; }
@@ -15862,22 +15864,7 @@ function wiRead(){
   return {ym, date:document.getElementById('wi-date').value||'', data};
 }
 function wiTotal(it,d){ const x=d&&d[it.k]||{}; return (it.per?(+x.p||0)*it.per:0)+(+x.b||0); }
-// 印章加強:非紅色去背、依附近最深的紅色拉齊深淺(原掃描左半邊偏淡)、統一印泥色,再放大 6 倍平滑,列印比較清楚
-function wiStampLoad(){
-  if(wiStampData) return Promise.resolve(wiStampData);
-  return new Promise(res=>{ const im=new Image(); im.onload=()=>{ try{
-      const w=im.width, h=im.height, R=14, S=6;
-      const c=document.createElement('canvas'); c.width=w; c.height=h; const g=c.getContext('2d'); g.drawImage(im,0,0);
-      const id=g.getImageData(0,0,w,h), d=id.data, red=new Float32Array(w*h), mx=new Float32Array(w*h);
-      for(let p=0,i=0;p<w*h;p++,i+=4) red[p]=d[i]<80?0:Math.max(0,d[i]-(d[i+1]+d[i+2])/2-6);
-      for(let y=0;y<h;y++) for(let x=0;x<w;x++){ let m=0; for(let yy=Math.max(0,y-R);yy<=Math.min(h-1,y+R);yy++) for(let xx=Math.max(0,x-R);xx<=Math.min(w-1,x+R);xx++) if(red[yy*w+xx]>m) m=red[yy*w+xx]; mx[y*w+x]=m; }
-      for(let p=0,i=0;p<w*h;p++,i+=4){ const n=mx[p]>14?Math.min(1,red[p]/(mx[p]*0.75)):0; d[i]=178; d[i+1]=24; d[i+2]=36; d[i+3]=Math.round(Math.pow(n,0.6)*255); }
-      g.putImageData(id,0,0);
-      const B=document.createElement('canvas'); B.width=w*S; B.height=h*S; const bg=B.getContext('2d'); bg.imageSmoothingEnabled=true; bg.imageSmoothingQuality='high'; bg.drawImage(c,0,0,w*S,h*S);
-      wiStampData=B.toDataURL('image/png'); }catch(e){ wiStampData=new URL(WI_STAMP,location.href).href; } res(wiStampData); };
-    im.onerror=()=>res(new URL(WI_STAMP,location.href).href); im.src=WI_STAMP; });
-}
-function wiSheetHtml(st,stampSrc){
+function wiSheetHtml(st){
   const ym=st.ym, d=st.data, cols=[47.6,24.8,15.7,17.0,17.3,21.6,21.3];
   const qty=k=>{ const it=WI_ITEMS.find(x=>x.k===k), n=it?wiTotal(it,d):0; return n>0?String(n):''; };
   const row=r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+esc(r[3])+'</td><td class="q">'+(r[5]?qty(r[5]):'')+'</td><td></td><td class="n">'+esc(r[4])+'</td></tr>';
@@ -15896,7 +15883,7 @@ function wiSheetHtml(st,stampSrc){
     '<tr><td>合計</td><td></td><td></td><td></td><td></td><td>0</td><td></td></tr>'+
     '<tr class="thkt"><td>總合計</td><td colspan="4"></td><td>0</td><td></td></tr></table>'+
     '<span class="a sg" style="top:253.7mm">盤點人:</span><span class="a sg" style="top:260mm">盤點日期:</span>'+
-    '<img class="stamp" src="'+stampSrc+'" alt="">';
+    WI_STAMP_SVG;
   if(st.date){ const dd=new Date(st.date+'T00:00:00'); if(!isNaN(dd)) h+='<span class="a dt">'+(dd.getMonth()+1)+'/'+dd.getDate()+'</span>'; }
   return h+'</div>';
 }
@@ -15905,7 +15892,7 @@ function wiRender(){
   const st=wiRead();
   WI_ITEMS.forEach(it=>{ const el=document.getElementById('wi-'+it.k+'-t'); if(el) el.textContent=wiTotal(it,st.data); });
   const pv=document.getElementById('wi-preview');
-  if(pv){ pv.innerHTML=wiSheetHtml(st,wiStampData||WI_STAMP); wiFitPreview(); }
+  if(pv){ pv.innerHTML=wiSheetHtml(st); wiFitPreview(); }
   wiRenderHist();
 }
 const WI_TRASH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
@@ -15948,7 +15935,6 @@ window.weldInvInit=async function(){
   const ro=pagePerm('weldinv')!=='edit';
   document.querySelectorAll('#page-weldinv .wi-calc input,#wi-date').forEach(el=>el.disabled=ro);
   wiRender();
-  wiStampLoad().then(()=>wiRender());
   await wiLoad();
   if(!ymEl.value){ const t=new Date(); ymEl.value=wiYmStr({y:t.getFullYear()-1911,m:t.getMonth()+1}); }
   const ym=wiParseYM(ymEl.value); if(ym) wiFill(ym); else wiRender();
@@ -15987,10 +15973,9 @@ window.weldInvPrint=async function(){
   const w=window.open('','_blank');   // 先開視窗(還在點擊事件內),免得被擋
   if(!w){ wiStatus('視窗被瀏覽器封鎖，請允許彈出視窗後再試','err'); return; }
   await weldInvFlush();
-  const stamp=await wiStampLoad();
   const css='@page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}'+WI_CSS+'@media screen{body{background:#525659}.wi-sheet{margin:10px auto;box-shadow:0 2px 8px rgba(0,0,0,.4)}}';
   const title=st.ym.y+'年'+String(st.ym.m).padStart(2,'0')+'月焊材庫存量盤點';
-  w.document.open(); w.document.write('<!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><title>'+esc(title)+'</title><style>'+css+'</style></head><body>'+wiSheetHtml(st,stamp)+'</body></html>'); w.document.close();
+  w.document.open(); w.document.write('<!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><title>'+esc(title)+'</title><style>'+css+'</style></head><body>'+wiSheetHtml(st)+'</body></html>'); w.document.close();
   setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },400);
   wiStatus('已開啟列印視窗，請在列印對話框選「另存為 PDF」','ok');
 };
