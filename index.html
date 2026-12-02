@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.02.7"/>
+<meta name="sc-version" content="2026.12.02.8"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7117,7 +7117,7 @@ window.normalizeFullWidth=function(value){
       </div>
       <details class="mc-notes" open><summary>計算規則與說明</summary><div style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-top:10px;line-height:1.7">
         ※ 出勤來源:<b>已上傳打卡xlsx → 以真實打卡計算</b>;<b>未上傳 → 沿用「出勤回報」att_report</b>。上班 08:00~17:00(午休12:00~13:00)。<br>
-        ※ <b>遲到</b>(08:15起,含08:15):08:15~08:45 扣0.5h、08:46~09:00 扣1h,之後每15分再+0.5h。<b>早退</b>(下班早於16:45才算,16:45~17:00視同正常):(17:00−打卡下班)×時薪;下班 ≤13:00 算半天。加班 17:30 起。遲到/早退扣款日薪、月薪皆扣(僅打卡計薪能判時刻)。<b>出勤天數＝實際出勤天數−未免扣的遲到/早退時數÷8</b>；勾選免扣後會補回出勤天數。<b>辦公室人員於周六、星期日、國定假日可早退且不扣款</b>；<b>「早退免計」</b>員工(主管等,於員工薪資設定)平日早退也不扣、遲到仍照計。<br>
+        ※ <b>遲到</b>(08:15起,含08:15):08:15~08:45 扣0.5h、08:46~09:00 扣1h,之後每15分再+0.5h。<b>早退</b>(下班早於16:45才算,16:45~17:00視同正常):(17:00−打卡下班)×時薪;下班 ≤13:00 算半天。加班 17:30 起。<b>出勤天數＝實際出勤天數−未免扣的遲到/早退時數÷8</b>(四捨五入到小數第二位,例 23−0.5÷8＝22.94);勾選免扣後會補回出勤天數。<b>日薪(現場)人員遲到/早退直接算在工數裡</b>:底薪＝日薪×出勤天,不另扣遲退;<b>辦公室(月薪)</b>底薪照給,遲到/早退與請假另外扣款(時數×時薪)。<b>辦公室人員於周六、星期日、國定假日可早退且不扣款</b>；<b>「早退免計」</b>員工(主管等,於員工薪資設定)平日早退也不扣、遲到仍照計。<br>
         ※ <b>加班分四種＋颱風,各一欄</b>：<b>平日加班</b>、<b>週六加班</b>、<b>週日加班</b>、<b>國定假日</b>、<b>颱風</b>,金額在上、天數在下。辦公室人員的假日依法定倍率；本工週六與國定假日已計入出勤天,只列天數；<b>本工星期日＝日薪＋加給</b>(費率設定,預設 +500),這天從出勤天移到「週日加班」；<b>外勞算平日加班、星期日、國定假日、颱風</b>(週六由仲介處理;平日、星期日、國定假日金額在「費率設定」改;颱風依勞基法休息日倍率:底薪÷30÷8,前 2 小時×4/3、第 3~8 小時×5/3、超過 8 小時×8/3)。國定假日、颱風都要自己選日期,不會自動帶入。<br>
         ※ <b>便當</b>：白天有出勤一天 1 個(半天也算 1 個),上下班打卡都在 12:00~17:00 之間(只上下半天)不算;不訂便當者以此天數×單價補餐費。<br>
         ※ 設「保障底薪」者,含加班費未達該金額時自動補足,差額計入「職務津貼」(外勞免設)。<br>
@@ -46333,7 +46333,6 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     const movedItems=otItems.filter(x=>!x.excluded&&x.moved);
     const localSunDays=emp.pay_type!=='monthly'?movedItems.reduce((s,x)=>s+x.cat_qty,0):0;
     const localSunPay=movedItems.reduce((s,x)=>s+x.cat_pay,0);
-    const base=emp.pay_type==='monthly'?num(emp.base_salary):num(emp.daily_wage)*(rawWorkDays-localSunDays);
     const otExcludedDates=otItems.filter(x=>x.excluded&&(num(x.raw_pay)>0||x.cat||num(x.holiday_pay)>0)).map(x=>x.date);
     const leaveItems=monthAtt.filter(a=>num(a.leave_hours)>0).map(a=>{const rate=cfg.leaveRate[a.leave_type]!=null?cfg.leaveRate[a.leave_type]:1;return{date:a.work_date,type:a.leave_type,hours:num(a.leave_hours),deduct:hourlyBase(emp)*num(a.leave_hours)*rate};});
     const leaveDeduct=(emp.pay_type==='monthly'&&emp.emp_type==='office')?leaveItems.reduce((s,x)=>s+x.deduct,0):0;   // 請假扣薪只有辦公室人員;現場/外勞只看打卡
@@ -46351,9 +46350,14 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     });
     const lateHours=attItems.reduce((s,a)=>s+(a.waived?0:a.late_hours),0);
     const earlyHours=attItems.reduce((s,a)=>s+((a.waived||a.early_exempt)?0:a.early_hours),0);
-    const attendDeduct=(lateHours+earlyHours)*hourlyBase(emp);
     // 畫面/匯出的「出勤天數」採計薪等值：未免扣遲退時數換算成 8 小時制天數；免扣後自動補回。
+    // 例:23 天、遲到 0.5h → 23−0.5/8=22.9375 → 四捨五入到小數第二位 22.94
     const workDays=Math.round(Math.max(0,rawWorkDays-localSunDays-(lateHours+earlyHours)/8)*100)/100;
+    // 日薪的非辦公室人員:遲到/早退直接算在工數裡(底薪=日薪×扣過的工數),不另外扣「遲退扣」;
+    // 辦公室(月薪)維持底薪照給、遲退與請假另外扣款
+    const attInDays=emp.pay_type!=='monthly'&&!isOffice;
+    const base=emp.pay_type==='monthly'?num(emp.base_salary):num(emp.daily_wage)*(attInDays?workDays:(rawWorkDays-localSunDays));
+    const attendDeduct=attInDays?0:(lateHours+earlyHours)*hourlyBase(emp);
     // 職務津貼:固定津貼 + 保障底薪補足差額(含加班費未達 guarantee_min 時)
     const jobBase=num(emp.job_allowance),gmin=num(emp.guarantee_min);
     let guaranteeTopup=0;
@@ -46408,7 +46412,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     // 各項先四捨五入成整數再相減,確保「應發 − 各扣款 = 實發」帳面對得起來
     const grossR=round(gross),leaveR=round(leaveDeduct),attR=round(attendDeduct),laborR=round(laborEmp),healthR=round(healthEmp),h2R=round(health2nd),pvR=round(pensionVolEmp);
     const net=grossR-leaveR-attR-laborR-healthR-h2R-pvR;
-    return {period,emp_id:emp.id,work_days:workDays,work_hours:workHours,ot_pay:round(ot),gross:grossR,labor_ins_emp:laborR,health_ins_emp:healthR,health_2nd:h2R,pension_vol_emp:pvR,leave_deduct:leaveR,attend_deduct:attR,net:net,employer_cost:{labor:round(employer.labor||0),laborCombined:round((employer.labor||0)+(employer.occ||0)),health:round(employer.health||0),pension:round(employer.pension||0),occ:round(employer.occ||0),dormRent:emp.emp_type==='office'?0:round(num(emp.dorm_rent))},breakdown:{base:round(base),raw_work_days:rawWorkDays,insBase,otItems,leaveItems,job_allowance:round(jobAllowance),guarantee_topup:round(guaranteeTopup),late_count:lateCount,late_hours:lateHours,early_hours:earlyHours,early_exempt:earlyExempt,attend_deduct:round(attendDeduct),attend_hourly:hourlyBase(emp),attItems:attItems,half_days:halfDays,is_foreign:isForeign,ot_counts:{t1:otCat.t1,t2:otCat.t2,holiday:otCat.holiday,sunday:otCat.sunday,typhoon:otCat.typhoon},ot_cat_pay:{t1:round(otCat.t1Pay),t2:round(otCat.t2Pay),holiday:round(otCat.holidayPay),sunday:round(otCat.sundayPay),typhoon:round(otCat.typhoonPay)},pay_buckets:{wk:round(buckets.wk),sat:round(buckets.sat),sun:round(buckets.sun),nat:round(buckets.nat),typhoon:round(buckets.typhoon)},holiday_days:holidayDays,holiday_pay:round(holidayPay),ot_excluded_dates:otExcludedDates,meal_days:mealDays,meal_boxes:mealBoxes,meal_subsidy:round(mealSubsidy),orders_bento:ordersBento,boss_meal_advance_only:bentoAdvanceRecipient,retired:!!emp.retired,pension_vol_rate:(isForeign?0:num(emp.pension_vol_rate)),pension_vol_emp:pvR}};
+    return {period,emp_id:emp.id,work_days:workDays,work_hours:workHours,ot_pay:round(ot),gross:grossR,labor_ins_emp:laborR,health_ins_emp:healthR,health_2nd:h2R,pension_vol_emp:pvR,leave_deduct:leaveR,attend_deduct:attR,net:net,employer_cost:{labor:round(employer.labor||0),laborCombined:round((employer.labor||0)+(employer.occ||0)),health:round(employer.health||0),pension:round(employer.pension||0),occ:round(employer.occ||0),dormRent:emp.emp_type==='office'?0:round(num(emp.dorm_rent))},breakdown:{base:round(base),raw_work_days:rawWorkDays,insBase,otItems,leaveItems,job_allowance:round(jobAllowance),guarantee_topup:round(guaranteeTopup),late_count:lateCount,late_hours:lateHours,att_in_days:attInDays,early_hours:earlyHours,early_exempt:earlyExempt,attend_deduct:round(attendDeduct),attend_hourly:hourlyBase(emp),attItems:attItems,half_days:halfDays,is_foreign:isForeign,ot_counts:{t1:otCat.t1,t2:otCat.t2,holiday:otCat.holiday,sunday:otCat.sunday,typhoon:otCat.typhoon},ot_cat_pay:{t1:round(otCat.t1Pay),t2:round(otCat.t2Pay),holiday:round(otCat.holidayPay),sunday:round(otCat.sundayPay),typhoon:round(otCat.typhoonPay)},pay_buckets:{wk:round(buckets.wk),sat:round(buckets.sat),sun:round(buckets.sun),nat:round(buckets.nat),typhoon:round(buckets.typhoon)},holiday_days:holidayDays,holiday_pay:round(holidayPay),ot_excluded_dates:otExcludedDates,meal_days:mealDays,meal_boxes:mealBoxes,meal_subsidy:round(mealSubsidy),orders_bento:ordersBento,boss_meal_advance_only:bentoAdvanceRecipient,retired:!!emp.retired,pension_vol_rate:(isForeign?0:num(emp.pension_vol_rate)),pension_vol_emp:pvR}};
   }
   function monthsBetween(from,to){const a=new Date(from),b=new Date(to);let m=(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth());if(b.getDate()<a.getDate())m-=1;return Math.max(m,0);}
   function annualLeaveDays(hireDate,asOf){const m=monthsBetween(hireDate,asOf);if(m<6)return 0;if(m<12)return 3;const y=Math.floor(m/12);if(y===1)return 7;if(y===2)return 10;if(y<5)return 14;if(y<10)return 15;return Math.min(15+(y-9),30);}
@@ -47280,7 +47284,9 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
         var okD=((prAdjust[String(p.emp_id)]||{}).att_ok)||[];
         var halfN=attItems.filter(function(a){ return a.half_day && !a.waived && !a.half_forced && okD.indexOf(a.date)<0; }).length;   // 未處理的半天班 → 警示(自己選「算半天」或出勤核對確認過的不算)
         var parts=[];
+        var attDayCut=bd.att_in_days?Math.round((num(bd.late_hours)+num(bd.early_hours))/8*10000)/10000:0;
         if(attDed) parts.push('<span style="color:var(--danger)">-'+money(attDed)+'</span>');
+        else if(attDayCut) parts.push('<span style="color:var(--danger)" title="日薪人員:遲到/早退直接從工數扣(已算在出勤天、底薪裡)">-'+attDayCut+'工</span>');
         else if(hasAttEvent && !halfN) parts.push('<span style="color:var(--accent2)">$0</span>');
         if(halfN) parts.push('<span style="color:var(--yellow)" title="有 '+halfN+' 天半天班,請點擊判斷是否為颱風假/特殊假(免扣並補足整天)">⚠半'+halfN+'</span>');
         if(waivedN) parts.push('<span style="font-size:10px;color:var(--text3)">✎'+waivedN+'免</span>');
@@ -48120,7 +48126,8 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       +((num(bd.late_hours)||num(bd.early_hours))?('<div class="ps-sec">遲到/早退扣款</div><table>'
         +(num(bd.late_hours)?('<tr><td>遲到 '+num(bd.late_hours)+' 小時</td><td></td></tr>'):'')
         +(num(bd.early_hours)?('<tr><td>早退 '+num(bd.early_hours)+' 小時</td><td></td></tr>'):'')
-        +'<tr><td>小計(時數 × 時薪)</td><td>-'+m(bd.attend_deduct)+'</td></tr></table>'):'')
+        +(bd.att_in_days?('<tr><td>已直接從工數扣 '+(Math.round((num(bd.late_hours)+num(bd.early_hours))/8*10000)/10000)+' 工(算在底薪)</td><td></td></tr>')
+          :('<tr><td>小計(時數 × 時薪)</td><td>-'+m(bd.attend_deduct)+'</td></tr>'))+'</table>'):'')
       +'<table><tr><td><b>應發合計</b></td><td><b>'+((hideW||hideOfficeGrossNet(p))?'***':m(p.gross))+'</b></td></tr></table>'
       +(num(bd.boss_bento_advance)?('<div class="ps-sec">非薪資代墊返還</div><table><tr><td>便當代墊</td><td>+'+m(bd.boss_bento_advance)+'</td></tr></table>'):'')
       +'<div class="ps-sec">代扣</div><table>'
