@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.02.9"/>
+<meta name="sc-version" content="2026.12.02.10"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -1469,6 +1469,14 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .layout-toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:12px;flex-wrap:wrap}
 .layout-hint{font-family:var(--mono);font-size:11px;color:var(--text3)}
 /* ── 五金庫存 ── */
+.hww-combo{position:relative}
+.hww-combo .input-modal-field{padding-right:34px}
+.hww-combo-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;background:transparent;color:var(--text2);cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:6px}
+.hww-combo-btn:hover{color:var(--accent2)}
+.hww-combo-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:var(--bg2);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-height:220px;overflow-y:auto;padding:4px}
+.hww-combo-opt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;font-size:14px;color:var(--text);cursor:pointer}
+.hww-combo-opt:hover,.hww-combo-opt.on{background:color-mix(in srgb,var(--accent2) 14%,transparent)}
+.hww-combo-opt small{font-size:11px;color:var(--text3)}
 /* 五金分析 */
 .hwan-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .hwan-seg{display:inline-flex;background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:3px;gap:2px}
@@ -17450,7 +17458,9 @@ function hwWeldNextCode(kind){
 }
 function hwWeldEdit(id){
   const w=id==null?null:hwWelders.find(x=>x.id===id); if(id!=null&&!w) return;
-  const brands=[...new Set(hwWelders.map(x=>x.brand).filter(Boolean))];
+  // 廠牌:依使用台數多到少;原生 datalist 會用欄位裡已填的字篩選(只剩一個),改成自己的下拉清單
+  const bc={}; hwWelders.forEach(x=>{ const b=String(x.brand||'').trim(); if(b) bc[b]=(bc[b]||0)+1; });
+  const brands=Object.keys(bc).sort((a,b)=>bc[b]-bc[a]||a.localeCompare(b,'zh-Hant'));
   const overlay=document.createElement('div'); overlay.className='input-modal-overlay';
   const fld=(label,html)=>'<label style="display:block;font-size:12px;color:var(--text2);margin-bottom:8px">'+label+html+'</label>';
   overlay.innerHTML='<div class="input-modal" style="max-width:420px">'
@@ -17461,7 +17471,7 @@ function hwWeldEdit(id){
     +fld('長榮入帳年份','<input type="number" class="input-modal-field" id="hww-year" placeholder="例 2026">')
     +fld('實際年份','<input type="number" class="input-modal-field" id="hww-actual" placeholder="例 2025">')
     +fld('機型','<select class="input-modal-field" id="hww-drive"><option value="變頻">變頻</option><option value="傳統">傳統</option><option value="">—</option></select>')
-    +fld('廠牌','<input class="input-modal-field" id="hww-brand" list="hww-brand-list" placeholder="例 濰昕"><datalist id="hww-brand-list">'+brands.map(b=>'<option value="'+esc(b)+'">').join('')+'</datalist>')
+    +fld('廠牌','<div class="hww-combo"><input class="input-modal-field" id="hww-brand" placeholder="例 濰昕" autocomplete="off"><button type="button" class="hww-combo-btn" tabindex="-1" aria-label="顯示全部廠牌"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="hww-combo-list" hidden></div></div>')
     +fld('歸屬','<select class="input-modal-field" id="hww-owner"><option value="鎮山">鎮山</option><option value="長榮">長榮</option></select>')
     +fld('承攬商','<input class="input-modal-field" id="hww-contractor" placeholder="鎮山">')
     +fld('柱位','<input class="input-modal-field" id="hww-bed" placeholder="例 D09">')
@@ -17479,6 +17489,22 @@ function hwWeldEdit(id){
   $('#hww-contractor').value=w?(w.contractor||''):'鎮山';
   $('#hww-bed').value=w?(w.bed||''):'';
   $('#hww-note').value=w?(w.note||''):'';
+  // 廠牌下拉:點欄位或箭頭列出全部;打字時篩選(打的字跟某個廠牌完全一樣時仍列全部)
+  { const inp=$('#hww-brand'), list=$('.hww-combo-list'), btn=$('.hww-combo-btn');
+    const show=all=>{ const q=inp.value.trim();
+      const items=(all||!q||brands.includes(q))?brands:brands.filter(b=>b.includes(q));
+      if(!items.length){ list.hidden=true; return; }
+      list.innerHTML=items.map(b=>'<div class="hww-combo-opt'+(b===q?' on':'')+'" data-v="'+esc(b)+'">'+esc(b)+'<small>'+bc[b]+' 台</small></div>').join('');
+      list.hidden=false; };
+    inp.addEventListener('focus',()=>show(true));
+    inp.addEventListener('click',()=>show(true));
+    inp.addEventListener('input',()=>show(false));
+    inp.addEventListener('blur',()=>setTimeout(()=>{ list.hidden=true; },150));
+    inp.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!list.hidden){ e.stopPropagation(); list.hidden=true; } });
+    btn.addEventListener('mousedown',e=>e.preventDefault());
+    btn.addEventListener('click',()=>{ if(list.hidden){ inp.focus(); show(true); } else list.hidden=true; });
+    list.addEventListener('mousedown',e=>{ const o=e.target.closest('.hww-combo-opt'); if(!o) return; e.preventDefault(); inp.value=o.dataset.v; list.hidden=true; });
+  }
   // 新增時換種類 → 編號跟著帶下一號(使用者手改過就不動)
   let codeTouched=!!w; $('#hww-code').oninput=()=>{ codeTouched=true; };
   $('#hww-kind').onchange=()=>{ if(!codeTouched) $('#hww-code').value=hwWeldNextCode($('#hww-kind').value); };
