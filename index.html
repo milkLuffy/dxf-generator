@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.02.5"/>
+<meta name="sc-version" content="2026.12.02.6"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -9417,7 +9417,13 @@ window.normalizeFullWidth=function(value){
       .content-body .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
     }
     #pmPrintArea{display:none}
+    #compPrintArea{display:none}
     @media print{
+      /* BOM 構件列印(手機/平板走主畫面):A4 直式 12mm,同電腦版 iframe */
+      @page compA4{size:A4;margin:12mm}
+      body.comp-printing{page:compA4;background:#fff!important}
+      body.comp-printing>*{display:none!important}
+      body.comp-printing>#compPrintArea{display:block!important}
       /* 具名頁面:只有細項彈窗列印套 A4 直式,不動到全站預設的橫式 @page(床位配置圖等) */
       @page pmA4{size:A4 portrait;margin:12mm}
       body.pm-printing{page:pmA4}
@@ -27691,6 +27697,9 @@ function printZoneComp() {
     (latestRev?'<div class="revision">'+esc(latestRev)+'</div>':'')+
     '</div></body></html>';
 
+  // 手機/平板(iPhone、iPad 的 iframe.print() 沒反應):改在主畫面列印,同一份 HTML 放進 shadow DOM
+  // (隔開全站手機版樣式,例如表格轉卡片),列印時只顯示這一塊 → 輸出與電腦版相同
+  if (compPrintUseMain()) { compPrintInMain(docHtml); return; }
   // 用隱藏 iframe 直接叫出列印對話框(不另開分頁、不需再按一次列印)
   const oldFrame = document.getElementById('__comp_print_frame');
   if (oldFrame) oldFrame.remove();
@@ -27709,6 +27718,38 @@ function printZoneComp() {
   iframe.contentWindow.onafterprint = () => { setTimeout(() => iframe.remove(), 200); };
   // 等內容/字型就緒後再列印
   setTimeout(doPrint, 200);
+}
+
+function compPrintUseMain() {
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod|Android/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    || (window.matchMedia && matchMedia('(pointer:coarse)').matches);
+}
+function compPrintInMain(docHtml) {
+  const doc = new DOMParser().parseFromString(docHtml, 'text/html');
+  const css = [...doc.querySelectorAll('style')].map(st => st.textContent).join('\n')
+    .replace(/@media print\{@page\{[^}]*\}\}/g, '')     // @page 不能放 shadow DOM,改由主樣式 compA4 提供
+    .replace(/\bbody\{/g, ':host{display:block;');
+  let host = document.getElementById('compPrintArea');
+  if (host) host.remove();
+  host = document.createElement('div');
+  host.id = 'compPrintArea';
+  document.body.appendChild(host);
+  const root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = '<style>' + css + '</style>' + doc.body.innerHTML;
+  document.body.classList.add('comp-printing');
+  let cleaned = false;
+  const clean = () => {
+    if (cleaned) return; cleaned = true;
+    document.body.classList.remove('comp-printing');
+    window.removeEventListener('afterprint', clean);
+    host.remove();
+  };
+  window.addEventListener('afterprint', clean);
+  // 直接在點擊當下呼叫(iPhone 延遲呼叫會被當成非使用者操作而沒反應);列印時瀏覽器會自行排版新內容
+  void host.offsetHeight;
+  try { window.print(); } catch (e) { clean(); alert('無法開啟列印視窗，請再試一次'); }
+  setTimeout(clean, 60000);
 }
 
 // ── BOM 剖析工具（獨立頁）──
