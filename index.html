@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.02.6"/>
+<meta name="sc-version" content="2026.12.02.7"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -9417,13 +9417,7 @@ window.normalizeFullWidth=function(value){
       .content-body .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
     }
     #pmPrintArea{display:none}
-    #compPrintArea{display:none}
     @media print{
-      /* BOM 構件列印(手機/平板走主畫面):A4 直式 12mm,同電腦版 iframe */
-      @page compA4{size:A4;margin:12mm}
-      body.comp-printing{page:compA4;background:#fff!important}
-      body.comp-printing>*{display:none!important}
-      body.comp-printing>#compPrintArea{display:block!important}
       /* 具名頁面:只有細項彈窗列印套 A4 直式,不動到全站預設的橫式 @page(床位配置圖等) */
       @page pmA4{size:A4 portrait;margin:12mm}
       body.pm-printing{page:pmA4}
@@ -27697,9 +27691,9 @@ function printZoneComp() {
     (latestRev?'<div class="revision">'+esc(latestRev)+'</div>':'')+
     '</div></body></html>';
 
-  // 手機/平板(iPhone、iPad 的 iframe.print() 沒反應):改在主畫面列印,同一份 HTML 放進 shadow DOM
-  // (隔開全站手機版樣式,例如表格轉卡片),列印時只顯示這一塊 → 輸出與電腦版相同
-  if (compPrintUseMain()) { compPrintInMain(docHtml); return; }
+  // 手機/平板:iPhone 從主畫面開的 App 呼叫 print() 完全沒反應 → 改把同一份 HTML 排成 A4 PDF,
+  // 再由視窗按鈕叫出分享(iPhone 分享選單裡有「列印」)→ 輸出與電腦版相同
+  if (compPrintUseMain()) { compPrintMobilePdf(docHtml, titleMain); return; }
   // 用隱藏 iframe 直接叫出列印對話框(不另開分頁、不需再按一次列印)
   const oldFrame = document.getElementById('__comp_print_frame');
   if (oldFrame) oldFrame.remove();
@@ -27725,31 +27719,92 @@ function compPrintUseMain() {
   return /iPad|iPhone|iPod|Android/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
     || (window.matchMedia && matchMedia('(pointer:coarse)').matches);
 }
-function compPrintInMain(docHtml) {
-  const doc = new DOMParser().parseFromString(docHtml, 'text/html');
-  const css = [...doc.querySelectorAll('style')].map(st => st.textContent).join('\n')
-    .replace(/@media print\{@page\{[^}]*\}\}/g, '')     // @page 不能放 shadow DOM,改由主樣式 compA4 提供
-    .replace(/\bbody\{/g, ':host{display:block;');
-  let host = document.getElementById('compPrintArea');
-  if (host) host.remove();
-  host = document.createElement('div');
-  host.id = 'compPrintArea';
-  document.body.appendChild(host);
-  const root = host.attachShadow({ mode: 'open' });
-  root.innerHTML = '<style>' + css + '</style>' + doc.body.innerHTML;
-  document.body.classList.add('comp-printing');
-  let cleaned = false;
-  const clean = () => {
-    if (cleaned) return; cleaned = true;
-    document.body.classList.remove('comp-printing');
-    window.removeEventListener('afterprint', clean);
-    host.remove();
-  };
-  window.addEventListener('afterprint', clean);
-  // 直接在點擊當下呼叫(iPhone 延遲呼叫會被當成非使用者操作而沒反應);列印時瀏覽器會自行排版新內容
-  void host.offsetHeight;
-  try { window.print(); } catch (e) { clean(); alert('無法開啟列印視窗，請再試一次'); }
-  setTimeout(clean, 60000);
+// A4 直式、邊界 12mm(同電腦版 @page):內容寬 186mm、高 273mm,以 96dpi 換算成 px 排版
+async function compPrintMobilePdf(docHtml, title) {
+  if (window.__compPdfBusy) return;
+  window.__compPdfBusy = true;
+  const PX = 96 / 25.4, W = Math.round(186 * PX), H = Math.floor(273 * PX);
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:' + W + 'px;height:' + H + 'px;border:0;background:#fff';
+  try {
+    showToast('正在產生列印用 PDF…');
+    await Promise.all([
+      scLoadLib('html2canvas-pro', SC_SHOT_LIB),
+      scLoadLib('pdf-lib', 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js')
+    ]);
+    document.body.appendChild(frame);
+    const d = frame.contentWindow.document;
+    d.open(); d.write(docHtml); d.close();
+    d.head.insertAdjacentHTML('beforeend', '<style>html,body{background:#fff}.pg{width:' + W + 'px;height:' + H + 'px;overflow:hidden;background:#fff}.pg .doc{padding-top:0;padding-bottom:0}.pg.first .doc{padding-top:16px}</style>');
+    if (d.fonts && d.fonts.ready) { try { await d.fonts.ready; } catch (e) {} }
+    // 量高度後手動分頁:每頁重複表頭,標題只在第一頁、版次在最後一頁(同電腦版列印)
+    const docEl = d.querySelector('.doc'), hdr = d.querySelector('.hdr'), rev = d.querySelector('.revision');
+    const table = d.querySelector('table.main'), thead = table.querySelector('thead'), colg = table.querySelector('colgroup');
+    const trs = [...table.querySelectorAll('tbody > tr')];
+    const hdrH = hdr ? hdr.getBoundingClientRect().height + 8 : 0, headH = thead.getBoundingClientRect().height;
+    const revH = rev ? rev.getBoundingClientRect().height + 8 : 0;
+    const pages = []; let cur = [], used = 16 + hdrH + headH;
+    trs.forEach(tr => { const h = tr.getBoundingClientRect().height;
+      if (cur.length && used + h > H - 2) { pages.push(cur); cur = []; used = headH; }
+      cur.push(tr); used += h; });
+    if (rev && used + revH > H - 2 && cur.length) { pages.push(cur); cur = []; }
+    pages.push(cur);
+    const tblOpen = '<table class="main">' + colg.outerHTML + thead.outerHTML + '<tbody>';
+    d.body.innerHTML = pages.map((rows, i) => '<div class="pg' + (i === 0 ? ' first' : '') + '"><div class="doc">'
+      + (i === 0 && hdr ? hdr.outerHTML : '') + (rows.length ? tblOpen + rows.map(r => r.outerHTML).join('') + '</tbody></table>' : '')
+      + (i === pages.length - 1 && rev ? rev.outerHTML : '') + '</div></div>').join('');
+    void docEl;
+    const pdf = await PDFLib.PDFDocument.create();
+    const A4 = [595.28, 841.89], M = 12 * 72 / 25.4, cw = A4[0] - 2 * M;
+    let firstUrl = '';
+    for (const pg of d.querySelectorAll('.pg')) {
+      const cv = await html2canvas(pg, { scale: 3, backgroundColor: '#ffffff', logging: false, width: W, height: H, windowWidth: W, windowHeight: H });
+      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92));
+      if (!firstUrl) firstUrl = URL.createObjectURL(blob);
+      const img = await pdf.embedJpg(await blob.arrayBuffer());
+      const page = pdf.addPage(A4), ch = cw * cv.height / cv.width;
+      page.drawImage(img, { x: M, y: A4[1] - M - ch, width: cw, height: ch });
+    }
+    pdf.setTitle(title);
+    const bytes = await pdf.save();
+    const name = (String(title || '構件總表').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_') || '構件總表') + '.pdf';
+    compPdfDialog(new File([bytes], name, { type: 'application/pdf' }), firstUrl, pages.length, title);
+  } catch (e) {
+    console.error('compPrintMobilePdf', e);
+    alert('產生列印檔失敗:' + (e && e.message || e));
+  } finally {
+    frame.remove();
+    window.__compPdfBusy = false;
+  }
+}
+// 分享/開啟一定要由使用者按鈕直接觸發(navigator.share 需要使用者操作),所以先跳這個視窗
+function compPdfDialog(file, previewUrl, nPages, title) {
+  const old = document.getElementById('shot-mask'); if (old) old.remove();
+  const url = URL.createObjectURL(file);
+  let canShare = false;
+  try { canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
+  const mask = document.createElement('div'); mask.id = 'shot-mask';
+  const close = () => { mask.remove(); setTimeout(() => { URL.revokeObjectURL(url); if (previewUrl) URL.revokeObjectURL(previewUrl); }, 60000); };
+  const mk = (txt, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'dash-nav-btn' + (cls ? ' ' + cls : ''); b.textContent = txt; b.onclick = fn; return b; };
+  mask.innerHTML = '<div class="shot-box"><div class="shot-head"><div class="shot-title"></div><button class="shot-x" type="button">✕</button></div>'
+    + '<div class="shot-preview"><div class="shot-item"><img alt="第 1 頁預覽"></div></div><div class="shot-btns"></div></div>';
+  mask.querySelector('.shot-title').textContent = title + ' · A4 共 ' + nPages + ' 頁';
+  if (previewUrl) mask.querySelector('img').src = previewUrl; else mask.querySelector('.shot-preview').remove();
+  const bar = mask.querySelector('.shot-btns');
+  if (canShare) bar.appendChild(mk('列印／分享', 'shot-line', async () => {
+    try { await navigator.share({ files: [file], title: file.name }); close(); }
+    catch (err) { if (!err || err.name !== 'AbortError') showToast('分享失敗,請改用「開啟 PDF」'); }
+  }));
+  bar.appendChild(mk('開啟 PDF', canShare ? '' : 'shot-line', () => { const w = window.open(url, '_blank'); if (!w) location.href = url; }));
+  bar.appendChild(mk('下載', '', () => { const a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); }));
+  bar.appendChild(mk('關閉', '', close));
+  const hint = document.createElement('span'); hint.className = 'shot-hint';
+  hint.textContent = canShare ? '按「列印／分享」→ 選「列印」' : '開啟 PDF 後用瀏覽器的分享 → 列印';
+  bar.appendChild(hint);
+  mask.querySelector('.shot-x').onclick = close;
+  mask.onclick = e => { if (e.target === mask) close(); };
+  document.body.appendChild(mask);
 }
 
 // ── BOM 剖析工具（獨立頁）──
