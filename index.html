@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.03.3"/>
+<meta name="sc-version" content="2026.12.03.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -63374,5 +63374,81 @@ async function ldDashPlan(){
   #page-health #hl-pane-errors>.toolbar>#hl-err-count{grid-column:1/-1;order:3;text-align:center}
 }
 </style>
+<style>
+/* 手機主畫面 App:往下拉重新整理 */
+.ptr{position:fixed;left:50%;top:calc(var(--appbar-h) + env(safe-area-inset-top,0px));z-index:2147482000;transform:translate(-50%,-60px);opacity:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px}
+.ptr-ball{width:38px;height:38px;border-radius:50%;background:var(--bg2);border:1px solid var(--border);box-shadow:0 4px 14px rgba(0,0,0,.22);display:flex;align-items:center;justify-content:center;color:var(--accent2)}
+.ptr-ball svg{width:20px;height:20px}
+.ptr-txt{font-size:12px;color:var(--text2);background:var(--bg2);border:1px solid var(--border);border-radius:999px;padding:2px 10px}
+.ptr.ready .ptr-ball{background:var(--accent2);color:#fff;border-color:var(--accent2)}
+.ptr.spin .ptr-ball svg{animation:ptrSpin .8s linear infinite}
+@keyframes ptrSpin{to{transform:rotate(360deg)}}
+</style>
+<script>
+// 只在「加入主畫面」的 App 啟用(瀏覽器本身已有下拉重新整理,避免重複)
+(function(){
+  const standalone=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+  if(!standalone||!('ontouchstart' in window)) return;
+  const TH=70, MAX=110;
+  let el=null, sy=0, sx=0, pull=0, on=false, locked=false, busy=false;
+  function ui(){
+    if(el) return el;
+    el=document.createElement('div'); el.className='ptr';
+    el.innerHTML='<div class="ptr-ball"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></div><div class="ptr-txt">下拉重新整理</div>';
+    document.body.appendChild(el); return el;
+  }
+  function blocked(t){
+    if(document.querySelector('.modal-overlay.show')) return true;
+    if(!t||!t.closest||!t.closest('.main-content')) return true;
+    if(t.closest('input,textarea,select,canvas,[contenteditable="true"],.leaflet-container,[data-no-ptr]')) return true;
+    if((window.scrollY||document.documentElement.scrollTop||0)>0) return true;
+    for(let n=t;n&&n!==document.body;n=n.parentElement){
+      const cs=getComputedStyle(n);
+      if(cs.position==='fixed') return true;
+      if(n.scrollTop>0&&/(auto|scroll)/.test(cs.overflowY)) return true;
+    }
+    return false;
+  }
+  function show(){
+    const d=Math.min(MAX,pull), p=Math.min(1,d/TH), e=ui();
+    e.style.transition='none';
+    e.style.opacity=String(Math.min(1,p*1.4));
+    e.style.transform='translate(-50%,'+(d-50)+'px)';
+    e.querySelector('svg').style.transform='rotate('+Math.round(p*300)+'deg)';
+    e.classList.toggle('ready',d>=TH);
+    e.querySelector('.ptr-txt').textContent=d>=TH?'放開重新整理':'下拉重新整理';
+  }
+  function hide(){ if(!el) return; el.style.transition='transform .2s,opacity .2s'; el.style.opacity='0'; el.style.transform='translate(-50%,-60px)'; el.classList.remove('ready'); }
+  document.addEventListener('touchstart',e=>{
+    if(busy||e.touches.length!==1){ on=false; return; }
+    on=!blocked(e.target); locked=false; pull=0;
+    sy=e.touches[0].clientY; sx=e.touches[0].clientX;
+  },{passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(!on||busy) return;
+    const dy=e.touches[0].clientY-sy, dx=e.touches[0].clientX-sx;
+    if(!locked){
+      if(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)){ on=false; return; }   // 左右滑:不是下拉
+      if(dy<-5){ on=false; return; }                                      // 往上捲:不處理
+      if(dy>10) locked=true; else return;
+    }
+    if((window.scrollY||0)>0&&pull===0){ on=false; return; }
+    pull=Math.max(0,(dy-10)*0.55);
+    show();
+  },{passive:true});
+  function end(){
+    if(!on){ return; } on=false;
+    if(pull>=TH&&!busy){
+      busy=true; const e=ui();
+      e.style.transition='transform .15s'; e.style.transform='translate(-50%,'+(TH-44)+'px)';
+      e.classList.remove('ready'); e.classList.add('spin'); e.querySelector('.ptr-txt').textContent='重新整理中…';
+      setTimeout(()=>location.reload(),150);
+    } else hide();
+    pull=0;
+  }
+  document.addEventListener('touchend',end,{passive:true});
+  document.addEventListener('touchcancel',()=>{ on=false; pull=0; hide(); },{passive:true});
+})();
+</script>
 </body>
 </html>
