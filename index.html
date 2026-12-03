@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.03.5"/>
+<meta name="sc-version" content="2026.12.03.6"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -45163,6 +45163,21 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   function cleanStr(v){ if(v==null) return null; var s=String(v).trim(); return s||null; }
   function cleanNum(v){ if(v==null||String(v).trim()==='') return null; var n=parseFloat(String(v).replace(/,/g,'')); return isFinite(n)?n:null; }
   function has(v){ return v!=null && String(v).trim()!==''; }
+  // 從 Excel／其他地方貼上的金額:去掉千分位、空白、$、NT$、元(全形已先轉半形)
+  function laborCleanMoney(v){ return String(v==null?'':v).replace(/NT\$?|[$,\s元]/gi,''); }
+  // 日期一律存 YYYY-MM-DD(input type=date 只吃這種);可吃 2026/8/5、2026.8.5、民國 115/8/5、8/5(今年)、Excel 日期序號
+  // 回傳 '' = 空白;null = 看不懂(呼叫端保留原值)
+  function laborNormDate(v){
+    var t=String(v==null?'':v).trim(); if(!t) return '';
+    var m, y, mo, d;
+    if(/^\d{5}(\.\d+)?$/.test(t)){ var n=Math.floor(+t); if(n>20000&&n<80000){ var dt=new Date(Date.UTC(1899,11,30)+n*864e5); y=dt.getUTCFullYear(); mo=dt.getUTCMonth()+1; d=dt.getUTCDate(); } }
+    else if((m=t.match(/^(\d{2,4})\s*[-\/.年]\s*(\d{1,2})\s*[-\/.月]\s*(\d{1,2})\s*日?(?:[\sT].*)?$/))){ y=+m[1]; mo=+m[2]; d=+m[3]; if(y<1000) y+=1911; }
+    else if((m=t.match(/^(\d{4})(\d{2})(\d{2})$/))){ y=+m[1]; mo=+m[2]; d=+m[3]; }
+    else if((m=t.match(/^(\d{1,2})\s*[\/月]\s*(\d{1,2})\s*日?$/))){ y=new Date().getFullYear(); mo=+m[1]; d=+m[2]; }
+    if(!y) return null;
+    var chk=new Date(y,mo-1,d); if(chk.getFullYear()!==y||chk.getMonth()!==mo-1||chk.getDate()!==d) return null;
+    return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  }
   function isBilled(r){ return has(r.bill_date); }           // 請款日有資料 = 已請款
   function laborSaved(msg,color){ var el=document.getElementById('labor-autosave'); if(el){ el.textContent=msg||''; el.style.color=color||'var(--text3)'; el.style.display=msg?'':'none'; } }
   // 完全空白的新列(沒有任何有意義欄位)→ 不寫入資料庫
@@ -45517,7 +45532,9 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   function applyField(r, field, val){
     if(typeof val==='string'&&window.normalizeFullWidth) val=window.normalizeFullWidth(val);
     if((field==='work_count'||field==='actual_count') && parseFloat(val)<0) val='0';   // 禁止負數
-    if((field==='amount'||field==='actual_amount') && typeof val==='string') val=val.replace(/,/g,'');   // 金額欄允許千分位輸入,存前去逗號(加總的 num()/cleanNum 才正確)
+    if((field==='amount'||field==='actual_amount'||field==='retention_paid_amount') && typeof val==='string') val=laborCleanMoney(val);   // 金額欄允許千分位/$/NT$ 輸入,存前去掉(加總的 num()/cleanNum 才正確)
+    if(field==='retention_paid_amount' && has(val) && !isFinite(parseFloat(val))) return;   // 貼到看不懂的文字 → 不動原值
+    if((field==='work_date'||field==='bill_date'||field==='retention_paid_date') && typeof val==='string'){ var nd=laborNormDate(val); if(nd===null) return; val=nd; }
     var prevProj = (field==='proj_num') ? String(r.proj_num||'').trim().toUpperCase() : null;
     r[field]=val;
     if(field==='proj_num'){
@@ -45676,7 +45693,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     laborPushHist();
     applyField(r, field, val);
     scheduleAutosave();
-    if(laborTab==='retention') laborRenderRetention(); else laborSyncRow(r);  // 只更新該列衍生欄位,不重繪整表
+    if(laborTab==='retention') laborRetSyncRow(r); else laborSyncRow(r);  // 只更新該列衍生欄位,不重繪整表(重繪會砍掉焦點,方向鍵/Enter 就走不動)
   };
 
   window.laborAddRow=function(){
@@ -45808,7 +45825,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   // ── 保留款(核銷) ──────────────────────────
   function laborRetValue(r,key){
     var billed=num(r.actual_amount),ret=Math.round(billed*.2),settled=has(r.retention_paid_date)&&num(r.retention_paid_amount)>0;
-    var vals={doc_no:r.doc_no,proj_num:r.proj_num,manager:r.manager||'',bill_amount:ntd(billed),current_paid:ntd(billed-ret),retention:ntd(ret),paid_date:r.retention_paid_date||'',paid_amount:r.retention_paid_amount||'',status:settled?'已核銷':'待核銷'};
+    var vals={doc_no:r.doc_no,proj_num:r.proj_num,manager:r.manager||'',work_count:money(r.work_count),actual_count:money(r.actual_count),bill_amount:ntd(billed),current_paid:ntd(billed-ret),retention:ntd(ret),paid_date:r.retention_paid_date||'',paid_amount:money(r.retention_paid_amount),status:settled?'已核銷':'待核銷'};
     return vals[key]==null?'':vals[key];
   }
   window.laborOpenRetentionFilter=function(ev,key){
@@ -45819,11 +45836,15 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   function laborRetHead(label,key,cls){
     return '<th'+(cls?' class="'+cls+'"':'')+'>'+label+'<button class="cf-th-btn'+(colFilterActive('laborret',key)?' active':'')+'" title="篩選" onclick="event.stopPropagation();laborOpenRetentionFilter(event,\''+key+'\')">▼</button></th>';
   }
+  // 可編輯欄(核銷請款日、核銷金額)在列中的欄位索引
+  function laborRetEditCols(tr){
+    var out=[]; Array.prototype.forEach.call(tr.children,function(td,i){ if(td.querySelector('input[data-ret-field]')) out.push(i); }); return out;
+  }
   function laborRetentionFocus(r,c){
     var table=document.getElementById('labor-ret-grid'),rows=table&&table.querySelectorAll('tbody tr'); if(!rows||!rows.length)return;
     r=Math.max(0,Math.min(r,rows.length-1)); c=Math.max(0,Math.min(c,rows[r].children.length-1));
     var td=rows[r].children[c],inp=td&&td.querySelector('input');
-    if(inp)inp.focus(); else if(td){td.tabIndex=0;td.focus();}
+    if(inp){ inp.focus(); if(inp.type==='text'&&inp.select) try{inp.select();}catch(_){} } else if(td){td.tabIndex=0;td.focus();}
     tblSel.table=table;tblSel.anchor={r:r,c:c};tblSel.focus={r:r,c:c};tblApplySel();
   }
   function laborRetentionApply(cells2d,anchor){
@@ -45832,7 +45853,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     cells2d.forEach(function(line,dr){
       var tr=trs[anchor.r+dr],r=tr&&findRow(+tr.dataset.rid); if(!r)return;
       line.forEach(function(val,dc){
-        var c=anchor.c+dc,field=c===6?'retention_paid_date':c===7?'retention_paid_amount':null; if(!field)return;
+        var c=anchor.c+dc,td=tr.children[c],inp=td&&td.querySelector('input[data-ret-field]'),field=inp&&inp.dataset.retField; if(!field)return;
         applyField(r,field,String(val||'').trim()); touched=true; lastR=anchor.r+dr;lastC=c;
       });
     });
@@ -45841,48 +45862,93 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   }
   window.laborRetentionPasteGrid=function(cells2d,anchor){laborRetentionApply(cells2d,anchor);};
   window.laborRetentionGridKey=function(e){
-    var table=document.getElementById('labor-ret-grid'),td=e.target&&e.target.closest?e.target.closest('td'):null;if(!table||!td)return;
-    var rc=cellRC(td),k=e.key;
-    if(k==='Delete'||k==='Backspace'){
+    var table=document.getElementById('labor-ret-grid'),t=e.target,td=t&&t.closest?t.closest('td'):null;if(!table||!td)return;
+    if(e.isComposing||e.keyCode===229)return;   // 輸入法選字中不要移格
+    var rc=cellRC(td),k=e.key,rows=table.querySelectorAll('tbody tr'),isInp=t.tagName==='INPUT';
+    if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='Z')){e.preventDefault();if(e.shiftKey)laborRedoAct();else laborUndo();return;}
+    if((e.ctrlKey||e.metaKey)&&(k==='y'||k==='Y')){e.preventDefault();laborRedoAct();return;}
+    if(!isInp&&(k==='Delete'||k==='Backspace')){
       var rect=tblSelRect(table)||{r1:rc.r,r2:rc.r,c1:rc.c,c2:rc.c},grid=[];
       for(var r=rect.r1;r<=rect.r2;r++){var line=[];for(var c=rect.c1;c<=rect.c2;c++)line.push('');grid.push(line);}
       e.preventDefault();laborRetentionApply(grid,{r:rect.r1,c:rect.c1});return;
     }
+    // 多格選取時按 Delete:清掉整個選取範圍
+    if(isInp&&k==='Delete'){var rs=tblSelRect(table);if(rs&&(rs.r2>rs.r1||rs.c2>rs.c1)){var g2=[];for(var r2=rs.r1;r2<=rs.r2;r2++){var l2=[];for(var c2=rs.c1;c2<=rs.c2;c2++)l2.push('');g2.push(l2);}e.preventDefault();laborRetentionApply(g2,{r:rs.r1,c:rs.c1});return;}}
+    if(k==='Enter'){ e.preventDefault(); laborRetentionFocus(rc.r+(e.shiftKey?-1:1),rc.c); return; }
+    if(k==='Tab'){
+      // Tab/Shift+Tab:在可編輯格之間跑(核銷請款日 → 核銷金額 → 下一列核銷請款日)
+      var cols=laborRetEditCols(rows[rc.r]); if(!cols.length) return;
+      var pos=cols.indexOf(rc.c), nr=rc.r, nc;
+      if(e.shiftKey){ if(pos>0) nc=cols[pos-1]; else if(pos<0) nc=cols.filter(function(x){return x<rc.c;}).pop(); if(nc==null){ if(nr<=0) return; nr--; nc=cols[cols.length-1]; } }
+      else { if(pos>=0&&pos<cols.length-1) nc=cols[pos+1]; else if(pos<0) nc=cols.filter(function(x){return x>rc.c;})[0]; if(nc==null){ if(nr>=rows.length-1) return; nr++; nc=cols[0]; } }
+      e.preventDefault(); laborRetentionFocus(nr,nc); return;
+    }
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(k)>=0){
-      if(e.target.tagName==='INPUT'&&e.target.type==='number'&&(k==='ArrowLeft'||k==='ArrowRight'))return;
+      if(e.shiftKey){ e.preventDefault(); tblSel.table=table; if(!tblSel.anchor) tblSel.anchor=rc; var dd={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[k],f0=tblSel.focus||rc;
+        tblSel.focus={r:Math.max(0,Math.min(f0.r+dd[0],rows.length-1)),c:Math.max(0,Math.min(f0.c+dd[1],rows[0].children.length-1))}; tblApplySel(); return; }
+      if(isInp&&t.type==='text'&&(k==='ArrowLeft'||k==='ArrowRight')){
+        var ss=t.selectionStart,se=t.selectionEnd,len=(t.value||'').length;
+        if(!(k==='ArrowLeft'?ss===0:se===len)) return;   // 文字框:游標到邊界才跨格
+      }
       var d={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[k];e.preventDefault();laborRetentionFocus(rc.r+d[0],rc.c+d[1]);
     }
   };
+  function laborRetTotals(){
+    var pending=0,done=0;
+    laborRows.forEach(function(r){
+      if(!r.has_retention||!rowPassesColFilters('laborret',function(key){return laborRetValue(r,key);}))return;
+      var ret=Math.round(num(r.actual_amount)*0.2); if(has(r.retention_paid_date)&&num(r.retention_paid_amount)>0) done+=num(r.retention_paid_amount); else pending+=ret;
+    });
+    return {pending:pending,done:done};
+  }
+  function laborRetStatusHtml(r){
+    return (has(r.retention_paid_date)&&num(r.retention_paid_amount)>0)?'<span style="color:var(--success)">已核銷</span>':'<span style="color:var(--danger)">待核銷</span>';
+  }
+  // 只更新該列(核銷日自動帶今天、金額格式、狀態)與上方合計,不重繪整表 → 焦點不會被砍掉
+  function laborRetSyncRow(r){
+    var tr=document.querySelector('#labor-ret-grid tbody tr[data-rid="'+r._rid+'"]'); if(!tr){ laborRenderRetention(); return; }
+    var di=tr.querySelector('[data-ret-field="retention_paid_date"]'), ai=tr.querySelector('[data-ret-field="retention_paid_amount"]');
+    if(di&&di!==document.activeElement) di.value=r.retention_paid_date||'';
+    if(ai&&ai!==document.activeElement) ai.value=money(r.retention_paid_amount);
+    var st=tr.querySelector('[data-ret-status]'); if(st) st.innerHTML=laborRetStatusHtml(r);
+    var tt=laborRetTotals(), pe=document.getElementById('labor-ret-pending'), de=document.getElementById('labor-ret-done');
+    if(pe) pe.textContent=ntd(tt.pending); if(de) de.textContent=ntd(tt.done);
+  }
+  // 核銷金額離開輸入框時顯示千分位
+  document.addEventListener('focusout',function(e){
+    var t=e.target; if(!t||!t.dataset||t.dataset.retField!=='retention_paid_amount') return;
+    var tr=t.closest('tr'), r=tr&&findRow(+tr.dataset.rid); if(r) setTimeout(function(){ if(document.activeElement!==t) t.value=money(r.retention_paid_amount); },0);
+  });
   window.laborRenderRetention=function(){
     var el=document.getElementById('labor-ret-content'); if(!el) return;
     var rows=laborRows.filter(function(r){
       return r.has_retention&&rowPassesColFilters('laborret',function(key){return laborRetValue(r,key);});
     });
-    var pending=0, done=0;
-    rows.forEach(function(r){ var ret=Math.round(num(r.actual_amount)*0.2); if(has(r.retention_paid_date)&&num(r.retention_paid_amount)>0) done+=num(r.retention_paid_amount); else pending+=ret; });
+    var tt=laborRetTotals(), pending=tt.pending, done=tt.done;
     var body='';
     rows.sort(function(a,b){ return String(a.manager||'').localeCompare(String(b.manager||'')) || String(a.doc_no||'').localeCompare(String(b.doc_no||''),undefined,{numeric:true}); });
     rows.forEach(function(r){
       var rid=r._rid;
       var billed=num(r.actual_amount), ret=Math.round(billed*0.2), thisPay=billed-ret;
-      var settled=has(r.retention_paid_date)&&num(r.retention_paid_amount)>0;
       body+='<tr data-rid="'+rid+'">'
         +'<td>'+esc(r.doc_no)+'</td><td>'+esc(r.proj_num)+'</td><td>'+esc(r.manager||'')+'</td>'
+        +'<td class="num">'+esc(money(r.work_count))+'</td><td class="num">'+esc(money(r.actual_count))+'</td>'
         +'<td class="num">'+ntd(billed)+'</td>'
         +'<td class="num">'+ntd(thisPay)+'</td>'
         +'<td class="num" style="color:var(--danger)">'+ntd(ret)+'</td>'
         +'<td class="lab-w-date"><input type="date" data-ret-field="retention_paid_date" value="'+escAttr(r.retention_paid_date)+'" onchange="laborCell('+rid+',\'retention_paid_date\',this.value)"></td>'
-        +'<td class="lab-w-num"><input class="r" type="number" step="any" data-ret-field="retention_paid_amount" value="'+escAttr(r.retention_paid_amount)+'" placeholder="'+ret+'" onchange="laborCell('+rid+',\'retention_paid_amount\',this.value)"></td>'
-        +'<td>'+(settled?'<span style="color:var(--success)">已核銷</span>':'<span style="color:var(--danger)">待核銷</span>')+'</td>'
+        +'<td class="lab-w-num"><input class="r" type="text" inputmode="decimal" autocomplete="off" data-ret-field="retention_paid_amount" value="'+escAttr(money(r.retention_paid_amount))+'" placeholder="'+escAttr(money(ret))+'" onchange="laborCell('+rid+',\'retention_paid_amount\',this.value)"></td>'
+        +'<td data-ret-status>'+laborRetStatusHtml(r)+'</td>'
         +'</tr>';
     });
     var summ='<div class="card" style="display:flex;gap:24px;padding:14px 18px;margin-bottom:12px">'
-      +'<div><div style="color:var(--text3);font-size:12px">待核銷保留款</div><div style="font-size:22px;font-weight:800;color:var(--danger);font-family:var(--mono)">'+ntd(pending)+'</div></div>'
-      +'<div><div style="color:var(--text3);font-size:12px">已核銷金額</div><div style="font-size:22px;font-weight:800;color:var(--success);font-family:var(--mono)">'+ntd(done)+'</div></div>'
+      +'<div><div style="color:var(--text3);font-size:12px">待核銷保留款</div><div style="font-size:22px;font-weight:800;color:var(--danger);font-family:var(--mono)" id="labor-ret-pending">'+ntd(pending)+'</div></div>'
+      +'<div><div style="color:var(--text3);font-size:12px">已核銷金額</div><div style="font-size:22px;font-weight:800;color:var(--success);font-family:var(--mono)" id="labor-ret-done">'+ntd(done)+'</div></div>'
       +'</div>';
     if(!rows.length){ el.innerHTML=summ+'<div class="empty-state">目前沒有保留款(在明細勾「保」即產生)</div>'; return; }
     el.innerHTML=summ+'<div class="card" style="padding:0;overflow:auto"><table class="lab-tbl" id="labor-ret-grid" onkeydown="laborRetentionGridKey(event)"><thead><tr>'
       +laborRetHead('編號','doc_no')+laborRetHead('工程','proj_num')+laborRetHead('主辦','manager')
+      +laborRetHead('工數','work_count','num')+laborRetHead('請款工數','actual_count','num')
       +laborRetHead('請款金額','bill_amount','num')+laborRetHead('本期實收(80%)','current_paid','num')+laborRetHead('保留款(20%)','retention','num')
       +laborRetHead('核銷請款日','paid_date')+laborRetHead('核銷金額','paid_amount','num')+laborRetHead('狀態','status')
       +'</tr></thead><tbody>'+body+'</tbody></table></div>';
