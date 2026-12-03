@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.02.10"/>
+<meta name="sc-version" content="2026.12.03.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2599,18 +2599,31 @@ body.lc-dragging *{cursor:grabbing!important}
 #page-sp .sp-review-table tr.warn,#page-prod .sp-review-table tr.warn{background:rgba(245,158,11,.08)}
 #page-sp .sp-review-actions,#page-prod .sp-review-actions{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-top:12px}
 #page-sp .sp-review-status,#page-prod .sp-review-status{font-family:var(--mono);font-size:12px;color:var(--text3);margin-right:auto}
-/* 人臉打卡機 */
-.attend-kiosk{display:flex;gap:24px;flex-wrap:wrap;align-items:stretch}
-.attend-cam-wrap{position:relative;flex:1 1 480px;min-width:320px;background:#000;border-radius:var(--rad-lg);overflow:hidden;border:1px solid var(--border)}
-.attend-cam-wrap video{width:100%;height:100%;display:block;object-fit:cover;transform:scaleX(-1)}
-.attend-cam-wrap canvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);pointer-events:none}
-.attend-scan-hint{position:absolute;left:0;right:0;bottom:0;text-align:center;padding:10px;font-size:15px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65))}
-.attend-result{flex:1 1 300px;min-width:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-lg);padding:32px;text-align:center;transition:background .25s}
-.attend-result.ok{background:rgba(34,197,94,.12);border-color:var(--green)}
-.attend-result.fail{background:rgba(239,68,68,.10);border-color:#ef4444}
-.attend-result-icon{font-size:72px;line-height:1}
-.attend-result-name{font-size:34px;font-weight:600;color:var(--text)}
-.attend-result-sub{font-size:18px;color:var(--text3)}
+/* 登入打卡 */
+.punch-wrap{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+.punch-card{flex:1 1 420px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-lg);padding:28px 24px;text-align:center}
+.punch-who{font-size:22px;font-weight:600;color:var(--text)}
+.punch-date{font-size:15px;color:var(--text3)}
+.punch-clock{font-family:var(--mono);font-size:56px;font-weight:600;letter-spacing:.04em;color:var(--text);line-height:1.1;margin:4px 0 10px}
+.punch-btns{display:flex;gap:14px;width:100%;max-width:460px}
+.punch-btn{flex:1;min-height:88px;border-radius:16px;border:2px solid var(--border);background:var(--bg);color:var(--text);font-size:20px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .08s,background .15s}
+.punch-btn small{font-size:12px;font-weight:400;color:var(--text3)}
+.punch-btn:active{transform:scale(.97)}
+.punch-btn:disabled{opacity:.45;cursor:not-allowed}
+.punch-btn.in.next{background:var(--green);border-color:var(--green);color:#fff}
+.punch-btn.out.next{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.punch-btn.next small{color:rgba(255,255,255,.85)}
+.punch-msg{min-height:24px;font-size:16px;font-weight:500;color:var(--text2);display:flex;align-items:center;gap:6px;justify-content:center}
+.punch-msg.ok{color:var(--green)}
+.punch-msg.fail{color:#ef4444}
+.punch-geo{font-size:12px;color:var(--text3)}
+.punch-today{flex:1 1 300px;min-width:0;padding:16px 18px}
+.punch-today-title{font-size:14px;font-weight:600;color:var(--text2);margin-bottom:10px}
+.punch-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border);font-size:15px}
+.punch-row:first-child{border-top:0}
+.punch-row .pt{font-family:var(--mono);font-weight:600;color:var(--text)}
+.punch-row .pg{margin-left:auto;font-size:12px;color:var(--text3)}
+.punch-row a{color:var(--accent2);text-decoration:none}
 /* 公司名冊 卡片/列表 切換 */
 .staff-view-toggle{display:inline-flex;border:1px solid var(--border);border-radius:var(--rad);overflow:hidden}
 .staff-view-toggle button{background:var(--bg2);color:var(--text3);border:0;padding:7px 12px;font-size:13px;cursor:pointer}
@@ -3587,14 +3600,6 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
         <select id="staff-status"><option value="在職">在職</option><option value="離職">離職</option></select>
       </div>
     </div>
-    <div class="lf full" style="margin-top:4px">
-      <label>人臉打卡</label>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <button class="btn-sm btn-export" type="button" onclick="openFaceEnroll()" id="btn-face-enroll" style="border:1px solid var(--border)">📷 建立 / 更新人臉</button>
-        <button class="btn-sm" type="button" onclick="removeFace()" id="btn-face-remove" style="border:1px solid var(--danger);color:var(--danger);display:none">🗑 刪除人臉</button>
-        <span id="staff-face-status" style="font-size:13px;color:var(--text3)">尚未建立</span>
-      </div>
-    </div>
     <div class="modal-actions">
       <button class="btn-modal-cancel" id="btn-del-staff" style="margin-right:auto;color:var(--red);border-color:rgba(255,69,58,.45)" onclick="deleteStaffFromModal()">🗑 刪除</button>
       <button class="btn-modal-cancel" onclick="closeModal('staff-modal')">取消</button>
@@ -3637,22 +3642,6 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
     <div class="modal-actions">
       <button class="btn-modal-cancel" onclick="closeModal('staff-seniority-modal')">取消</button>
       <button class="btn-modal-ok" id="staff-sen-save" onclick="staffSenSave()" disabled>匯入 / 覆蓋</button>
-    </div>
-  </div>
-</div>
-
-<!-- ── 人臉建檔 modal ── -->
-<div class="modal-overlay" id="face-enroll-modal">
-  <div class="modal" style="max-width:520px">
-    <div class="modal-title">建立人臉特徵</div>
-    <div class="attend-cam-wrap" style="aspect-ratio:4/3;margin-bottom:14px">
-      <video id="enroll-video" autoplay muted playsinline></video>
-      <div class="attend-scan-hint" id="enroll-hint">正在啟動相機…</div>
-    </div>
-    <div style="font-size:13px;color:var(--text3);text-align:center;margin-bottom:10px">請讓臉部正對鏡頭、光線充足，然後按「拍照建檔」。</div>
-    <div class="modal-actions">
-      <button class="btn-modal-cancel" onclick="closeFaceEnroll()">取消</button>
-      <button class="btn-modal-ok" onclick="captureFace()" id="btn-capture-face">拍照建檔</button>
     </div>
   </div>
 </div>
@@ -3866,7 +3855,7 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
             <span class="nav-icon">🎁</span><span class="nav-label">送禮名單</span>
           </div>
           <div class="nav-item" onclick="navTo('attend')" id="nav-attend">
-            <span class="nav-icon">📷</span><span class="nav-label">人臉打卡</span>
+            <span class="nav-icon">⏰</span><span class="nav-label">打卡</span>
           </div>
           <div class="nav-item" onclick="navTo('attendlog')" id="nav-attendlog">
             <span class="nav-icon">🕐</span><span class="nav-label">打卡紀錄</span>
@@ -8737,13 +8726,13 @@ window.normalizeFullWidth=function(value){
       .wb-card-f{font-size:12px}
       .wb-move .rdy-mini{min-width:36px;min-height:34px;font-size:16px}
     }
-    /* ── 全站行動版 第三批：人臉打卡／打卡紀錄／出勤回報／長榮日報（手機與觸控平板） ── */
+    /* ── 全站行動版 第三批：打卡／打卡紀錄／出勤回報／長榮日報（手機與觸控平板） ── */
     @media(max-width:768px),(pointer:coarse) and (max-width:1100px){
-      /* 人臉打卡 */
-      .attend-kiosk{gap:12px}
-      .attend-result{min-width:0;padding:20px}
-      .attend-result-icon{font-size:56px}
-      .attend-result-name{font-size:28px}
+      /* 打卡 */
+      .punch-wrap{gap:12px}
+      .punch-card{padding:22px 16px}
+      .punch-clock{font-size:48px}
+      .punch-btn{min-height:96px;font-size:21px}
       /* 打卡紀錄：篩選滿版，明細／工時彙總改卡片 */
       #page-attendlog .page-header{flex-wrap:wrap;gap:10px}
       #page-attendlog .page-header>div[style]{flex:1 1 100%}
@@ -8770,7 +8759,7 @@ window.normalizeFullWidth=function(value){
       #attendlog-table[data-view="detail"] td:nth-child(3){grid-area:name;font:600 16px var(--sans);color:var(--text)}
       #attendlog-table[data-view="detail"] td:nth-child(4){grid-area:type;text-align:right;font-size:14px}
       #attendlog-table[data-view="detail"] td:nth-child(5){grid-area:sim}
-      #attendlog-table[data-view="detail"] td:nth-child(5)::before{content:'相似度 ';color:var(--text3)}
+      #attendlog-table[data-view="detail"] td:nth-child(5)::before{content:'位置 ';color:var(--text3)}
       #attendlog-table[data-view="detail"] td:nth-child(6){grid-area:act;justify-self:end}
       #attendlog-table[data-view="detail"] .btn-icon{min-width:38px;min-height:36px}
       #attendlog-table[data-view="summary"] tr{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -10069,19 +10058,24 @@ window.normalizeFullWidth=function(value){
       <div class="staff-grid" id="staff-grid"><div class="empty-state">載入中...</div></div>
     </div>
 
-    <!-- 人臉打卡（打卡機） -->
+    <!-- 打卡（登入後自己打卡） -->
     <div class="page" id="page-attend">
-      <div class="page-title">人臉打卡</div>
-      <div class="attend-kiosk">
-        <div class="attend-cam-wrap">
-          <video id="attend-video" autoplay muted playsinline></video>
-          <canvas id="attend-overlay"></canvas>
-          <div class="attend-scan-hint" id="attend-hint">請站到鏡頭前</div>
+      <div class="page-title">打卡</div>
+      <div class="punch-wrap">
+        <div class="punch-card">
+          <div class="punch-who" id="punch-who">—</div>
+          <div class="punch-date" id="punch-date"></div>
+          <div class="punch-clock" id="punch-clock">--:--:--</div>
+          <div class="punch-btns">
+            <button class="punch-btn in" id="punch-in" type="button" onclick="punchNow('上班')">上班打卡<small id="punch-in-sub"></small></button>
+            <button class="punch-btn out" id="punch-out" type="button" onclick="punchNow('下班')">下班打卡<small id="punch-out-sub"></small></button>
+          </div>
+          <div class="punch-msg" id="punch-msg"></div>
+          <div class="punch-geo">打卡時會一併記錄手機定位（不允許定位也能打卡）</div>
         </div>
-        <div class="attend-result" id="attend-result">
-          <div class="attend-result-icon" id="attend-result-icon">📷</div>
-          <div class="attend-result-name" id="attend-result-name">準備中…</div>
-          <div class="attend-result-sub" id="attend-result-sub">正在啟動相機</div>
+        <div class="card punch-today">
+          <div class="punch-today-title">今天的打卡</div>
+          <div id="punch-today-list"><div style="color:var(--text3);font-size:14px">載入中...</div></div>
         </div>
       </div>
     </div>
@@ -10114,7 +10108,7 @@ window.normalizeFullWidth=function(value){
       </div>
       <div class="card" style="overflow:auto">
         <table class="log-table" id="attendlog-table">
-          <thead id="attendlog-head"><tr><th>日期</th><th>時間</th><th>姓名</th><th>類型</th><th>相似度</th><th>操作</th></tr></thead>
+          <thead id="attendlog-head"><tr><th>日期</th><th>時間</th><th>姓名</th><th>類型</th><th>位置</th><th>操作</th></tr></thead>
           <tbody id="attendlog-body"><tr><td colspan="6" style="text-align:center;color:var(--text3);padding:20px">載入中...</td></tr></tbody>
         </table>
       </div>
@@ -14521,7 +14515,7 @@ const AUDIT_TBL_LABEL={
   loading_plan:'月產量排程', zone_custom_cols:'工程區自訂欄位', beam_parts:'樑構件明細',
   multilevel_analyses:'多階分析紀錄', multilevel_analysis_items:'多階分析明細', sp_counts:'SP清點',
   a201_records:'A201登記', a202_records:'A202登記', inspection_reports:'報驗表封存', inspection_ut_parts:'UT部位選項',
-  attendance:'人臉打卡', labor_rates:'點工費率',
+  attendance:'打卡', labor_rates:'點工費率',
   pricing_sheets:'計價單', pricing_items:'計價項目', pricing_zone_items:'工程區計價', pricing_import_suggestions:'計價匯入建議',
   todo_users:'待辦指派名單', leave_board:'請假總表',
   user_prefs:'個人設定', user_devices:'登入裝置', user_presence:'線上狀態',
@@ -14576,7 +14570,7 @@ const AUDIT_FIELD_LABEL={
   fname:'檔案名稱', user_name:'人員', frames:'尺寸',
   // 上面新補的資料表用到的欄位
   cp_receipt_id:'收圖單', ym:'年月', completed:'已完成', common_no:'共用編號', drawing_no:'圖號', extra:'附加欄位',
-  table_type:'表格種類', col_name:'欄位名稱', done_time:'完成時間', photo:'照片', done:'完成', confidence:'辨識相似度',
+  table_type:'表格種類', col_name:'欄位名稱', done_time:'完成時間', photo:'照片', done:'完成', lat:'緯度', lng:'經度', accuracy:'定位誤差(公尺)',
   file_name:'檔案名稱', storage_path:'儲存路徑', report_date:'報驗日期', sort:'排序', cat:'分類', type:'類型',
   approved:'核准', approved_by:'核准人', approved_at:'核准時間', first_seen:'第一次出現', last_seen:'最後出現',
   device_name:'裝置名稱', prefs:'個人設定', key:'設定名稱', value:'設定值', resolved_at:'處理時間', resolved_by:'處理人',
@@ -15535,7 +15529,7 @@ const PAGE_META=[
   {k:'staff',        label:'公司名冊',       sec:'staff'},
   {k:'egstaff',      label:'長榮人員',       sec:'staff'},
   {k:'giftlist',     label:'送禮名單',       sec:'staff'},
-  {k:'attend',       label:'人臉打卡',       sec:'staff'},
+  {k:'attend',       label:'打卡',           sec:'staff'},
   {k:'attendlog',    label:'打卡紀錄',       sec:'staff'},
   {k:'attendance',   label:'出勤回報',       sec:'eg'},
   {k:'egdaily',      label:'長榮日報',       sec:'eg'},
@@ -15751,6 +15745,7 @@ function pagePerm(k){
 }
 function pagePermBase(k,u){
   if(u.isAdmin&&!adminPreviewMode) return 'edit';      // 管理員正常模式:全部可編輯
+  if(k==='attend') return u.staffId!=null?'edit':'hide';   // 打卡:帳號有對應到員工就能打(不看個別權限設定)
   const p=u.perms||{};
   if(HR_PAGES.has(k)){                                  // 人事薪資:先看該頁自己的鍵,沒設才沿用整區鍵;未授權隱藏
     const own=p[HR_PAGE_KEY[k]];
@@ -24523,11 +24518,9 @@ function renderStaff() {
         fb='<button class="cf-th-btn'+(colFilterActive("staff",col.key)?' active':'')+'" onclick=\'event.stopPropagation();openColFilter(event,"staff","'+col.key+'",'+vals+')\'>▼</button>';
       }
       return '<th style="cursor:pointer" onclick="staffSort(\''+col.key+'\')">'+col.label+ind+fb+'</th>';
-    }).join('')+'<th>人臉</th><th>操作</th>';
+    }).join('')+'<th>操作</th>';
     const rows=list.map(s=>{
-      const face=(s.face_descriptor&&s.face_descriptor.length)?'<span style="color:var(--green)">✅ 已建</span>':'<span style="color:var(--text3)">—</span>';
       return '<tr>'+cols.map(col=>'<td>'+staffCellHtml(s,col.key)+'</td>').join('')+
-        '<td>'+face+'</td>'+
         '<td><div class="staff-list-actions">'+
           '<button class="btn-icon edit" onclick="editStaff('+s.id+')" style="border:1px solid var(--border)">✏️</button>'+
           '<button class="btn-icon del" onclick="deleteStaff('+s.id+')" style="border:1px solid var(--border)">🗑</button>'+
@@ -24576,16 +24569,7 @@ function openStaffModal(s=null) {
   document.getElementById('staff-idno').value=s?.id_number||'';
   document.getElementById('staff-status').value=s?.status||'在職';
   staffSyncStatusFromResign();   // 依離職日連動狀態
-  pendingFaceDescriptor=null;
-  const hasFace=!!(s&&s.face_descriptor&&s.face_descriptor.length);
-  document.getElementById('staff-face-status').textContent=hasFace?'✅ 已建立人臉':'尚未建立';
-  document.getElementById('btn-face-remove').style.display=hasFace?'':'none';
   openModal('staff-modal');
-}
-function removeFace(){
-  pendingFaceDescriptor='DELETE';
-  document.getElementById('staff-face-status').textContent='🗑 已標記刪除，按「儲存」後生效';
-  document.getElementById('btn-face-remove').style.display='none';
 }
 // 離職日 ↔ 狀態 連動：有離職日→離職、清空→在職
 function staffSyncStatusFromResign(){
@@ -24610,8 +24594,6 @@ async function saveStaff() {
     id_number:document.getElementById('staff-idno').value.trim(),
     status:resign?'離職':'在職'   // 有離職日 -> 離職；無離職日 -> 在職
   };
-  if(Array.isArray(pendingFaceDescriptor)) data.face_descriptor=pendingFaceDescriptor;
-  else if(pendingFaceDescriptor==='DELETE') data.face_descriptor=null;
   if(!data.name){alert('姓名為必填');return;}
   // 英文姓名欄要先跑 staff_name_en_migration.sql;還沒跑時不送這欄,以免整筆存不進去
   const nameEn=document.getElementById('staff-name-en').value.trim().toUpperCase();
@@ -26849,10 +26831,10 @@ const HEALTH_TABLES=['components','daily_output','cp_receipts','att_report','lay
   'notification_settings','notification_reads','manual_order','inspection_reports','drawing_cleanup_queue'];
 const HEALTH_LIBS=[
   ['XLSX','Excel 匯入/匯出(xlsx-js-style)'],['PizZip','Word 產生(pizzip)'],['docxtemplater','Word 範本(docxtemplater)'],
-  ['faceapi','人臉打卡(face-api)'],['ICAL','行事曆匯入(ical.js)']
+  ['ICAL','行事曆匯入(ical.js)']
 ];
-// 巡檢時不自動打開的頁面:打卡會開相機、長榮系統是外部連結、本頁自己
-const HEALTH_SKIP_PAGES=new Set(['attend','evergreen-sys','health']);
+// 巡檢時不自動打開的頁面:長榮系統是外部連結、本頁自己
+const HEALTH_SKIP_PAGES=new Set(['evergreen-sys','health']);
 let healthRunning=false;
 async function healthProbe(tbl, cols){
   const r=await _sbRaw('/rest/v1/'+tbl+'?select='+(cols||'*')+'&limit=1');
@@ -26885,7 +26867,6 @@ async function healthRunCheck(){
   try{
     // 1. 外部程式庫
     st.textContent='檢查外部程式庫…';
-    try{ await loadFaceApi(); }catch(e){}   // 人臉辨識改成用到才載,檢查前先載一次
     sections.push({title:'外部程式庫(CDN)', items:HEALTH_LIBS.map(([g,label])=>
       typeof window[g]!=='undefined' ? row('ok',label,'已載入') : row('bad',label,'沒有載入:相關功能會失效(網路擋住 cdn.jsdelivr.net 或 CDN 暫時故障)'))});
 
@@ -26961,202 +26942,91 @@ async function healthRunCheck(){
 }
 
 // ════════════════════════════════════════════
-//  人臉打卡 (face-api.js)
+//  打卡(登入後自己打卡,2026-12-03 取代人臉打卡)
+//  帳號要在「帳號管理」對應到公司名冊的員工(profiles.staff_id);
+//  時間由資料庫用伺服器時間寫入(attendance_punch_guard),手機時間改掉也沒用;定位拿得到就一起存。
 // ════════════════════════════════════════════
-const FACE_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model';
-const FACE_MATCH_THRESHOLD = 0.5;     // 歐式距離，越小越嚴格
-const ATTEND_COOLDOWN_MS = 60000;     // 同一人 60 秒內不重複打卡
-let faceModelsReady=false, faceModelsLoading=null;
-let pendingFaceDescriptor=null;       // 員工建檔時暫存擷取到的特徵
-let enrollStream=null;                // 建檔用相機串流
-let attendStream=null, attendTimer=null, attendBusy=false; // 打卡機
-let attendLastPunch={};               // {staffId: timestamp} 防連點
-let attendMatcher=null;               // 快取比對器，避免每輪重建
-
-// face-api.js 有 1MB 多,原本放在網頁最前面同步載入,所有人每次開 App 都要等它;只有人臉打卡用得到 → 用到才載
-const FACE_API_SRC = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js';
-let faceApiLoading = null;
-function loadFaceApi() {
-  if (typeof faceapi !== 'undefined') return Promise.resolve(true);
-  if (faceApiLoading) return faceApiLoading;
-  faceApiLoading = new Promise(res => {
-    const s = document.createElement('script'); s.src = FACE_API_SRC; s.async = true;
-    s.onload = () => res(typeof faceapi !== 'undefined');
-    s.onerror = () => { faceApiLoading = null; res(false); };
-    document.head.appendChild(s);
-  });
-  return faceApiLoading;
+let punchClockTimer=null, punchBusy=false, punchToday=[];
+const PUNCH_WD='日一二三四五六';
+function attendStop(){ if(punchClockTimer){ clearInterval(punchClockTimer); punchClockTimer=null; } }
+function punchTick(){
+  const d=new Date(), pad=n=>String(n).padStart(2,'0');
+  const c=document.getElementById('punch-clock'); if(c) c.textContent=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+  const t=document.getElementById('punch-date'); if(t) t.textContent=d.getFullYear()+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate())+'（'+PUNCH_WD[d.getDay()]+'）';
 }
-async function ensureFaceModels() {
-  if(faceModelsReady) return true;
-  if(faceModelsLoading) return faceModelsLoading;
-  if(typeof faceapi==='undefined' && !(await loadFaceApi())){ alert('人臉辨識元件載入失敗，請檢查網路後重新整理'); return false; }
-  faceModelsLoading=(async()=>{
-    await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL);
-    await faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL);
-    await faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL);
-    // 嘗試啟用 WebGL 加速（沒有的話會落到 CPU，辨識會很慢）
-    try{ if(faceapi.tf){ await faceapi.tf.setBackend('webgl'); await faceapi.tf.ready(); } }catch(e){}
-    await warmupFaceNets();
-    faceModelsReady=true; return true;
-  })();
-  try { return await faceModelsLoading; }
-  catch(e){ faceModelsLoading=null; alert('人臉模型載入失敗：'+e.message); return false; }
+function punchMsg(state,text){
+  const m=document.getElementById('punch-msg'); if(!m) return;
+  m.className='punch-msg'+(state?' '+state:'');
+  m.innerHTML=(state==='ok'?icSvg('checkCircle'):state==='fail'?icSvg('xCircle'):'')+'<span>'+text+'</span>';
 }
-// 暖機：強制三個網路各跑一次，編譯 WebGL shader，之後辨識才會快（首次約數秒，一次性）
-async function warmupFaceNets(){
-  try{
-    const c=document.createElement('canvas'); c.width=224; c.height=224;
-    const ctx=c.getContext('2d'); ctx.fillStyle='#777'; ctx.fillRect(0,0,224,224);
-    await faceapi.detectSingleFace(c,faceDetOpts());           // 偵測網路
-    await faceapi.nets.faceLandmark68Net.detectLandmarks(c);   // 特徵點網路
-    const c2=document.createElement('canvas'); c2.width=150; c2.height=150;
-    await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(c2); // 辨識網路（最慢，強制觸發）
-  }catch(e){ /* 暖機失敗不影響後續 */ }
-}
-function withTimeout(promise,ms,msg){
-  return Promise.race([promise, new Promise((_,rej)=>setTimeout(()=>rej(new Error(msg)),ms))]);
-}
-const faceDetOpts=()=>new faceapi.TinyFaceDetectorOptions({inputSize:224,scoreThreshold:0.5});
-
-function camErrMsg(e){
-  const n=e&&e.name;
-  if(n==='NotAllowedError'||n==='SecurityError') return '相機權限被拒絕。請點網址列的相機圖示改成「允許」，再重試。';
-  if(n==='NotFoundError'||n==='DevicesNotFoundError') return '找不到相機裝置。';
-  if(n==='NotReadableError'||n==='TrackStartError') return '相機被其他程式佔用，請關閉其他正在使用相機的分頁或軟體。';
-  return (e&&e.message)||String(e);
-}
-async function startCamera(videoEl){
-  if(!window.isSecureContext) throw new Error('目前不是安全網址。相機只能在 https:// 或 localhost 下使用（直接用 file:// 開檔會被瀏覽器擋掉）。');
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error('此瀏覽器不支援相機存取。');
-  let stream;
-  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}); }
-  catch(e1){
-    try{ stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false}); }
-    catch(e2){ throw new Error(camErrMsg(e2)); }
-  }
-  videoEl.srcObject=stream;
-  await new Promise(res=>{ let done=false; videoEl.onloadedmetadata=()=>{ done=true; videoEl.play().catch(()=>{}); res(); }; setTimeout(()=>{ if(!done) res(); },3000); });
-  return stream;
-}
-function stopStream(stream){ if(stream) stream.getTracks().forEach(t=>t.stop()); }
-
-// ── 員工人臉建檔 ──
-async function openFaceEnroll(){
-  openModal('face-enroll-modal');
-  const hint=document.getElementById('enroll-hint');
-  const cbtn=document.getElementById('btn-capture-face');
-  cbtn.disabled=true; // 相機就緒前不可拍照，避免卡死
-  hint.textContent=faceModelsReady?'正在啟動相機…':'首次載入辨識模型與暖機（約數秒）…';
-  const ok=await ensureFaceModels(); if(!ok){ closeFaceEnroll(); return; }
-  try{
-    hint.textContent='正在啟動相機…';
-    enrollStream=await startCamera(document.getElementById('enroll-video'));
-    hint.textContent='請正對鏡頭';
-    cbtn.disabled=false;
-  }catch(e){ hint.textContent='無法開啟相機'; alert('無法開啟相機：\n'+e.message); }
-}
-function closeFaceEnroll(){ stopStream(enrollStream); enrollStream=null; closeModal('face-enroll-modal'); }
-async function captureFace(){
-  const video=document.getElementById('enroll-video');
-  if(!enrollStream||!video.videoWidth){ alert('相機尚未開啟，無法拍照。請先確認已允許相機權限、且在 https 網址下使用。'); return; }
-  const btn=document.getElementById('btn-capture-face');
-  btn.disabled=true; btn.textContent='辨識中…';
-  try{
-    const det=await withTimeout(
-      faceapi.detectSingleFace(video,faceDetOpts()).withFaceLandmarks().withFaceDescriptor(),
-      8000,'辨識逾時。此裝置可能未啟用 WebGL 加速，導致運算過慢。');
-    if(!det){ alert('沒有偵測到人臉，請靠近一點、保持光線充足再試一次'); return; }
-    pendingFaceDescriptor=Array.from(det.descriptor);
-    document.getElementById('staff-face-status').textContent='✅ 已擷取，請按「儲存」完成';
-    document.getElementById('btn-face-remove').style.display='';
-    closeFaceEnroll();
-  }catch(e){ alert('擷取失敗：'+e.message); }
-  finally{ btn.disabled=false; btn.textContent='拍照建檔'; }
-}
-
-// ── 打卡機 ──
-function buildFaceMatcher(){
-  const labeled=[];
-  for(const s of allStaff){
-    if(s.face_descriptor && s.face_descriptor.length===128){
-      labeled.push(new faceapi.LabeledFaceDescriptors(String(s.id),[new Float32Array(s.face_descriptor)]));
-    }
-  }
-  if(!labeled.length) return null;
-  return new faceapi.FaceMatcher(labeled, FACE_MATCH_THRESHOLD);
-}
-function setAttendResult(state,icon,name,sub){
-  const box=document.getElementById('attend-result');
-  box.className='attend-result'+(state?(' '+state):'');
-  document.getElementById('attend-result-icon').textContent=icon;
-  document.getElementById('attend-result-name').textContent=name;
-  document.getElementById('attend-result-sub').textContent=sub;
-}
+function punchName(){ return (currentUser&&(currentUser.staffName||currentUser.name))||''; }
 async function attendInit(){
-  setAttendResult('','📷','準備中…','正在載入辨識模型');
-  await loadStaff();
-  const ok=await ensureFaceModels(); if(!ok){ setAttendResult('fail','⚠️','模型載入失敗','請檢查網路後重整'); return; }
-  attendMatcher=buildFaceMatcher();
-  if(!attendMatcher){ setAttendResult('fail','⚠️','尚無人臉資料','請先到「公司名冊」幫員工建立人臉'); return; }
-  try{
-    setAttendResult('','📷','啟動相機中…','請稍候');
-    attendStream=await startCamera(document.getElementById('attend-video'));
-    const video=document.getElementById('attend-video');
-    // 暖機：第一次推論會編譯 WebGL shader，先空跑一次，之後辨識才會快
-    setAttendResult('','⏳','暖機中…','首次啟動約需數秒');
-    try{ await faceapi.detectSingleFace(video,faceDetOpts()).withFaceLandmarks().withFaceDescriptor(); }catch(e){}
-    document.getElementById('attend-hint').textContent='請站到鏡頭前';
-    setAttendResult('','🙂','請站到鏡頭前','自動辨識中');
-    attendBusy=false;
-    if(attendTimer) clearInterval(attendTimer);
-    attendTimer=setInterval(attendScan,400);
-  }catch(e){ setAttendResult('fail','⚠️','無法開啟相機',e.message); }
+  attendStop(); punchTick(); punchClockTimer=setInterval(punchTick,1000);
+  punchMsg('','');
+  const who=document.getElementById('punch-who');
+  const linked=!isGuest&&currentUser&&currentUser.staffId!=null;
+  document.getElementById('punch-in').disabled=!linked;
+  document.getElementById('punch-out').disabled=!linked;
+  if(!linked){
+    who.textContent='這個帳號還沒對應到員工';
+    punchMsg('fail','請管理員到「帳號管理」把帳號對應到公司名冊的員工');
+    document.getElementById('punch-today-list').innerHTML='<div style="color:var(--text3);font-size:14px">—</div>';
+    return;
+  }
+  who.textContent=punchName();
+  await punchLoadToday();
 }
-function attendStop(){
-  if(attendTimer){ clearInterval(attendTimer); attendTimer=null; }
-  stopStream(attendStream); attendStream=null;
-  const v=document.getElementById('attend-video'); if(v) v.srcObject=null;
-}
-async function attendScan(){
-  if(attendBusy) return;
-  const video=document.getElementById('attend-video');
-  if(!video||!video.videoWidth||!attendMatcher) return;
-  attendBusy=true;
-  let rearm=120; // 沒人/未辨識時快速重掃
-  try{
-    const det=await faceapi.detectSingleFace(video,faceDetOpts()).withFaceLandmarks().withFaceDescriptor();
-    if(!det) return; // 沒偵測到臉，快速重掃
-    const best=attendMatcher.findBestMatch(det.descriptor);
-    if(best.label==='unknown'){
-      setAttendResult('fail','❓','無法辨識','請靠近鏡頭再試');
-      rearm=500;
-      return;
-    }
-    const staff=allStaff.find(s=>String(s.id)===best.label);
-    const now=Date.now();
-    if(attendLastPunch[best.label] && now-attendLastPunch[best.label]<ATTEND_COOLDOWN_MS){
-      setAttendResult('ok','✅',staff?staff.name:'已記錄',(staff?staff.name+' ':'')+'· 剛剛已打過卡');
-      rearm=1500;
-      return;
-    }
-    attendLastPunch[best.label]=now;
-    const confidence=Math.round((1-best.distance)*100);
-    await recordAttendance(staff,confidence);
-    rearm=2500; // 打卡成功後停留顯示結果
-  }catch(e){ /* 單次偵測失敗忽略 */ }
-  finally{ setTimeout(()=>{ attendBusy=false; },rearm); }
-}
-async function recordAttendance(staff,confidence){
-  // 判斷上/下班：當天第一次=上班，之後=下班
+async function punchLoadToday(){
+  const box=document.getElementById('punch-today-list');
   const start=new Date(); start.setHours(0,0,0,0);
-  const q=await sbFetch(`/rest/v1/attendance?staff_id=eq.${staff.id}&created_at=gte.${start.toISOString()}&select=id`);
-  const cnt=Array.isArray(q.data)?q.data.length:0;
-  const type=cnt===0?'上班':'下班';
-  const r=await sbFetch('/rest/v1/attendance',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({staff_id:staff.id,name:staff.name,type,confidence})});
-  const t=new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
-  if(r.ok) setAttendResult('ok','✅',staff.name,`${type} · ${t} · 相似度 ${confidence}%`);
-  else setAttendResult('fail','⚠️',staff.name,'打卡寫入失敗：'+(r.data?.message||'請確認已登入'));
+  const r=await sbFetch('/rest/v1/attendance?staff_id=eq.'+currentUser.staffId+'&created_at=gte.'+encodeURIComponent(start.toISOString())+'&order=created_at.asc&select=id,type,created_at,lat,lng,accuracy');
+  punchToday=(r.ok&&Array.isArray(r.data))?r.data:[];
+  const pad=n=>String(n).padStart(2,'0');
+  const hm=x=>{ const d=new Date(x); return pad(d.getHours())+':'+pad(d.getMinutes()); };
+  box.innerHTML=punchToday.length?punchToday.map(a=>{
+    const col=a.type==='上班'?'var(--green)':'var(--accent2)';
+    const geo=a.lat!=null?'<a href="https://www.google.com/maps?q='+a.lat+','+a.lng+'" target="_blank" rel="noopener">'+icSvg('map')+' 位置'+(a.accuracy!=null?'（±'+Math.round(a.accuracy)+'m）':'')+'</a>':'未定位';
+    return '<div class="punch-row"><span class="pt">'+hm(a.created_at)+'</span><span style="color:'+col+';font-weight:600">'+a.type+'</span><span class="pg">'+geo+'</span></div>';
+  }).join(''):'<div style="color:var(--text3);font-size:14px">今天還沒打卡</div>';
+  const inn=punchToday.filter(a=>a.type==='上班'), out=punchToday.filter(a=>a.type==='下班');
+  document.getElementById('punch-in-sub').textContent=inn.length?'已打 '+hm(inn[0].created_at):'';
+  document.getElementById('punch-out-sub').textContent=out.length?'已打 '+hm(out[out.length-1].created_at):'';
+  document.getElementById('punch-in').classList.toggle('next',!inn.length);
+  document.getElementById('punch-out').classList.toggle('next',!!inn.length);
+}
+function punchGetPos(){
+  return new Promise(res=>{
+    if(!navigator.geolocation) return res(null);
+    let done=false; const fin=v=>{ if(done) return; done=true; res(v); };
+    setTimeout(()=>fin(null),8000);
+    navigator.geolocation.getCurrentPosition(p=>fin(p.coords),()=>fin(null),{enableHighAccuracy:true,timeout:7000,maximumAge:30000});
+  });
+}
+async function punchNow(type){
+  if(punchBusy||isGuest||!currentUser||currentUser.staffId==null) return;
+  const same=punchToday.filter(a=>a.type===type);
+  const last=same[same.length-1];
+  if(last&&Date.now()-new Date(last.created_at).getTime()<60000){ punchMsg('ok','剛剛已經打過'+type+'卡了'); return; }
+  if(type==='上班'&&same.length&&!await uiConfirm('今天已經打過上班卡，確定要再打一次？')) return;
+  if(type==='下班'&&!punchToday.some(a=>a.type==='上班')&&!await uiConfirm('今天還沒打上班卡，確定要直接打下班卡？')) return;
+  punchBusy=true;
+  const bi=document.getElementById('punch-in'), bo=document.getElementById('punch-out');
+  bi.disabled=bo.disabled=true;
+  punchMsg('','定位中…');
+  try{
+    const c=await punchGetPos();
+    punchMsg('','打卡中…');
+    const body={staff_id:currentUser.staffId,name:punchName(),type,source:'login',user_id:currentUser.id||null};
+    if(c){ body.lat=c.latitude; body.lng=c.longitude; body.accuracy=Math.round(c.accuracy); }
+    const r=await sbFetch('/rest/v1/attendance',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify(body)});
+    if(!r.ok){ punchMsg('fail','打卡失敗：'+((r.data&&r.data.message)||'請確認網路後再試')); return; }
+    const row=Array.isArray(r.data)?r.data[0]:null;
+    const d=new Date((row&&row.created_at)||Date.now()), pad=n=>String(n).padStart(2,'0');
+    punchMsg('ok',type+'打卡成功 '+pad(d.getHours())+':'+pad(d.getMinutes())+(c?'':'（未取得定位）'));
+    await punchLoadToday();
+  }finally{
+    punchBusy=false; bi.disabled=bo.disabled=false;
+  }
 }
 
 // ── 打卡紀錄 ──
@@ -27202,7 +27072,7 @@ function renderAttendByView(){
 }
 function renderAttendLog(list){
   document.getElementById('attendlog-table').dataset.view='detail';   // 手機卡片依檢視套不同欄位標籤
-  document.getElementById('attendlog-head').innerHTML='<tr><th>日期</th><th>時間</th><th>姓名</th><th>類型</th><th>相似度</th><th>操作</th></tr>';
+  document.getElementById('attendlog-head').innerHTML='<tr><th>日期</th><th>時間</th><th>姓名</th><th>類型</th><th>位置</th><th>操作</th></tr>';
   const body=document.getElementById('attendlog-body');
   document.getElementById('attendlog-count').textContent='共 '+list.length+' 筆';
   if(!list.length){ body.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:20px">尚無打卡紀錄</td></tr>'; return; }
@@ -27211,7 +27081,7 @@ function renderAttendLog(list){
     const d=dt.toLocaleDateString('zh-TW');
     const t=dt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
     const color=a.type==='上班'?'var(--green)':'var(--accent2)';
-    return `<tr><td>${d}</td><td>${t}</td><td>${a.name||'—'}</td><td><span style="color:${color};font-weight:500">${a.type||'—'}</span></td><td>${a.confidence!=null?a.confidence+'%':'—'}</td>
+    return `<tr><td>${d}</td><td>${t}</td><td>${a.name||'—'}</td><td><span style="color:${color};font-weight:500">${a.type||'—'}</span></td><td>${a.lat!=null?'<a href="https://www.google.com/maps?q='+a.lat+','+a.lng+'" target="_blank" rel="noopener" style="color:var(--accent2)">地圖'+(a.accuracy!=null?'（±'+Math.round(a.accuracy)+'m）':'')+'</a>':(a.confidence!=null?'人臉 '+a.confidence+'%':'—')}</td>
       <td><div class="staff-list-actions">
         <button class="btn-icon edit" onclick="editAttend(${a.id})" style="border:1px solid var(--border)">✏️</button>
         <button class="btn-icon del" onclick="deleteAttend(${a.id})" style="border:1px solid var(--border)">🗑</button>
@@ -27262,9 +27132,9 @@ function exportAttendCSV(){
     header=['日期','姓名','上班','下班','工時(小時)','正常工時','加班時數','打卡次數'];
     rows=s.map(r=>[r.date,r.name,r.in,r.out,r.hours,r.normal,r.ot,r.count]);
   }else{
-    header=['日期','時間','姓名','類型','相似度'];
+    header=['日期','時間','姓名','類型','位置'];
     rows=attendLogFiltered.map(a=>{ const dt=new Date(a.created_at);
-      return [dt.toLocaleDateString('zh-TW'),dt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}),a.name||'',a.type||'',a.confidence!=null?a.confidence+'%':'']; });
+      return [dt.toLocaleDateString('zh-TW'),dt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}),a.name||'',a.type||'',a.lat!=null?a.lat+','+a.lng:'']; });
   }
   if(!rows.length){ alert('目前沒有可匯出的資料'); return; }
   const csv=[header,...rows].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
