@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.03.2"/>
+<meta name="sc-version" content="2026.12.03.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2644,6 +2644,17 @@ body.lc-dragging *{cursor:grabbing!important}
 .ps-item .full{grid-column:1/-1}
 .ps-item .chk{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--text2);align-items:center}
 .ps-item .chk label{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--text2);margin:0}
+.ps-radrow{display:flex;align-items:center;gap:8px}
+.ps-radrow input[type=range]{flex:1;accent-color:var(--accent2)}
+.ps-item .ps-radrow input[type=number]{width:84px;flex:none;text-align:right}
+.ps-radrow span{font-size:13px;color:var(--text2)}
+.ps-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.ps-chips button{padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-size:12px;cursor:pointer}
+.ps-chips button.on{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.ps-map{height:240px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:var(--bg3);position:relative;z-index:0}
+.ps-map-err{padding:20px;text-align:center;color:var(--text3);font-size:13px}
+.ps-maphint{font-size:11px;color:var(--text3);margin-top:4px}
+.ps-pin{background:none;border:none}
 .ps-item .acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
 .ps-item .acts button,.ps-item .acts a{padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-decoration:none}
 .ps-item .acts .pri{background:var(--accent2);border-color:var(--accent2);color:#fff}
@@ -3675,7 +3686,7 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
 <div class="modal-overlay" id="punch-site-modal">
   <div class="modal" style="max-width:760px">
     <div class="modal-title">打卡地點設定</div>
-    <div style="font-size:13px;color:var(--text3);margin-bottom:10px;line-height:1.6">有設地點後，大家要在地點範圍內才能 GPS 打卡，或掃該地點的 QR Code 打卡。都沒有地點（或全部停用）時不限制。座標可以按「用我現在的位置」，或從 Google 地圖長按複製「緯度, 經度」貼上。</div>
+    <div style="font-size:13px;color:var(--text3);margin-bottom:10px;line-height:1.6">有設地點後，大家要在地點範圍內才能 GPS 打卡，或掃該地點的 QR Code 打卡。都沒有地點（或全部停用）時不限制。座標可以按「用我現在的位置」、直接點地圖，或從 Google 地圖長按複製「緯度, 經度」貼上；範圍用拉桿或下面的按鈕調整，藍色圈圈就是可以打卡的範圍。</div>
     <div class="ps-list" id="ps-list"></div>
     <div class="modal-actions">
       <button class="btn-modal-cancel" style="margin-right:auto" onclick="punchSiteAdd()">＋ 新增地點</button>
@@ -27213,10 +27224,15 @@ function punchSitesRender(){
   if(!punchSites.length){ box.innerHTML='<div class="empty-state">還沒有打卡地點（目前打卡不限制位置）。按「＋ 新增地點」。</div>'; return; }
   box.innerHTML=punchSites.map(x=>{
     const ll=(x.lat!=null&&x.lng!=null)?x.lat+', '+x.lng:'';
+    const rad=x.radius_m||200;
     return '<div class="ps-item" data-id="'+x.id+'">'
-      +'<div><label>地點名稱</label><input type="text" class="ps-name" value="'+esc(x.name)+'"/></div>'
-      +'<div><label>範圍半徑（公尺）</label><input type="number" class="ps-rad" min="20" step="10" value="'+(x.radius_m||200)+'"/></div>'
-      +'<div class="full"><label>座標（緯度, 經度）</label><input type="text" class="ps-ll" placeholder="例：24.80123, 121.00456" value="'+esc(ll)+'"/></div>'
+      +'<div class="full"><label>地點名稱</label><input type="text" class="ps-name" value="'+esc(x.name)+'"/></div>'
+      +'<div class="full"><label>座標（緯度, 經度）</label><input type="text" class="ps-ll" placeholder="例：24.80123, 121.00456" value="'+esc(ll)+'" onchange="punchSiteLL('+x.id+')"/></div>'
+      +'<div class="full ps-radbox"><label>打卡範圍（在藍色圈圈內才能 GPS 打卡）</label>'
+      +'<div class="ps-radrow"><input type="range" class="ps-radr" min="20" max="1000" step="10" value="'+Math.min(1000,rad)+'" oninput="punchSiteRad('+x.id+',this.value)"/>'
+      +'<input type="number" class="ps-rad" min="20" max="5000" step="10" value="'+rad+'" oninput="punchSiteRad('+x.id+',this.value,1)"/><span>公尺</span></div>'
+      +'<div class="ps-chips">'+[50,100,200,300,500,1000].map(v=>'<button type="button" data-v="'+v+'"'+(v===rad?' class="on"':'')+' onclick="punchSiteRad('+x.id+','+v+')">'+v+' 公尺</button>').join('')+'</div></div>'
+      +'<div class="full"><div class="ps-map"></div><div class="ps-maphint">點地圖或拖曳圖釘可以改位置</div></div>'
       +'<div class="full chk"><label><input type="checkbox" class="ps-gps"'+(x.allow_gps?' checked':'')+'/>GPS 打卡</label><label><input type="checkbox" class="ps-qr"'+(x.allow_qr?' checked':'')+'/>QR Code 打卡</label><label><input type="checkbox" class="ps-act"'+(x.active?' checked':'')+'/>啟用</label></div>'
       +'<div class="acts"><button type="button" onclick="punchSiteHere('+x.id+')">📌 用我現在的位置</button>'
       +(ll?'<a href="https://www.google.com/maps?q='+encodeURIComponent(ll.replace(/\s/g,''))+'" target="_blank" rel="noopener">🗺 地圖</a>':'')
@@ -27225,6 +27241,55 @@ function punchSitesRender(){
       +'<button type="button" class="del" onclick="punchSiteDel('+x.id+')">🗑 刪除</button></div>'
       +'</div>';
   }).join('');
+  punchSiteMaps();
+}
+// 地圖(Leaflet＋OpenStreetMap):圖釘＝地點，藍圈＝打卡範圍
+let punchMaps={};
+async function punchEnsureLeaflet(){
+  if(window.L&&L.map) return;
+  if(!document.getElementById('leaflet-css')){ const l=document.createElement('link'); l.id='leaflet-css'; l.rel='stylesheet'; l.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(l); }
+  await scLoadLib('leaflet','https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js');
+}
+async function punchSiteMaps(){
+  Object.values(punchMaps).forEach(m=>{ try{ m.map.remove(); }catch(e){} }); punchMaps={};
+  const items=[...document.querySelectorAll('#ps-list .ps-item')]; if(!items.length) return;
+  try{ await punchEnsureLeaflet(); }
+  catch(e){ items.forEach(it=>{ const d=it.querySelector('.ps-map'); if(d) d.innerHTML='<div class="ps-map-err">地圖載入失敗，可以直接輸入座標</div>'; }); return; }
+  const pin=L.divIcon({className:'ps-pin',html:'<svg viewBox="0 0 24 32" width="28" height="36"><path d="M12 0C5.4 0 0 5.3 0 11.9 0 20.8 12 32 12 32s12-11.2 12-20.1C24 5.3 18.6 0 12 0z" fill="#dc2626"/><circle cx="12" cy="12" r="4.5" fill="#fff"/></svg>',iconSize:[28,36],iconAnchor:[14,36]});
+  items.forEach(it=>{
+    const id=+it.dataset.id, div=it.querySelector('.ps-map'); if(!div||!document.body.contains(div)) return;
+    const ll=punchParseLL(it.querySelector('.ps-ll').value);
+    const map=L.map(div).setView(ll?[ll.lat,ll.lng]:[23.7,121],ll?16:7);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+    const st={map,marker:null,circle:null,id};
+    st.place=(lat,lng,fit)=>{
+      if(!st.marker){
+        st.circle=L.circle([lat,lng],{radius:punchSiteRadVal(it),color:'#2563eb',weight:2,fillColor:'#3b82f6',fillOpacity:.15}).addTo(map);
+        st.marker=L.marker([lat,lng],{draggable:true,icon:pin}).addTo(map);
+        st.marker.on('drag',e=>st.circle.setLatLng(e.target.getLatLng()));
+        st.marker.on('dragend',e=>{ const q=e.target.getLatLng(); it.querySelector('.ps-ll').value=q.lat.toFixed(6)+', '+q.lng.toFixed(6); });
+      } else { st.marker.setLatLng([lat,lng]); st.circle.setLatLng([lat,lng]); }
+      if(fit) punchSiteFit(st);
+    };
+    map.on('click',e=>{ st.place(e.latlng.lat,e.latlng.lng,false); it.querySelector('.ps-ll').value=e.latlng.lat.toFixed(6)+', '+e.latlng.lng.toFixed(6); });
+    punchMaps[id]=st;
+    setTimeout(()=>{ map.invalidateSize(); if(ll) st.place(ll.lat,ll.lng,true); },250);
+  });
+}
+function punchSiteRadVal(it){ return Math.max(20,Math.round(+it.querySelector('.ps-rad').value||200)); }
+function punchSiteFit(st){ if(st&&st.circle) st.map.fitBounds(st.circle.getBounds(),{padding:[28,28],animate:false}); }
+function punchSiteRad(id,v,fromNum){
+  const it=document.querySelector('.ps-item[data-id="'+id+'"]'); if(!it) return;
+  v=Math.round(+v||0);
+  if(!fromNum) it.querySelector('.ps-rad').value=v;
+  it.querySelector('.ps-radr').value=Math.min(1000,Math.max(20,v));
+  it.querySelectorAll('.ps-chips button').forEach(b=>b.classList.toggle('on',+b.dataset.v===v));
+  const st=punchMaps[id]; if(st&&st.circle&&v>=20){ st.circle.setRadius(v); punchSiteFit(st); }
+}
+function punchSiteLL(id){
+  const it=document.querySelector('.ps-item[data-id="'+id+'"]'); if(!it) return;
+  const ll=punchParseLL(it.querySelector('.ps-ll').value), st=punchMaps[id];
+  if(ll&&st) st.place(ll.lat,ll.lng,true);
 }
 function punchParseLL(t){
   const m=String(t||'').match(/(-?\d+(?:\.\d+)?)\s*[,，\s]\s*(-?\d+(?:\.\d+)?)/);
@@ -27239,6 +27304,7 @@ async function punchSiteHere(id){
   const c=await punchGetPos();
   if(!c){ el.value=''; alert('沒有取得定位，請允許定位後再試'); return; }
   el.value=c.latitude.toFixed(6)+', '+c.longitude.toFixed(6);
+  punchSiteLL(id);
   if(c.accuracy>50) alert('目前定位誤差約 '+Math.round(c.accuracy)+' 公尺，建議到室外再定位一次，或從 Google 地圖複製座標');
 }
 async function punchSiteSave(id){
@@ -27250,7 +27316,7 @@ async function punchSiteSave(id){
   if(llTxt&&!ll){ alert('座標格式不對，請輸入「緯度, 經度」，例如 24.80123, 121.00456'); return; }
   const gps=it.querySelector('.ps-gps').checked;
   if(gps&&!ll){ alert('要開 GPS 打卡，請先設定座標'); return; }
-  const rad=Math.max(20,Math.round(+it.querySelector('.ps-rad').value||200));
+  const rad=Math.min(5000,punchSiteRadVal(it));
   const data={name,lat:ll?ll.lat:null,lng:ll?ll.lng:null,radius_m:rad,allow_gps:gps,allow_qr:it.querySelector('.ps-qr').checked,active:it.querySelector('.ps-act').checked};
   const r=await sbFetch('/rest/v1/punch_sites?id=eq.'+id,{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify(data)});
   if(!r.ok){ alert('儲存失敗：'+((r.data&&r.data.message)||'未知錯誤')); return; }
