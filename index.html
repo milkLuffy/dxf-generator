@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.03.1"/>
+<meta name="sc-version" content="2026.12.03.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2624,6 +2624,31 @@ body.lc-dragging *{cursor:grabbing!important}
 .punch-row .pt{font-family:var(--mono);font-weight:600;color:var(--text)}
 .punch-row .pg{margin-left:auto;font-size:12px;color:var(--text3)}
 .punch-row a{color:var(--accent2);text-decoration:none}
+.punch-loc{display:flex;align-items:center;gap:6px;justify-content:center;flex-wrap:wrap;font-size:14px;color:var(--text2);min-height:22px}
+.punch-loc.ok{color:var(--green)}
+.punch-loc.bad{color:#ef4444}
+.punch-loc button{background:none;border:1px solid var(--border);border-radius:8px;color:var(--text2);font-size:12px;padding:3px 8px;cursor:pointer}
+.punch-tools{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:460px}
+.punch-tools button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.punch-qr-on{width:100%;max-width:460px;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--text);font-size:14px;text-align:left}
+.punch-qr-on button{margin-left:auto;background:none;border:0;color:var(--text3);cursor:pointer;font-size:13px}
+.punch-scan{position:fixed;inset:0;z-index:10050;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.punch-scan video{width:100%;height:100%;object-fit:cover}
+.punch-scan .frame{position:absolute;width:min(70vw,300px);aspect-ratio:1;border:3px solid rgba(255,255,255,.9);border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+.punch-scan .hint{position:absolute;bottom:calc(90px + env(safe-area-inset-bottom));left:16px;right:16px;text-align:center;color:#fff;font-size:16px}
+.punch-scan .close{position:absolute;top:calc(16px + env(safe-area-inset-top));right:16px;background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:20px;padding:8px 16px;font-size:15px;cursor:pointer}
+.ps-list{display:flex;flex-direction:column;gap:12px;max-height:62vh;overflow:auto}
+.ps-item{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--bg2);display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.ps-item label{display:block;font-size:11px;color:var(--text3);margin-bottom:2px}
+.ps-item input[type=text],.ps-item input[type=number]{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font-size:14px}
+.ps-item .full{grid-column:1/-1}
+.ps-item .chk{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--text2);align-items:center}
+.ps-item .chk label{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--text2);margin:0}
+.ps-item .acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.ps-item .acts button,.ps-item .acts a{padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-decoration:none}
+.ps-item .acts .pri{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.ps-item .acts .del{color:var(--red);margin-left:auto}
+@media(max-width:600px){.ps-item{grid-template-columns:1fr}}
 /* 公司名冊 卡片/列表 切換 */
 .staff-view-toggle{display:inline-flex;border:1px solid var(--border);border-radius:var(--rad);overflow:hidden}
 .staff-view-toggle button{background:var(--bg2);color:var(--text3);border:0;padding:7px 12px;font-size:13px;cursor:pointer}
@@ -3647,6 +3672,29 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
 </div>
 
 <!-- ── 打卡紀錄編輯 modal ── -->
+<div class="modal-overlay" id="punch-site-modal">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-title">打卡地點設定</div>
+    <div style="font-size:13px;color:var(--text3);margin-bottom:10px;line-height:1.6">有設地點後，大家要在地點範圍內才能 GPS 打卡，或掃該地點的 QR Code 打卡。都沒有地點（或全部停用）時不限制。座標可以按「用我現在的位置」，或從 Google 地圖長按複製「緯度, 經度」貼上。</div>
+    <div class="ps-list" id="ps-list"></div>
+    <div class="modal-actions">
+      <button class="btn-modal-cancel" style="margin-right:auto" onclick="punchSiteAdd()">＋ 新增地點</button>
+      <button class="btn-modal-cancel" onclick="closeModal('punch-site-modal')">關閉</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="punch-qr-modal">
+  <div class="modal" style="max-width:440px;text-align:center">
+    <div class="modal-title" id="pq-title">打卡 QR Code</div>
+    <img id="pq-img" alt="QR Code" style="width:100%;max-width:340px;border-radius:12px;background:#fff"/>
+    <div style="font-size:12px;color:var(--text3);margin:8px 0 4px">貼在現場。員工打開系統 → 打卡 → 「掃 QR Code 打卡」，或用手機相機掃描開啟。</div>
+    <div class="modal-actions" style="flex-wrap:wrap">
+      <button class="btn-modal-cancel" style="margin-right:auto;color:var(--red)" onclick="punchQrRegen()">🔁 重新產生（舊的作廢）</button>
+      <button class="btn-modal-cancel" onclick="punchQrDownload()">⬇️ 下載圖片</button>
+      <button class="btn-modal-ok" onclick="punchQrPrint()">🖨️ 列印</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="attend-edit-modal">
   <div class="modal" style="max-width:420px">
     <div class="modal-title">編輯打卡紀錄</div>
@@ -10058,20 +10106,28 @@ window.normalizeFullWidth=function(value){
       <div class="staff-grid" id="staff-grid"><div class="empty-state">載入中...</div></div>
     </div>
 
-    <!-- 打卡（登入後自己打卡） -->
+    <!-- 打卡（登入後自己打卡：GPS 範圍或掃 QR Code） -->
     <div class="page" id="page-attend">
-      <div class="page-title">打卡</div>
+      <div class="page-header">
+        <div class="page-title" style="margin-bottom:0">打卡</div>
+        <button class="btn-add-new" id="punch-admin-btn" type="button" style="display:none;background:none;border:1px solid var(--border-hi);color:var(--text2)" onclick="punchSitesOpen()">⚙️ 打卡地點設定</button>
+      </div>
       <div class="punch-wrap">
         <div class="punch-card">
           <div class="punch-who" id="punch-who">—</div>
           <div class="punch-date" id="punch-date"></div>
           <div class="punch-clock" id="punch-clock">--:--:--</div>
+          <div class="punch-loc" id="punch-loc"></div>
+          <div class="punch-qr-on" id="punch-qr-on" style="display:none"></div>
           <div class="punch-btns">
             <button class="punch-btn in" id="punch-in" type="button" onclick="punchNow('上班')">上班打卡<small id="punch-in-sub"></small></button>
             <button class="punch-btn out" id="punch-out" type="button" onclick="punchNow('下班')">下班打卡<small id="punch-out-sub"></small></button>
           </div>
+          <div class="punch-tools">
+            <button type="button" id="punch-scan-btn" onclick="punchScanOpen()">📷 掃 QR Code 打卡</button>
+          </div>
           <div class="punch-msg" id="punch-msg"></div>
-          <div class="punch-geo">打卡時會一併記錄手機定位（不允許定位也能打卡）</div>
+          <div class="punch-geo" id="punch-geo-note"></div>
         </div>
         <div class="card punch-today">
           <div class="punch-today-title">今天的打卡</div>
@@ -14326,6 +14382,7 @@ function hashToView(h) {
 
   if (p[0] === 'layout' && p[1] === 'ship') return { page:'layout', tab:'ship' };   // 推播「報驗完成」點開 → 待出貨看板
   if (p[0] === 'multilevel' && p[1] === 'results') return { page:'multilevel', ma:'results' };
+  if (p[0] === 'attend' && p[1] === 'qr' && p[2]) { window._punchQrPending = p[2]; return { page:'attend' }; }   // 手機相機掃打卡 QR Code 開啟
   if (p[0] === 'approve') return { page:'dashboard', approve:1 };   // 推播「有新帳號/裝置待審核」→ 審核彈窗
   if (p[0] === 'notice') return { page:'dashboard', notice:1 };     // 推播「通知管理」的通知 → 右上角通知清單
   if (p[0] === 'spcount' && p[2]) return { page:'spcount', spproj:decodeURIComponent(p[1]), spzone:decodeURIComponent(p[2]) };
@@ -26943,12 +27000,13 @@ async function healthRunCheck(){
 
 // ════════════════════════════════════════════
 //  打卡(登入後自己打卡,2026-12-03 取代人臉打卡)
-//  帳號要在「帳號管理」對應到公司名冊的員工(profiles.staff_id);
-//  時間由資料庫用伺服器時間寫入(attendance_punch_guard),手機時間改掉也沒用;定位拿得到就一起存。
+//  帳號要在「帳號管理」對應到公司名冊的員工(profiles.staff_id)。
+//  有設打卡地點(punch_sites)時:要在地點 GPS 範圍內,或掃地點的 QR Code(內容 <網址>#/attend/qr/<token>)。
+//  範圍/QR/時間都由資料庫 attendance_punch_guard 再檢查一次(用伺服器時間),前端只是先提示。
 // ════════════════════════════════════════════
-let punchClockTimer=null, punchBusy=false, punchToday=[];
+let punchClockTimer=null, punchBusy=false, punchToday=[], punchSites=[], punchPos=null, punchQr=null, punchLocSeq=0;
 const PUNCH_WD='日一二三四五六';
-function attendStop(){ if(punchClockTimer){ clearInterval(punchClockTimer); punchClockTimer=null; } }
+function attendStop(){ if(punchClockTimer){ clearInterval(punchClockTimer); punchClockTimer=null; } punchScanClose(); }
 function punchTick(){
   const d=new Date(), pad=n=>String(n).padStart(2,'0');
   const c=document.getElementById('punch-clock'); if(c) c.textContent=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
@@ -26957,36 +27015,78 @@ function punchTick(){
 function punchMsg(state,text){
   const m=document.getElementById('punch-msg'); if(!m) return;
   m.className='punch-msg'+(state?' '+state:'');
-  m.innerHTML=(state==='ok'?icSvg('checkCircle'):state==='fail'?icSvg('xCircle'):'')+'<span>'+text+'</span>';
+  m.innerHTML=(state==='ok'?icSvg('checkCircle'):state==='fail'?icSvg('xCircle'):'')+'<span>'+esc(text)+'</span>';
 }
 function punchName(){ return (currentUser&&(currentUser.staffName||currentUser.name))||''; }
+function punchDist(a1,o1,a2,o2){ const R=6371000,rad=x=>x*Math.PI/180; const h=Math.sin(rad(a2-a1)/2)**2+Math.cos(rad(a1))*Math.cos(rad(a2))*Math.sin(rad(o2-o1)/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+function punchFmtDist(m){ return m>=1000?(m/1000).toFixed(1)+' 公里':Math.round(m)+' 公尺'; }
+function punchActiveSites(){ return punchSites.filter(x=>x.active); }
+function punchGpsSites(){ return punchSites.filter(x=>x.active&&x.allow_gps&&x.lat!=null&&x.lng!=null); }
+function punchNearest(c){
+  let best=null;
+  punchGpsSites().forEach(x=>{ const d=punchDist(c.latitude,c.longitude,x.lat,x.lng); if(!best||d<best.d) best={site:x,d}; });
+  return best;
+}
+async function punchLoadSites(){
+  const r=await sbFetch('/rest/v1/punch_sites?select=id,name,lat,lng,radius_m,allow_gps,allow_qr,active&order=id');
+  punchSites=(r.ok&&Array.isArray(r.data))?r.data:[];
+}
 async function attendInit(){
   attendStop(); punchTick(); punchClockTimer=setInterval(punchTick,1000);
   punchMsg('','');
   const who=document.getElementById('punch-who');
+  const ab=document.getElementById('punch-admin-btn'); if(ab) ab.style.display=(currentUser&&currentUser.isAdmin&&!isGuest)?'':'none';
   const linked=!isGuest&&currentUser&&currentUser.staffId!=null;
-  document.getElementById('punch-in').disabled=!linked;
-  document.getElementById('punch-out').disabled=!linked;
+  ['punch-in','punch-out','punch-scan-btn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.disabled=!linked; });
   if(!linked){
     who.textContent='這個帳號還沒對應到員工';
     punchMsg('fail','請管理員到「帳號管理」把帳號對應到公司名冊的員工');
+    document.getElementById('punch-loc').textContent='';
     document.getElementById('punch-today-list').innerHTML='<div style="color:var(--text3);font-size:14px">—</div>';
     return;
   }
   who.textContent=punchName();
-  await punchLoadToday();
+  await Promise.all([punchLoadSites(), punchLoadToday()]);
+  punchRenderQr();
+  if(window._punchQrPending){ const t=window._punchQrPending; window._punchQrPending=null; await punchUseQr(t); }
+  punchCheckLoc();
+}
+function punchGetPos(){
+  return new Promise(res=>{
+    if(!navigator.geolocation) return res(null);
+    let done=false; const fin=v=>{ if(done) return; done=true; res(v); };
+    setTimeout(()=>fin(null),10000);
+    navigator.geolocation.getCurrentPosition(p=>fin(p.coords),()=>fin(null),{enableHighAccuracy:true,timeout:9000,maximumAge:15000});
+  });
+}
+// 顯示目前位置是否在打卡範圍內(像 LINE 打卡)
+async function punchCheckLoc(){
+  const el=document.getElementById('punch-loc'); if(!el) return;
+  const note=document.getElementById('punch-geo-note');
+  const act=punchActiveSites();
+  if(note) note.textContent=act.length?'需在打卡地點範圍內，或掃現場的 QR Code':'打卡時會一併記錄手機定位';
+  const seq=++punchLocSeq;
+  el.className='punch-loc'; el.innerHTML=icSvg('pin')+'<span>定位中…</span>';
+  const c=await punchGetPos(); if(seq!==punchLocSeq) return;
+  punchPos=c;
+  const again=' <button type="button" onclick="punchCheckLoc()">重新定位</button>';
+  if(!c){ el.className='punch-loc bad'; el.innerHTML=icSvg('pin')+'<span>沒有取得定位'+(act.length?'，請允許定位或改掃 QR Code':'')+'</span>'+again; return; }
+  if(!act.length){ el.className='punch-loc'; el.innerHTML=icSvg('pin')+'<span>已定位（±'+Math.round(c.accuracy)+'m）</span>'+again; return; }
+  const n=punchNearest(c);
+  if(!n){ el.className='punch-loc bad'; el.innerHTML=icSvg('pin')+'<span>沒有開放 GPS 打卡的地點，請掃 QR Code</span>'+again; return; }
+  if(n.d<=n.site.radius_m){ el.className='punch-loc ok'; el.innerHTML=icSvg('pin')+'<span>在「'+esc(n.site.name)+'」打卡範圍內</span>'+again; }
+  else { el.className='punch-loc bad'; el.innerHTML=icSvg('pin')+'<span>不在範圍內：離「'+esc(n.site.name)+'」約 '+punchFmtDist(n.d)+'（±'+Math.round(c.accuracy)+'m）</span>'+again; }
 }
 async function punchLoadToday(){
   const box=document.getElementById('punch-today-list');
   const start=new Date(); start.setHours(0,0,0,0);
-  const r=await sbFetch('/rest/v1/attendance?staff_id=eq.'+currentUser.staffId+'&created_at=gte.'+encodeURIComponent(start.toISOString())+'&order=created_at.asc&select=id,type,created_at,lat,lng,accuracy');
+  const r=await sbFetch('/rest/v1/attendance?staff_id=eq.'+currentUser.staffId+'&created_at=gte.'+encodeURIComponent(start.toISOString())+'&order=created_at.asc&select=id,type,created_at,lat,lng,accuracy,site_id,method');
   punchToday=(r.ok&&Array.isArray(r.data))?r.data:[];
   const pad=n=>String(n).padStart(2,'0');
   const hm=x=>{ const d=new Date(x); return pad(d.getHours())+':'+pad(d.getMinutes()); };
   box.innerHTML=punchToday.length?punchToday.map(a=>{
     const col=a.type==='上班'?'var(--green)':'var(--accent2)';
-    const geo=a.lat!=null?'<a href="https://www.google.com/maps?q='+a.lat+','+a.lng+'" target="_blank" rel="noopener">'+icSvg('map')+' 位置'+(a.accuracy!=null?'（±'+Math.round(a.accuracy)+'m）':'')+'</a>':'未定位';
-    return '<div class="punch-row"><span class="pt">'+hm(a.created_at)+'</span><span style="color:'+col+';font-weight:600">'+a.type+'</span><span class="pg">'+geo+'</span></div>';
+    return '<div class="punch-row"><span class="pt">'+hm(a.created_at)+'</span><span style="color:'+col+';font-weight:600">'+esc(a.type)+'</span><span class="pg">'+punchWhereHtml(a)+'</span></div>';
   }).join(''):'<div style="color:var(--text3);font-size:14px">今天還沒打卡</div>';
   const inn=punchToday.filter(a=>a.type==='上班'), out=punchToday.filter(a=>a.type==='下班');
   document.getElementById('punch-in-sub').textContent=inn.length?'已打 '+hm(inn[0].created_at):'';
@@ -26994,13 +27094,19 @@ async function punchLoadToday(){
   document.getElementById('punch-in').classList.toggle('next',!inn.length);
   document.getElementById('punch-out').classList.toggle('next',!!inn.length);
 }
-function punchGetPos(){
-  return new Promise(res=>{
-    if(!navigator.geolocation) return res(null);
-    let done=false; const fin=v=>{ if(done) return; done=true; res(v); };
-    setTimeout(()=>fin(null),8000);
-    navigator.geolocation.getCurrentPosition(p=>fin(p.coords),()=>fin(null),{enableHighAccuracy:true,timeout:7000,maximumAge:30000});
-  });
+// 打卡紀錄的「位置」文字:地點名稱＋方式＋地圖連結
+function punchWhereHtml(a){
+  const site=a.site_id!=null?(punchSites.find(x=>x.id===a.site_id)||{}).name:'';
+  const how=a.method==='qr'?'QR':a.method==='manual'?'補登':a.method==='gps'?'GPS':'';
+  let h=esc([site,how].filter(Boolean).join(' · '));
+  if(a.lat!=null) h+=(h?' ':'')+'<a href="https://www.google.com/maps?q='+a.lat+','+a.lng+'" target="_blank" rel="noopener" style="color:var(--accent2)">地圖'+(a.accuracy!=null?'（±'+Math.round(a.accuracy)+'m）':'')+'</a>';
+  return h||(a.confidence!=null?'人臉 '+a.confidence+'%':'未定位');
+}
+function punchRenderQr(){
+  const el=document.getElementById('punch-qr-on'); if(!el) return;
+  if(!punchQr){ el.style.display='none'; el.innerHTML=''; return; }
+  el.style.display='flex';
+  el.innerHTML=icSvg('checkCircle')+'<span>已掃描「<b>'+esc(punchQr.name)+'</b>」，請按上班或下班</span><button type="button" onclick="punchQr=null;punchRenderQr()">取消</button>';
 }
 async function punchNow(type){
   if(punchBusy||isGuest||!currentUser||currentUser.staffId==null) return;
@@ -27012,21 +27118,213 @@ async function punchNow(type){
   punchBusy=true;
   const bi=document.getElementById('punch-in'), bo=document.getElementById('punch-out');
   bi.disabled=bo.disabled=true;
-  punchMsg('','定位中…');
   try{
-    const c=await punchGetPos();
-    punchMsg('','打卡中…');
     const body={staff_id:currentUser.staffId,name:punchName(),type,source:'login',user_id:currentUser.id||null};
+    let c=null;
+    if(punchQr){ body.qr_token=punchQr.token; }
+    else{
+      punchMsg('','定位中…');
+      c=await punchGetPos(); punchPos=c||punchPos;
+      if(!c&&punchActiveSites().length){ punchMsg('fail','沒有取得定位，請允許定位後再試，或改掃 QR Code'); return; }
+      if(c&&punchActiveSites().length){
+        const n=punchNearest(c);
+        if(!n){ punchMsg('fail','沒有開放 GPS 打卡的地點，請掃 QR Code'); return; }
+        if(n.d>n.site.radius_m){ punchMsg('fail','不在打卡範圍內（離「'+n.site.name+'」約 '+punchFmtDist(n.d)+'），請到現場或掃 QR Code'); punchCheckLoc(); return; }
+      }
+    }
     if(c){ body.lat=c.latitude; body.lng=c.longitude; body.accuracy=Math.round(c.accuracy); }
+    punchMsg('','打卡中…');
     const r=await sbFetch('/rest/v1/attendance',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify(body)});
     if(!r.ok){ punchMsg('fail','打卡失敗：'+((r.data&&r.data.message)||'請確認網路後再試')); return; }
     const row=Array.isArray(r.data)?r.data[0]:null;
     const d=new Date((row&&row.created_at)||Date.now()), pad=n=>String(n).padStart(2,'0');
-    punchMsg('ok',type+'打卡成功 '+pad(d.getHours())+':'+pad(d.getMinutes())+(c?'':'（未取得定位）'));
+    const where=row&&row.site_id!=null?'（'+((punchSites.find(x=>x.id===row.site_id)||{}).name||'')+'）':'';
+    punchMsg('ok',type+'打卡成功 '+pad(d.getHours())+':'+pad(d.getMinutes())+where);
+    punchQr=null; punchRenderQr();
     await punchLoadToday();
   }finally{
     punchBusy=false; bi.disabled=bo.disabled=false;
   }
+}
+// ── 掃 QR Code ──
+let punchScanStream=null, punchScanTimer=null;
+function punchQrTokenFrom(text){
+  text=String(text||'').trim();
+  const m=text.match(/attend\/qr\/([A-Za-z0-9]+)/); if(m) return m[1];
+  return /^[a-f0-9]{16,64}$/i.test(text)?text:null;
+}
+async function punchUseQr(token){
+  const r=await sbFetch('/rest/v1/rpc/punch_site_by_token',{method:'POST',body:JSON.stringify({t:token})});
+  const site=(r.ok&&Array.isArray(r.data))?r.data[0]:null;
+  if(!site){ punchQr=null; punchRenderQr(); punchMsg('fail','這個 QR Code 無效或已停用'); return false; }
+  punchQr={token,id:site.id,name:site.name}; punchRenderQr(); punchMsg('','');
+  return true;
+}
+function punchScanClose(){
+  if(punchScanTimer){ clearInterval(punchScanTimer); punchScanTimer=null; }
+  if(punchScanStream){ punchScanStream.getTracks().forEach(t=>t.stop()); punchScanStream=null; }
+  const o=document.getElementById('punch-scan'); if(o) o.remove();
+}
+async function punchScanOpen(){
+  punchScanClose();
+  const o=document.createElement('div'); o.className='punch-scan'; o.id='punch-scan';
+  o.innerHTML='<video playsinline muted autoplay></video><div class="frame"></div><div class="hint">把 QR Code 對準框框</div><button type="button" class="close">關閉</button>';
+  document.body.appendChild(o);
+  o.querySelector('.close').onclick=punchScanClose;
+  const hint=o.querySelector('.hint'), video=o.querySelector('video');
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error('這個瀏覽器不能開相機');
+    const [, stream]=await Promise.all([
+      scLoadLib('jsqr','https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'),
+      navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+    ]);
+    if(!document.getElementById('punch-scan')){ stream.getTracks().forEach(t=>t.stop()); return; }
+    punchScanStream=stream; video.srcObject=stream; video.play().catch(()=>{});
+  }catch(e){
+    const n=e&&e.name;
+    hint.textContent=(n==='NotAllowedError'||n==='SecurityError')?'相機權限被拒絕，請到手機設定允許相機':'無法開啟相機：'+((e&&e.message)||e);
+    return;
+  }
+  const cv=document.createElement('canvas'), ctx=cv.getContext('2d',{willReadFrequently:true});
+  let busy=false;
+  punchScanTimer=setInterval(async()=>{
+    if(busy||!video.videoWidth||typeof jsQR!=='function') return;
+    const sc=Math.min(1,720/Math.max(video.videoWidth,video.videoHeight));
+    cv.width=Math.round(video.videoWidth*sc); cv.height=Math.round(video.videoHeight*sc);
+    ctx.drawImage(video,0,0,cv.width,cv.height);
+    const code=jsQR(ctx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'attemptBoth'});
+    if(!code||!code.data) return;
+    const tok=punchQrTokenFrom(code.data);
+    if(!tok){ hint.textContent='這不是打卡用的 QR Code'; return; }
+    busy=true; hint.textContent='確認中…';
+    const ok=await punchUseQr(tok);
+    if(ok){ punchScanClose(); }
+    else { hint.textContent='這個 QR Code 無效或已停用'; setTimeout(()=>{ busy=false; },1500); }
+  },250);
+}
+// ── 打卡地點設定(管理員) ──
+async function punchSitesOpen(){
+  if(!currentUser||!currentUser.isAdmin){ alert('只有管理員可以設定打卡地點'); return; }
+  openModal('punch-site-modal');
+  await punchLoadSites(); punchSitesRender();
+}
+function punchSitesRender(){
+  const box=document.getElementById('ps-list');
+  if(!punchSites.length){ box.innerHTML='<div class="empty-state">還沒有打卡地點（目前打卡不限制位置）。按「＋ 新增地點」。</div>'; return; }
+  box.innerHTML=punchSites.map(x=>{
+    const ll=(x.lat!=null&&x.lng!=null)?x.lat+', '+x.lng:'';
+    return '<div class="ps-item" data-id="'+x.id+'">'
+      +'<div><label>地點名稱</label><input type="text" class="ps-name" value="'+esc(x.name)+'"/></div>'
+      +'<div><label>範圍半徑（公尺）</label><input type="number" class="ps-rad" min="20" step="10" value="'+(x.radius_m||200)+'"/></div>'
+      +'<div class="full"><label>座標（緯度, 經度）</label><input type="text" class="ps-ll" placeholder="例：24.80123, 121.00456" value="'+esc(ll)+'"/></div>'
+      +'<div class="full chk"><label><input type="checkbox" class="ps-gps"'+(x.allow_gps?' checked':'')+'/>GPS 打卡</label><label><input type="checkbox" class="ps-qr"'+(x.allow_qr?' checked':'')+'/>QR Code 打卡</label><label><input type="checkbox" class="ps-act"'+(x.active?' checked':'')+'/>啟用</label></div>'
+      +'<div class="acts"><button type="button" onclick="punchSiteHere('+x.id+')">📌 用我現在的位置</button>'
+      +(ll?'<a href="https://www.google.com/maps?q='+encodeURIComponent(ll.replace(/\s/g,''))+'" target="_blank" rel="noopener">🗺 地圖</a>':'')
+      +'<button type="button" onclick="punchQrShow('+x.id+')">🖨️ QR Code</button>'
+      +'<button type="button" class="pri" onclick="punchSiteSave('+x.id+')">💾 儲存</button>'
+      +'<button type="button" class="del" onclick="punchSiteDel('+x.id+')">🗑 刪除</button></div>'
+      +'</div>';
+  }).join('');
+}
+function punchParseLL(t){
+  const m=String(t||'').match(/(-?\d+(?:\.\d+)?)\s*[,，\s]\s*(-?\d+(?:\.\d+)?)/);
+  if(!m) return null;
+  const a=+m[1], o=+m[2];
+  if(Math.abs(a)>90||Math.abs(o)>180) return null;
+  return {lat:a,lng:o};
+}
+async function punchSiteHere(id){
+  const el=document.querySelector('.ps-item[data-id="'+id+'"] .ps-ll'); if(!el) return;
+  el.value='定位中…';
+  const c=await punchGetPos();
+  if(!c){ el.value=''; alert('沒有取得定位，請允許定位後再試'); return; }
+  el.value=c.latitude.toFixed(6)+', '+c.longitude.toFixed(6);
+  if(c.accuracy>50) alert('目前定位誤差約 '+Math.round(c.accuracy)+' 公尺，建議到室外再定位一次，或從 Google 地圖複製座標');
+}
+async function punchSiteSave(id){
+  const it=document.querySelector('.ps-item[data-id="'+id+'"]'); if(!it) return;
+  const name=it.querySelector('.ps-name').value.trim();
+  if(!name){ alert('請輸入地點名稱'); return; }
+  const llTxt=it.querySelector('.ps-ll').value.trim();
+  const ll=llTxt?punchParseLL(llTxt):null;
+  if(llTxt&&!ll){ alert('座標格式不對，請輸入「緯度, 經度」，例如 24.80123, 121.00456'); return; }
+  const gps=it.querySelector('.ps-gps').checked;
+  if(gps&&!ll){ alert('要開 GPS 打卡，請先設定座標'); return; }
+  const rad=Math.max(20,Math.round(+it.querySelector('.ps-rad').value||200));
+  const data={name,lat:ll?ll.lat:null,lng:ll?ll.lng:null,radius_m:rad,allow_gps:gps,allow_qr:it.querySelector('.ps-qr').checked,active:it.querySelector('.ps-act').checked};
+  const r=await sbFetch('/rest/v1/punch_sites?id=eq.'+id,{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify(data)});
+  if(!r.ok){ alert('儲存失敗：'+((r.data&&r.data.message)||'未知錯誤')); return; }
+  await punchLoadSites(); punchSitesRender(); punchCheckLoc();
+  if(typeof toast==='function') toast('已儲存「'+name+'」');
+}
+async function punchSiteAdd(){
+  const r=await sbFetch('/rest/v1/punch_sites',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({name:'新地點',radius_m:200,allow_gps:false,allow_qr:true,active:true})});
+  if(!r.ok){ alert('新增失敗：'+((r.data&&r.data.message)||'未知錯誤')); return; }
+  await punchLoadSites(); punchSitesRender();
+  const last=document.querySelector('#ps-list .ps-item:last-child .ps-name'); if(last){ last.focus(); last.select(); }
+}
+async function punchSiteDel(id){
+  const x=punchSites.find(v=>v.id===id);
+  if(!await uiConfirm('確定刪除打卡地點「'+((x&&x.name)||'')+'」？\n貼在現場的 QR Code 會一起失效（打卡紀錄不會刪）。')) return;
+  const r=await sbFetch('/rest/v1/punch_sites?id=eq.'+id,{method:'DELETE'});
+  if(!r.ok){ alert('刪除失敗：'+((r.data&&r.data.message)||'未知錯誤')); return; }
+  await punchLoadSites(); punchSitesRender(); punchCheckLoc();
+}
+let punchQrCur=null;   // {id,name,url,png}
+async function punchQrShow(id){
+  const x=punchSites.find(v=>v.id===id); if(!x) return;
+  const r=await sbFetch('/rest/v1/rpc/punch_site_tokens',{method:'POST',body:'{}'});
+  const tk=(r.ok&&Array.isArray(r.data))?(r.data.find(t=>t.id===id)||{}).qr_token:null;
+  if(!tk){ alert('讀不到 QR Code（需要管理員權限）'); return; }
+  try{ await scLoadLib('qrgen','https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'); }
+  catch(e){ alert('QR Code 元件載入失敗，請檢查網路'); return; }
+  const url=location.origin+location.pathname+'#/attend/qr/'+tk;
+  const qr=qrcode(0,'M'); qr.addData(url); qr.make();
+  // 畫成一張可列印的卡片:標題、QR、地點名稱
+  const n=qr.getModuleCount(), cell=Math.floor(560/(n+8)), q=cell*(n+8);
+  const W=Math.max(q,600)+80, H=q+300, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const g=cv.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,W,H);
+  g.fillStyle='#111'; g.textAlign='center'; g.font='bold 44px sans-serif'; g.fillText('打卡 QR Code',W/2,80);
+  const ox=(W-q)/2, oy=120;
+  for(let rr=0;rr<n;rr++) for(let cc=0;cc<n;cc++) if(qr.isDark(rr,cc)) g.fillRect(ox+(cc+4)*cell,oy+(rr+4)*cell,cell,cell);
+  g.font='bold 40px sans-serif'; g.fillText(x.name,W/2,oy+q+60);
+  g.font='24px sans-serif'; g.fillStyle='#555'; g.fillText('打開系統 → 打卡 → 掃 QR Code 打卡',W/2,oy+q+110);
+  punchQrCur={id,name:x.name,url,png:cv.toDataURL('image/png')};
+  document.getElementById('pq-title').textContent='「'+x.name+'」打卡 QR Code';
+  document.getElementById('pq-img').src=punchQrCur.png;
+  openModal('punch-qr-modal');
+}
+async function punchQrRegen(){
+  if(!punchQrCur) return;
+  if(!await uiConfirm('重新產生後，現場貼的舊 QR Code 會失效，要重新列印張貼。確定？')) return;
+  const a=new Uint8Array(12); crypto.getRandomValues(a);
+  const tok=Array.from(a,b=>b.toString(16).padStart(2,'0')).join('');
+  const r=await sbFetch('/rest/v1/punch_sites?id=eq.'+punchQrCur.id,{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify({qr_token:tok})});
+  if(!r.ok){ alert('重新產生失敗：'+((r.data&&r.data.message)||'未知錯誤')); return; }
+  await punchQrShow(punchQrCur.id);
+}
+async function punchQrDownload(){
+  if(!punchQrCur) return;
+  const fname='打卡QR_'+punchQrCur.name+'.png';
+  try{
+    if(navigator.canShare&&typeof compPrintUseMain==='function'&&compPrintUseMain()){
+      const blob=await (await fetch(punchQrCur.png)).blob();
+      const f=new File([blob],fname,{type:'image/png'});
+      if(navigator.canShare({files:[f]})){ await navigator.share({files:[f],title:fname}); return; }
+    }
+  }catch(e){ if(e&&e.name==='AbortError') return; }
+  const a=document.createElement('a'); a.href=punchQrCur.png; a.download=fname; document.body.appendChild(a); a.click(); a.remove();
+}
+function punchQrPrint(){
+  if(!punchQrCur) return;
+  if(typeof compPrintUseMain==='function'&&compPrintUseMain()){ punchQrDownload(); return; }   // iPhone/iPad 主畫面 App 的 print() 沒反應 → 分享圖片再列印
+  const f=document.createElement('iframe'); f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const d=f.contentWindow.document;
+  d.open(); d.write('<!doctype html><html><head><meta charset="utf-8"><title>打卡 QR Code</title><style>@page{size:A4 portrait;margin:15mm}body{margin:0;text-align:center}img{width:150mm;margin-top:10mm}</style></head><body><img src="'+punchQrCur.png+'"></body></html>'); d.close();
+  const img=d.querySelector('img');
+  const go=()=>{ f.contentWindow.focus(); f.contentWindow.print(); setTimeout(()=>f.remove(),60000); };
+  if(img.complete) go(); else img.onload=go;
 }
 
 // ── 打卡紀錄 ──
@@ -27036,6 +27334,7 @@ async function loadAttendLog(){
   body.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:20px">載入中...</td></tr>';
   const from=document.getElementById('attendlog-from').value;
   const to=document.getElementById('attendlog-to').value;
+  if(!punchSites.length) await punchLoadSites();   // 位置欄要顯示地點名稱
   let path='/rest/v1/attendance?select=*&order=created_at.desc&limit=5000';
   if(from) path+='&created_at=gte.'+encodeURIComponent(new Date(from+'T00:00:00').toISOString());
   if(to) path+='&created_at=lte.'+encodeURIComponent(new Date(to+'T23:59:59.999').toISOString());
@@ -27081,7 +27380,7 @@ function renderAttendLog(list){
     const d=dt.toLocaleDateString('zh-TW');
     const t=dt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
     const color=a.type==='上班'?'var(--green)':'var(--accent2)';
-    return `<tr><td>${d}</td><td>${t}</td><td>${a.name||'—'}</td><td><span style="color:${color};font-weight:500">${a.type||'—'}</span></td><td>${a.lat!=null?'<a href="https://www.google.com/maps?q='+a.lat+','+a.lng+'" target="_blank" rel="noopener" style="color:var(--accent2)">地圖'+(a.accuracy!=null?'（±'+Math.round(a.accuracy)+'m）':'')+'</a>':(a.confidence!=null?'人臉 '+a.confidence+'%':'—')}</td>
+    return `<tr><td>${d}</td><td>${t}</td><td>${a.name||'—'}</td><td><span style="color:${color};font-weight:500">${a.type||'—'}</span></td><td>${punchWhereHtml(a)}</td>
       <td><div class="staff-list-actions">
         <button class="btn-icon edit" onclick="editAttend(${a.id})" style="border:1px solid var(--border)">✏️</button>
         <button class="btn-icon del" onclick="deleteAttend(${a.id})" style="border:1px solid var(--border)">🗑</button>
@@ -27134,7 +27433,7 @@ function exportAttendCSV(){
   }else{
     header=['日期','時間','姓名','類型','位置'];
     rows=attendLogFiltered.map(a=>{ const dt=new Date(a.created_at);
-      return [dt.toLocaleDateString('zh-TW'),dt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}),a.name||'',a.type||'',a.lat!=null?a.lat+','+a.lng:'']; });
+      return [dt.toLocaleDateString('zh-TW'),dt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}),a.name||'',a.type||'',[(a.site_id!=null?(punchSites.find(x=>x.id===a.site_id)||{}).name:''),a.method==='qr'?'QR':a.method==='manual'?'補登':'',a.lat!=null?a.lat+','+a.lng:''].filter(Boolean).join(' ')]; });
   }
   if(!rows.length){ alert('目前沒有可匯出的資料'); return; }
   const csv=[header,...rows].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
@@ -46639,6 +46938,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   // 舊薪資設定可能尚未填 foreign_type；名冊部門與既有外勞名單作為相容判定，避免阿路瓦等人誤判成本工。
   var PAYROLL_FOREIGN_NAMES=PAYROLL_NAME_ORDER.slice(PAYROLL_NAME_ORDER.indexOf('和松朋'));
   var prPunchByKey=null, prPunchMeta=null;   // 打卡資料(員編/姓名為 key)
+  var prSysPunch=null, prUsePunch=false;      // 系統打卡(attendance 表):{byStaff:{staff_id:{日:['08:01','17:05']}}, count}
   var prAdjust={};              // 當月調整 {staff_id:{att_waive:[日期], ot_exclude:[日期], advance_payment:n}} + 特殊鍵 __typhoon(全體颱風假日期)、__holiday(當月自己選的國定假日)
   var prLastNoset=[], prLastPeriod='';   // 供局部重繪(改調整後不需重新載入)
   function num(v){ var n=parseFloat(v); return isFinite(n)?n:0; }
@@ -46800,6 +47100,37 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     };
   }
 
+  // 讀當月系統打卡(打卡頁寫進 attendance),依員工、日期整理成打卡時間清單
+  async function loadSysPunch(period){
+    var y=+period.slice(0,4), mo=+period.slice(5,7);
+    var from=new Date(y,mo-1,1).toISOString(), to=new Date(y,mo,1).toISOString();
+    var r=await sbFetchAll('/rest/v1/attendance?select=staff_id,created_at&staff_id=not.is.null&created_at=gte.'+encodeURIComponent(from)+'&created_at=lt.'+encodeURIComponent(to)+'&order=created_at.asc');
+    var by={}, people={};
+    ((r&&r.ok&&Array.isArray(r.data))?r.data:[]).forEach(function(a){
+      var d=new Date(a.created_at), dd=d.getDate(), t=pad2(d.getHours())+':'+pad2(d.getMinutes());
+      var m=by[a.staff_id]=by[a.staff_id]||{};
+      (m[dd]=m[dd]||[]).push(t); people[a.staff_id]=1;
+    });
+    return { byStaff:by, count:Object.keys(people).length };
+  }
+  // 把系統打卡併進打卡表的日紀錄:同一天兩邊的時間合在一起,用同一套規則(derivePunchDay)重算;有系統打卡的日子標 _sys
+  function mergeSysPunch(arr, sys, period){
+    arr=(arr||[]).slice(); if(!sys) return arr;
+    var y=+period.slice(0,4), mo=+period.slice(5,7);
+    Object.keys(sys).forEach(function(dd){
+      var date=period+'-'+pad2(+dd), k=-1;
+      for(var i=0;i<arr.length;i++){ if(arr[i].work_date===date){ k=i; break; } }
+      var times=sys[dd].slice();
+      if(k>=0){ if(arr[k].punch_in) times.push(arr[k].punch_in); if(arr[k].punch_out) times.push(arr[k].punch_out); }
+      times=times.filter(function(v,i,a){ return a.indexOf(v)===i; }).sort();
+      var d=derivePunchDay(times, +dd, period, y, mo); if(!d) return;
+      d._sys=true;
+      if(k>=0) arr[k]=d; else arr.push(d);
+    });
+    arr.sort(function(a,b){ return a.work_date<b.work_date?-1:a.work_date>b.work_date?1:0; });
+    return arr;
+  }
+
   // 解析打卡記錄表(.xlsx):回傳 {byKey(員編&姓名→日紀錄陣列), meta{period,count,names}}
   // 日期表頭為垂直合併儲存格(sheet_to_json 讀不到),故改以「內容為打卡時間或 -」偵測日欄,
   // 日序=日欄由左到右順序,星期由計薪月份推算。
@@ -46954,16 +47285,22 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   window.payrollCalc=async function(fallbackConfirmed){
     var period=document.getElementById('pr-month').value;
     if(!period){ alert('請先選擇計薪月份'); return; }
+    // 換月份時,上一個月的打卡檔不能沿用
+    if(prPunchMeta && prPunchMeta.period && prPunchMeta.period!==period){ prPunchByKey=null; prPunchMeta=null; }
     // 若該月曾上傳過打卡檔，重整後先嘗試還原。
     if(!prPunchByKey || !Object.keys(prPunchByKey).length){
       try{ var pc=localStorage.getItem('punch_'+period); if(pc){ var pj=JSON.parse(pc); prPunchByKey=pj.byKey; prPunchMeta=pj.meta; } }catch(e){}
     }
-    var usePunch=!!(prPunchByKey && Object.keys(prPunchByKey).length);
+    var hasXlsx=!!(prPunchByKey && Object.keys(prPunchByKey).length);
+    try{ prSysPunch=await loadSysPunch(period); }catch(e){ console.warn('loadSysPunch failed',e); prSysPunch={byStaff:{},count:0}; }
+    var usePunch=hasXlsx||prSysPunch.count>0;   // 有上傳打卡檔或有系統打卡,就以打卡計薪
+    if(!prPunchByKey) prPunchByKey={};
+    prUsePunch=usePunch;
     if(!usePunch&&!fallbackConfirmed){
       var invalid=!!prPunchMeta;
       var prompt=invalid
-        ? '目前打卡 XLSX 無法辨識任何人員。\n\n是否改用「出勤回報」資料計算薪資？'
-        : '目前尚未上傳打卡 XLSX。\n\n是否直接改用「出勤回報」資料計算薪資？';
+        ? '目前打卡 XLSX 無法辨識任何人員，這個月也沒有系統打卡紀錄。\n\n是否改用「出勤回報」資料計算薪資？'
+        : '這個月沒有系統打卡紀錄，也沒有上傳打卡 XLSX。\n\n是否直接改用「出勤回報」資料計算薪資？';
       if(!await uiConfirm(prompt)) return;
     }
     var r=monthRange(period);
@@ -47006,7 +47343,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       var resignDate=String(s.resign_date||'').slice(0,10);
       if(/^\d{4}-\d{2}-\d{2}$/.test(resignDate)&&resignDate<r.first) return;   // 計薪月之前就離職：不列入(當月離職照算)
       if(s.status==='離職'&&!resignDate){   // 標離職但沒填離職日：當月打卡、出勤回報都沒有資料才不列入
-        var hasPunch=usePunch&&((prPunchByKey[s.id_number]||prPunchByKey[s.name]||[]).length>0);
+        var hasPunch=usePunch&&((prPunchByKey[s.id_number]||prPunchByKey[s.name]||[]).length>0||!!prSysPunch.byStaff[s.id]);
         if(!hasPunch&&!(prAttByName[s.name]||[]).length) return;
       }
       var pay=prPayMap[s.id];
@@ -47026,7 +47363,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       var adj=prAdjust[String(s.id)]||{};
       var baseAtt;
       if(usePunch){
-        var praw=prPunchByKey[s.id_number]||prPunchByKey[s.name]||[];   // 員編=身分證/居留證號,比對不到退回姓名
+        var praw=mergeSysPunch(prPunchByKey[s.id_number]||prPunchByKey[s.name]||[], prSysPunch.byStaff[s.id], period);   // 員編=身分證/居留證號,比對不到退回姓名;再併入系統打卡
         baseAtt=praw.slice();
         // 辦公室人員:打卡表沒有請假,另外併入出勤回報的請假(照費率設定的比例扣)。請假那天的遲到/早退由請假說明,不另扣。
         if(emp.emp_type==='office'){
@@ -47061,7 +47398,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     prLastNoset=noset; prLastPeriod=period;
     payrollRender(noset, period);
     var info=document.getElementById('pr-punch-info');
-    if(info) info.textContent = usePunch ? ('📎 打卡計薪 '+(prPunchMeta&&prPunchMeta.period||period)) : '(未上傳打卡,使用出勤回報)';
+    if(info) info.textContent = usePunch ? ('📎 打卡計薪 '+period+'：'+[prSysPunch.count?('系統打卡 '+prSysPunch.count+' 人'):'', hasXlsx?'打卡 xlsx':''].filter(Boolean).join(' ＋ ')) : '(沒有打卡資料,使用出勤回報)';
   };
 
   // ── 缺下班卡(單筆打卡)警示 + 網頁直接補登 ──
@@ -47078,7 +47415,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   }
   function payrollPunchWarnRender(){
     var box=document.getElementById('pr-punchwarn'); if(!box) return;
-    var usePunch=!!(prPunchByKey && Object.keys(prPunchByKey).length);
+    var usePunch=prUsePunch;
     prPunchWarnItems=[];
     if(usePunch){
       prRows.forEach(function(p){
@@ -47088,7 +47425,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
         (p._baseAtt||[]).forEach(function(a){
           if(a.punch_in && !a.punch_out){   // 當天只有一筆打卡
             var k=punchMissKind(a.punch_in, isCR);
-            prPunchWarnItems.push({ name:p._name, idnum:p._idnum||'', date:a.work_date, weekday:a.weekday, punch:a.punch_in, miss:k.miss, ot:k.ot });
+            prPunchWarnItems.push({ name:p._name, idnum:p._idnum||'', sid:p._emp&&p._emp.id, sys:!!a._sys, date:a.work_date, weekday:a.weekday, punch:a.punch_in, miss:k.miss, ot:k.ot });
           }
         });
       });
@@ -47111,13 +47448,28 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     box.style.display='block';
     box.innerHTML='<div style="background:rgba(229,168,0,.08);border:1px solid var(--yellow);border-radius:var(--rad);padding:10px 12px;margin-bottom:8px">'
       +'<div style="font-weight:600;color:var(--yellow);margin-bottom:2px">🕐 打卡缺漏提醒('+prPunchWarnItems.length+' 筆)'+(locked?' · 本月已鎖定,請先解鎖再補登':'')+'</div>'
-      +'<div style="font-size:11px;color:var(--text3);margin-bottom:2px">下列日期只刷了一次卡(依打卡時間判定為上班或下班)。補齊另一筆時間後按「補登」自動重算(補登只存本機,重新上傳打卡檔會覆蓋)。</div>'
+      +'<div style="font-size:11px;color:var(--text3);margin-bottom:2px">下列日期只刷了一次卡(依打卡時間判定為上班或下班)。補齊另一筆時間後按「補登」自動重算。系統打卡的補登會寫進打卡紀錄(標「補登」);打卡 xlsx 的補登只存本機,重新上傳會覆蓋。</div>'
       +rows+'</div>';
   }
   window.payrollPunchFixIdx=function(i){
     var it=prPunchWarnItems[i]; if(!it) return;
     var inEl=document.getElementById('pf-in-'+i), outEl=document.getElementById('pf-out-'+i);
-    payrollPunchFix(it.idnum, it.name, it.date, inEl&&inEl.value, outEl&&outEl.value);
+    if(it.sys) payrollPunchFixSys(it, inEl&&inEl.value, outEl&&outEl.value);
+    else payrollPunchFix(it.idnum, it.name, it.date, inEl&&inEl.value, outEl&&outEl.value);
+  };
+  // 系統打卡缺卡:把缺的那一筆寫進 attendance(method=manual,時間照填),再重算
+  window.payrollPunchFixSys=async function(it, inVal, outVal){
+    if(prRun && prRun.status==='locked'){ alert('本月已鎖定,請先「解鎖」再補登。'); return; }
+    inVal=String(inVal||'').trim(); outVal=String(outVal||'').trim();
+    if(!/^\d{1,2}:\d{2}/.test(inVal) || !/^\d{1,2}:\d{2}/.test(outVal)){ alert('請輸入正確的上班與下班時間(HH:MM)。'); return; }
+    if(toMin(outVal)<=toMin(inVal)){ alert('下班時間需晚於上班時間。'); return; }
+    if(it.sid==null){ alert('找不到這位員工,無法補登。'); return; }
+    var type=it.miss==='out'?'下班':'上班', t=it.miss==='out'?outVal:inVal;
+    var hh=t.split(':'), when=new Date(+it.date.slice(0,4), +it.date.slice(5,7)-1, +it.date.slice(8,10), +hh[0], +hh[1]);
+    var r=await sbFetch('/rest/v1/attendance',{method:'POST',headers:{'Prefer':'return=minimal'},
+      body:JSON.stringify({staff_id:it.sid, name:it.name, type:type, method:'manual', source:'payroll', created_at:when.toISOString()})});
+    if(!r.ok){ alert('補登失敗:'+((r.data&&r.data.message)||'沒有權限(需要管理員或薪資可編輯)')); return; }
+    payrollCalc();
   };
   // 補登單日打卡:以上/下班時間重新推導該日,更新 prPunchByKey(員編與姓名可能各自為獨立陣列)並存回本機,再重算。
   window.payrollPunchFix=function(key, name, date, inVal, outVal){
