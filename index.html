@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.03.6"/>
+<meta name="sc-version" content="2026.12.03.7"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -6891,10 +6891,11 @@ window.normalizeFullWidth=function(value){
       <!-- 保留款(核銷) -->
       <div id="labor-retention-panel" style="display:none">
         <div class="ovr-toolbar">
-          <button class="btn" onclick="laborRenderRetention()">🔄 重新整理</button>
+          <button class="btn" onclick="laborRetRefresh()">🔄 重新整理</button>
           <button class="btn" onclick="clearColFilters('laborret')">清除篩選</button>
           <span class="ovr-wd">保留款一覽（填「核銷請款日 + 核銷金額」即完成核銷,記得按右上「儲存全部」）</span>
         </div>
+        <div class="labor-project-nav" id="labor-ret-nav"></div>
         <div id="labor-ret-content"><div class="empty-state">載入中...</div></div>
       </div>
 
@@ -45693,7 +45694,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     laborPushHist();
     applyField(r, field, val);
     scheduleAutosave();
-    if(laborTab==='retention') laborRetSyncRow(r); else laborSyncRow(r);  // 只更新該列衍生欄位,不重繪整表(重繪會砍掉焦點,方向鍵/Enter 就走不動)
+    if(laborTab==='retention'){ laborRetKeep[r._rid]=1; laborRetSyncRow(r); } else laborSyncRow(r);  // 只更新該列衍生欄位,不重繪整表(重繪會砍掉焦點,方向鍵/Enter 就走不動)
   };
 
   window.laborAddRow=function(){
@@ -45823,13 +45824,53 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   };
 
   // ── 保留款(核銷) ──────────────────────────
+  var laborRetProject='__cards__';   // __cards__=工程小卡、__all__=全部工程、其餘=指定工程
+  var laborRetShowSettled=false;     // 表格是否列出已核銷的保留款
+  var laborRetShowDoneProj=false;    // 小卡是否列出已全部核銷的工程
+  var laborRetKeep={};               // 這次畫面上剛核銷的列先留著(不然打完金額整列消失、焦點亂跳);換工程或重新整理才收起來
+  function laborRetSettled(r){ return has(r.retention_paid_date)&&num(r.retention_paid_amount)>0; }
+  function laborRetInScope(r){ return laborRetProject==='__all__'||laborRetProject==='__cards__'||(String(r.proj_num||'').trim()||'(未填工程)')===laborRetProject; }
+  window.laborRetOpen=function(p){ laborRetProject=p||'__cards__'; laborRetKeep={}; laborRenderRetention(); };
+  window.laborRetToggleSettled=function(){ laborRetShowSettled=!laborRetShowSettled; laborRetKeep={}; laborRenderRetention(); };
+  window.laborRetToggleDoneProj=function(){ laborRetShowDoneProj=!laborRetShowDoneProj; laborRenderRetention(); };
+  window.laborRetRefresh=function(){ laborRetKeep={}; laborRenderRetention(); };
+  function laborRenderRetNav(){
+    var el=document.getElementById('labor-ret-nav'); if(!el) return;
+    var all=laborRows.filter(function(r){return r.has_retention;});
+    var stat=function(list){ var o={n:list.length,pn:0,pa:0,da:0}; list.forEach(function(r){ if(laborRetSettled(r)) o.da+=num(r.retention_paid_amount); else { o.pn++; o.pa+=Math.round(num(r.actual_amount)*0.2); } }); return o; };
+    var ta=stat(all);
+    var cards='<button class="labor-project-card '+(laborRetProject==='__all__'?'active':'')+'" onclick="laborRetOpen(\'__all__\')">'
+      +'<div class="labor-project-code">全部工程</div><div class="labor-project-meta">'+ta.n+' 張保留款<br><b>待核銷 '+ta.pn+' 張 · NT$'+ntd(ta.pa)+'</b></div></button>';
+    var seen={}, codes=[]; all.forEach(function(r){ var p=String(r.proj_num||'').trim()||'(未填工程)'; if(!seen[p]){seen[p]=1;codes.push(p);} });
+    codes.sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true});});
+    var doneCnt=0, pend='', done='';
+    codes.forEach(function(p){
+      var st=stat(all.filter(function(r){return (String(r.proj_num||'').trim()||'(未填工程)')===p;})), completed=st.pn===0;
+      if(completed){ doneCnt++; if(!laborRetShowDoneProj) return; }
+      var html='<div class="labor-project-card '+(laborRetProject===p?'active ':'')+(completed?'completed':'')+'" role="button" tabindex="0" data-project="'+escAttr(p)+'" onclick="laborRetOpen(this.dataset.project)" onkeydown="if(event.key===\'Enter\')laborRetOpen(this.dataset.project)">'
+        +'<div class="labor-project-code-row"><div class="labor-project-code">'+esc(p)+'</div></div>'
+        +'<div class="labor-project-meta">'+st.n+' 張保留款<br>'+(completed?'<span style="color:var(--success);font-weight:700">已全部核銷</span>':'<b>待核銷 '+st.pn+' 張 · NT$'+ntd(st.pa)+'</b>')+'</div></div>';
+      if(completed) done+=html; else pend+=html;   // 核銷完的排最後
+    });
+    var doneBtn='<button class="btn" style="margin-left:auto;padding:4px 10px" onclick="laborRetToggleDoneProj()">'+(laborRetShowDoneProj?'隱藏已核銷完的工程':'顯示已核銷完的工程')+'（'+doneCnt+'）</button>';
+    var head;
+    if(laborRetProject==='__cards__'){
+      head='<div class="labor-project-head"><span>選擇工程後核銷保留款；保留款全部核銷的工程視為已完成</span>'+doneBtn+'</div>';
+      el.innerHTML=head+'<div class="labor-project-grid">'+cards+pend+done+'</div>';
+    }else{
+      var scope=all.filter(laborRetInScope), sc=scope.filter(laborRetSettled).length;
+      head='<div class="labor-project-head"><button class="labor-project-back" onclick="laborRetOpen(\'__cards__\')">← 返回工程小卡</button><span>›</span><b>'+(laborRetProject==='__all__'?'全部工程':esc(laborRetProject))+'</b>'
+        +'<button type="button" class="labor-ub-list-btn'+(laborRetShowSettled?' on':'')+'" style="width:auto;margin:0 0 0 6px;padding:4px 10px" onclick="laborRetToggleSettled()">'+(laborRetShowSettled?'✓ 顯示已核銷（點此隱藏）':'顯示已核銷')+'（'+sc+' 張）</button></div>';
+      el.innerHTML=head;
+    }
+  }
   function laborRetValue(r,key){
     var billed=num(r.actual_amount),ret=Math.round(billed*.2),settled=has(r.retention_paid_date)&&num(r.retention_paid_amount)>0;
     var vals={doc_no:r.doc_no,proj_num:r.proj_num,manager:r.manager||'',work_count:money(r.work_count),actual_count:money(r.actual_count),bill_amount:ntd(billed),current_paid:ntd(billed-ret),retention:ntd(ret),paid_date:r.retention_paid_date||'',paid_amount:money(r.retention_paid_amount),status:settled?'已核銷':'待核銷'};
     return vals[key]==null?'':vals[key];
   }
   window.laborOpenRetentionFilter=function(ev,key){
-    var base=laborRows.filter(function(r){return r.has_retention;});
+    var base=laborRows.filter(function(r){return r.has_retention&&laborRetInScope(r);});
     var vals=cascadedColValues('laborret',base,function(r,k){return laborRetValue(r,k);},key);
     openColFilter(ev,'laborret',key,vals);
   };
@@ -45854,7 +45895,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       var tr=trs[anchor.r+dr],r=tr&&findRow(+tr.dataset.rid); if(!r)return;
       line.forEach(function(val,dc){
         var c=anchor.c+dc,td=tr.children[c],inp=td&&td.querySelector('input[data-ret-field]'),field=inp&&inp.dataset.retField; if(!field)return;
-        applyField(r,field,String(val||'').trim()); touched=true; lastR=anchor.r+dr;lastC=c;
+        applyField(r,field,String(val||'').trim()); laborRetKeep[r._rid]=1; touched=true; lastR=anchor.r+dr;lastC=c;
       });
     });
     if(!touched){laborHist.pop();return;}
@@ -45896,7 +45937,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   function laborRetTotals(){
     var pending=0,done=0;
     laborRows.forEach(function(r){
-      if(!r.has_retention||!rowPassesColFilters('laborret',function(key){return laborRetValue(r,key);}))return;
+      if(!r.has_retention||!laborRetInScope(r)||!rowPassesColFilters('laborret',function(key){return laborRetValue(r,key);}))return;
       var ret=Math.round(num(r.actual_amount)*0.2); if(has(r.retention_paid_date)&&num(r.retention_paid_amount)>0) done+=num(r.retention_paid_amount); else pending+=ret;
     });
     return {pending:pending,done:done};
@@ -45921,8 +45962,10 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
   });
   window.laborRenderRetention=function(){
     var el=document.getElementById('labor-ret-content'); if(!el) return;
+    laborRenderRetNav();
     var rows=laborRows.filter(function(r){
-      return r.has_retention&&rowPassesColFilters('laborret',function(key){return laborRetValue(r,key);});
+      return r.has_retention&&laborRetInScope(r)&&(laborRetShowSettled||!laborRetSettled(r)||laborRetKeep[r._rid])
+        &&rowPassesColFilters('laborret',function(key){return laborRetValue(r,key);});
     });
     var tt=laborRetTotals(), pending=tt.pending, done=tt.done;
     var body='';
@@ -45945,7 +45988,11 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       +'<div><div style="color:var(--text3);font-size:12px">待核銷保留款</div><div style="font-size:22px;font-weight:800;color:var(--danger);font-family:var(--mono)" id="labor-ret-pending">'+ntd(pending)+'</div></div>'
       +'<div><div style="color:var(--text3);font-size:12px">已核銷金額</div><div style="font-size:22px;font-weight:800;color:var(--success);font-family:var(--mono)" id="labor-ret-done">'+ntd(done)+'</div></div>'
       +'</div>';
-    if(!rows.length){ el.innerHTML=summ+'<div class="empty-state">目前沒有保留款(在明細勾「保」即產生)</div>'; return; }
+    if(laborRetProject==='__cards__'){ el.innerHTML=summ+'<div class="empty-state" style="padding:28px">請先選擇上方工程，或進入「全部工程」查看總表</div>'; return; }
+    if(!rows.length){
+      var anyRet=laborRows.some(function(r){return r.has_retention&&laborRetInScope(r);});
+      el.innerHTML=summ+'<div class="empty-state">'+(anyRet?'這裡的保留款都核銷完了 🎉(按上方「顯示已核銷」可查看)':'目前沒有保留款(在明細勾「保」即產生)')+'</div>'; return;
+    }
     el.innerHTML=summ+'<div class="card" style="padding:0;overflow:auto"><table class="lab-tbl" id="labor-ret-grid" onkeydown="laborRetentionGridKey(event)"><thead><tr>'
       +laborRetHead('編號','doc_no')+laborRetHead('工程','proj_num')+laborRetHead('主辦','manager')
       +laborRetHead('工數','work_count','num')+laborRetHead('請款工數','actual_count','num')
