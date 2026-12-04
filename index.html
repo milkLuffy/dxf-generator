@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.04.3"/>
+<meta name="sc-version" content="2026.12.04.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -46683,7 +46683,8 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     monthAtt=monthAtt||[];
     const isForeign=!!emp.foreign_type;
     // 半天班被免扣(颱風假等,att_waived)→ 視為整天:出勤天補足 0.5、工時補足為 8
-    const dayVal=a=>{ const v=(a.work_day!=null?num(a.work_day):1); return (a.att_waived&&a.half_day)?1:v; };
+    // 出勤回報(沒有 work_day)依工時折天數:8h=1、4h=0.5、6h=0.75;打卡資料用 work_day
+    const dayVal=a=>{ const v=(a.work_day!=null?num(a.work_day):Math.min(1,Math.round(num(a.work_hours)/8*100)/100)); return (a.att_waived&&a.half_day)?1:v; };
     const hourVal=a=>(a.att_waived&&a.half_day)?8:num(a.work_hours);
     const worked=monthAtt.filter(a=>num(a.work_hours)>0);
     const rawWorkDays=worked.reduce((s,a)=>s+dayVal(a),0);
@@ -46722,7 +46723,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
         else if(rule.mode==='rest'){ cat=CAT_OF[kind]; qty=1; catPay=restDayPay(emp,num(a.work_hours)+num(a.ot_hours)); }
         else if(rule.mode==='law'){
           // 勞基法:另計假日加班費(holiday_pay);天數依當天出勤
-          hDays=(a.work_day!=null?num(a.work_day):1);
+          hDays=(a.work_day!=null?num(a.work_day):(num(a.work_hours)>0?Math.min(1,Math.round(num(a.work_hours)/8*100)/100):1));
           hPay=kind==='typhoon'?restDayPay(emp,num(a.work_hours)+num(a.ot_hours)):statutoryHolidayPay(emp,Object.assign({},a,{weekday:wd}));
           if(kind==='nat'||kind==='typhoon') cat='holiday'; else if(kind==='sun') cat='sunday'; else [cat]=tierCat();
           qty=cat==='t1'?localTier1Qty(a):1;
@@ -46753,7 +46754,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     const attItems=monthAtt.map(a=>{
       const weekday=(a.weekday!=null?a.weekday:(a.work_date?new Date(a.work_date).getDay():-1));
       const officeHolidayEarlyExempt=emp.emp_type==='office'&&(weekday===0||weekday===6||!!a.is_holiday);
-      return {date:a.work_date,weekday:weekday,punch_in:a.punch_in||'',punch_out:a.punch_out||'',work_hours:num(a.work_hours),work_day:(a.work_day!=null?num(a.work_day):(num(a.work_hours)>0?1:0)),half_day:!!a.half_day,late:noLate?false:!!a.late,late_hours:noLate?0:num(a.late_hours),early_hours:noLate?0:num(a.early_hours),early_exempt:earlyExempt||officeHolidayEarlyExempt,is_foreign:isForeign,ot_hours:num(a.ot_hours),leave_type:a.leave_type||'',leave_hours:num(a.leave_hours),waived:!!a.att_waived,half_forced:!!a.half_forced};
+      return {date:a.work_date,weekday:weekday,punch_in:a.punch_in||'',punch_out:a.punch_out||'',work_hours:num(a.work_hours),work_day:(a.work_day!=null?num(a.work_day):(num(a.work_hours)>0?Math.min(1,Math.round(num(a.work_hours)/8*100)/100):0)),half_day:!!a.half_day,late:noLate?false:!!a.late,late_hours:noLate?0:num(a.late_hours),early_hours:noLate?0:num(a.early_hours),early_exempt:earlyExempt||officeHolidayEarlyExempt,is_foreign:isForeign,ot_hours:num(a.ot_hours),leave_type:a.leave_type||'',leave_hours:num(a.leave_hours),waived:!!a.att_waived,half_forced:!!a.half_forced};
     });
     const lateHours=attItems.reduce((s,a)=>s+(a.waived?0:a.late_hours),0);
     const earlyHours=attItems.reduce((s,a)=>s+((a.waived||a.early_exempt)?0:a.early_hours),0);
