@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.04.8"/>
+<meta name="sc-version" content="2026.12.04.9"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2430,6 +2430,20 @@ body.lc-dragging *{cursor:grabbing!important}
 .hl-ver-grid i{display:block;font-style:normal;font-size:11px;color:var(--text3);margin-bottom:2px}
 .hl-ver-grid b{font-family:var(--mono);font-size:15px;color:var(--text)}
 .hl-ver-note{font-size:12px;color:var(--text2)}
+.hl-log-card{display:flex;flex-direction:column;gap:10px}
+.hl-log-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.hl-log-sub{font-size:11px;font-weight:400;color:var(--text3);margin-left:6px}
+.hl-log-list{display:flex;flex-direction:column;max-height:520px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+.hl-log-item{padding:9px 12px;border-bottom:1px solid var(--border)}
+.hl-log-item:last-child{border-bottom:none}
+.hl-log-item.cur{background:rgba(34,197,94,.08)}
+.hl-log-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--text3);margin-bottom:3px}
+.hl-log-v{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--text);background:rgba(127,127,127,.12);padding:1px 6px;border-radius:4px}
+.hl-log-tag{font-size:10px;font-weight:700;color:#16a34a;border:1px solid #16a34a;border-radius:4px;padding:0 5px}
+.hl-log-t{font-size:13px;color:var(--text);line-height:1.5;word-break:break-word}
+.hl-log-item details{margin-top:3px}
+.hl-log-item summary{font-size:11px;color:var(--text3);cursor:pointer}
+.hl-log-b{font-size:12px;color:var(--text2);line-height:1.6;white-space:pre-wrap;word-break:break-word;margin-top:4px}
 .ship-mat-recent{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--text3)}
 .ship-mat-recent:empty{display:none}
 .ship-mat-chip{border:1px solid var(--border);background:var(--bg3);color:var(--text);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;cursor:pointer;font-family:var(--mono)}
@@ -7580,6 +7594,14 @@ window.normalizeFullWidth=function(value){
             <button class="btn" onclick="healthVerLoad()">↻ 重新檢查版本</button>
             <button class="btn" onclick="if(confirm('會清掉這台裝置的離線快取並重新下載整個系統(約 4MB,要花幾秒)。\n畫面卡在舊版時才需要這樣做。\n\n確定要強制更新嗎?'))scForceUpdate()">強制更新（清除離線快取）</button>
           </div>
+        </div>
+        <div class="card hl-log-card">
+          <div class="hl-log-top">
+            <div class="hl-ver-h">更新紀錄 <span class="hl-log-sub">每一版改了什麼(取自 GitHub 的 commit 訊息)</span></div>
+            <button class="btn" onclick="healthLogLoad(true)">↻ 重新讀取</button>
+          </div>
+          <div id="hl-log-list" class="hl-log-list"><div class="hl-ver-note" style="padding:10px">—</div></div>
+          <button class="btn" id="hl-log-more" style="display:none;align-self:flex-start" onclick="healthLogMore()">載入更早的紀錄</button>
         </div>
         <div class="toolbar">
           <button class="btn btn-gen" id="hl-run-btn" onclick="healthRunCheck()">▶ 開始檢查</button>
@@ -26667,6 +26689,7 @@ function healthTab(t){
   });
   if(t==='errors' && !healthErrRows.length) healthErrLoad();
   if(t==='check' && typeof healthVerLoad==='function') healthVerLoad();
+  if(t==='check' && typeof healthLogLoad==='function') healthLogLoad();
   if(t==='backup' && typeof bkRender==='function') bkRender();
 }
 async function healthErrLoad(){
@@ -62928,6 +62951,82 @@ async function ldDashPlan(){
     else note='已經是最新版。';
     set('hl-ver-note',note);
     set('hl-ver-speed',await scSpeedNote());
+  };
+  // ── 更新紀錄:直接讀 GitHub 公開倉庫的 commit 訊息(main 分支),不用另外維護 ──
+  // 版本號從訊息裡的「版本 YYYY.MM.DD.N」抓;沒標版本的舊 commit 顯示短 sha。
+  // 未登入 API 每小時 60 次/IP → 結果在 sessionStorage 快取 10 分鐘。
+  var LOG_API='https://api.github.com/repos/milkLuffy/dxf-generator/commits?sha=main&per_page=30&page=';
+  var LOG_VRE=/版本\s*v?(\d{4}\.\d{1,2}\.\d{1,2}\.\d+)/;
+  var LOG_VTAIL=/[;；,，]?\s*版本\s*v?\d{4}\.\d{1,2}\.\d{1,2}\.\d+\s*$/;
+  var logPage=0;
+  function logEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  function logDate(iso){
+    try{ var d=new Date(iso), p=function(n){return (n<10?'0':'')+n;};
+      return d.getFullYear()+'/'+p(d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); }catch(e){ return ''; }
+  }
+  function logParse(c){
+    var msg=String((c.commit&&c.commit.message)||'');
+    var vm=msg.match(LOG_VRE);
+    var lines=msg.split(/\r?\n/).filter(function(l){ return !/^\s*Co-Authored-By:/i.test(l); });
+    var title=(lines.shift()||'').trim();
+    var body=lines.filter(function(l){ return !/^\s*-?\s*版本\s*v?\d{4}\.\d/.test(l); }).join('\n').trim();
+    title=title.replace(LOG_VTAIL,'').trim();
+    // 舊格式:整段寫在第一行 —— 標題只留第一個冒號前,其餘依分號拆成明細
+    if(!body && title.indexOf(' - ')>0){
+      var parts=title.split(' - '); title=parts.shift(); body=parts.map(function(t){return '- '+t.trim();}).join(String.fromCharCode(10));
+    }
+    if(!body && title.length>60){
+      var k=title.search(/[:：]/);
+      if(k>2 && k<50){ body=title.slice(k+1).replace(/[;；]\s*/g,'\n').trim(); title=title.slice(0,k); }
+    }
+    title=title.replace(/[:：]\s*$/,'');
+    return { v:vm?vm[1]:'', sha:String(c.sha||'').slice(0,7), date:logDate(c.commit&&c.commit.author&&c.commit.author.date), title:title, body:body };
+  }
+  async function logFetch(page,force){
+    var key='sc-commitlog-'+page;
+    if(!force){ try{ var hit=JSON.parse(sessionStorage.getItem(key)||'null');
+      if(hit && Date.now()-hit.t<600000) return hit.d; }catch(e){} }
+    var r=await fetch(LOG_API+page,{headers:{'Accept':'application/vnd.github+json'},cache:'no-cache'});
+    if(r.status===403||r.status===429) throw new Error('GitHub 暫時限制讀取次數(每小時 60 次),請稍後再試');
+    if(!r.ok) throw new Error('讀不到 GitHub('+r.status+')');
+    var d=(await r.json()).map(logParse);
+    try{ sessionStorage.setItem(key,JSON.stringify({t:Date.now(),d:d})); }catch(e){}
+    return d;
+  }
+  function logRender(list,append){
+    var box=document.getElementById('hl-log-list'); if(!box) return;
+    var cur=myVer();
+    var html=list.map(function(x){
+      var isCur=x.v&&x.v===cur;
+      return '<div class="hl-log-item'+(isCur?' cur':'')+'">'
+        +'<div class="hl-log-meta"><span class="hl-log-v">'+(x.v?'v'+logEsc(x.v):logEsc(x.sha))+'</span>'
+        +(isCur?'<span class="hl-log-tag">目前使用中</span>':'')
+        +'<span>'+logEsc(x.date)+'</span></div>'
+        +'<div class="hl-log-t">'+logEsc(x.title)+'</div>'
+        +(x.body?'<details><summary>詳細內容</summary><div class="hl-log-b">'+logEsc(x.body)+'</div></details>':'')
+        +'</div>';
+    }).join('');
+    if(append) box.insertAdjacentHTML('beforeend',html);
+    else box.innerHTML=html||'<div class="hl-ver-note" style="padding:10px">沒有紀錄</div>';
+  }
+  window.healthLogLoad=async function(force){
+    var box=document.getElementById('hl-log-list'), more=document.getElementById('hl-log-more');
+    if(!box) return;
+    box.innerHTML='<div class="hl-ver-note" style="padding:10px">讀取中…</div>';
+    if(more) more.style.display='none';
+    try{
+      var d=await logFetch(1,!!force); logPage=1; logRender(d,false);
+      if(more) more.style.display=d.length>=30?'':'none';
+    }catch(e){ box.innerHTML='<div class="hl-ver-note" style="padding:10px">'+logEsc(e.message||e)+'</div>'; }
+  };
+  window.healthLogMore=async function(){
+    var more=document.getElementById('hl-log-more');
+    if(more){ more.disabled=true; more.textContent='讀取中…'; }
+    try{
+      var d=await logFetch(logPage+1,false); logPage++; logRender(d,true);
+      if(more) more.style.display=d.length>=30?'':'none';
+    }catch(e){ alert(e.message||e); }
+    if(more){ more.disabled=false; more.textContent='載入更早的紀錄'; }
   };
   // 開這一頁花了多久、是從離線快取還是網路來的 —— 抱怨「變慢」時先看這行
   async function scSpeedNote(){
