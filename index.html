@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.04.4"/>
+<meta name="sc-version" content="2026.12.04.5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2644,6 +2644,16 @@ body.lc-dragging *{cursor:grabbing!important}
 .ps-item .full{grid-column:1/-1}
 .ps-item .chk{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--text2);align-items:center}
 .ps-item .chk label{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--text2);margin:0}
+/* 打卡專用模式:只留頂欄(品牌、主題、登出)與打卡頁 */
+.po-logout{display:none}
+#app-screen.punch-only .sidebar,#app-screen.punch-only .nav-toggle,#app-screen.punch-only .mobile-bottom-nav,#app-screen.punch-only .nav-backdrop,
+#app-screen.punch-only #notif-btn,#app-screen.punch-only #presence-bar,#app-screen.punch-only .top-weather,#app-screen.punch-only .top-clock,
+#app-screen.punch-only #admin-preview-banner{display:none!important}
+#app-screen.punch-only .main-content{margin-left:0!important;padding-bottom:env(safe-area-inset-bottom,0px)!important}
+#app-screen.punch-only .app-brand{pointer-events:none}
+#app-screen.punch-only .po-logout{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border);border-radius:999px;background:var(--bg2);color:var(--text2);font-size:13px;cursor:pointer;margin-right:8px}
+#app-screen.punch-only .po-logout svg{width:16px;height:16px}
+#app-screen.punch-only #page-attend{max-width:560px;margin:0 auto}
 .pr-src{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:var(--rad);overflow:hidden;background:var(--bg3)}
 .pr-src-lb{font-size:12px;color:var(--text3);padding:0 8px}
 .pr-src button{padding:7px 12px;border:0;border-left:1px solid var(--border);background:transparent;color:var(--text2);font-size:13px;cursor:pointer}
@@ -4386,6 +4396,7 @@ window.normalizeFullWidth=function(value){
         <button class="admin-preview-toggle" id="admin-preview-toggle-top" onclick="toggleAdminPreview()" title="切換一般使用者預覽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><span>一般使用者預覽</span></button>
         <!-- 線上狀態:誰在線上、正在看哪一頁(類似 Google 試算表右上角)-->
         <div id="presence-bar" style="display:none"></div>
+        <button type="button" class="po-logout" onclick="logout()" title="登出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span>登出</span></button>
         <div id="ro-badge" style="display:none" title="此頁面為唯讀模式">🔒 唯讀<span class="ro-badge-text">模式</span></div>
         <button class="theme-toggle" id="notif-btn" onclick="toggleNotifPanel()" title="通知" aria-label="通知" style="margin-right:12px;position:relative"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span id="notif-badge" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font-family:var(--mono);font-size:10px;font-weight:600;line-height:16px;text-align:center;box-sizing:border-box;border:1px solid var(--bg)"></span></button>
         <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="切換亮色/暗色" aria-label="切換亮色/暗色" style="margin-right:12px"><svg class="theme-bulb" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M8.5 15.5A7 7 0 1 1 15.5 15.5C14.6 16.3 14 17 14 18h-4c0-1-.6-1.7-1.5-2.5Z"/></svg><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg></button>
@@ -15449,6 +15460,8 @@ async function checkOAuthCallback() {
   }
   enterApp();
 }
+// 打卡專用模式(帳號管理 → 權限總表 → 角色選「打卡專用」):登入直接進打卡頁,沒有選單,只能打卡
+function isPunchOnly(){ return !isGuest && !!currentUser && !currentUser.isAdmin && !!(currentUser.perms&&currentUser.perms._punch_only===true); }
 async function enterApp(restore) {   // restore=true 才還原上次頁面 (重新整理);登入/登出後重新登入一律進主頁
   if(!isGuest && currentUser && currentUser.status==='pending'){   // 新帳號審核中:顯示等待畫面,不放行
     document.getElementById('login-screen').style.display='none';
@@ -15504,6 +15517,17 @@ async function enterApp(restore) {   // restore=true 才還原上次頁面 (重�
   if(showAdmin) refreshPendingBadge(); else { const b=document.getElementById('rail-admin-badge'); if(b) b.style.display='none'; }
   initPanel();
   applyPermsUI();   // 依帳號權限顯示/隱藏各頁面與分類
+  const po=isPunchOnly();
+  document.getElementById('app-screen').classList.toggle('punch-only',po);
+  if(po){
+    if(!restore) auditWrite({action:'login', ok:true});
+    presenceStart();
+    if(typeof ahStartWatch==='function') ahStartWatch();
+    loadStaff();
+    try{ hashToView(location.hash); }catch(e){}   // 用相機掃 QR 開的(#/attend/qr/…):記下要套用的地點
+    navTo('attend');   // 打卡專用:不載主頁、通知、公告等用不到的資料
+    return;
+  }
   navPrefsCloudLoad();   // 常用功能/側邊欄偏好:用資料庫存的覆蓋本機快取(換電腦也一樣)
   userOptsCloudLoad();   // 個人雜項開關(例:報驗要不要同時產附圖 PDF):同上,跟著帳號走
   // 操作紀錄:只有「真的登入」才記一筆;restore=true 是重新整理,記了只會洗版
@@ -15819,6 +15843,7 @@ function pagePerm(k){
 }
 function pagePermBase(k,u){
   if(u.isAdmin&&!adminPreviewMode) return 'edit';      // 管理員正常模式:全部可編輯
+  if(u.perms&&u.perms._punch_only===true) return k==='attend'?'edit':'hide';   // 打卡專用帳號:只看得到打卡
   if(k==='attend') return u.staffId!=null?'edit':'hide';   // 打卡:帳號有對應到員工就能打(不看個別權限設定)
   const p=u.perms||{};
   if(HR_PAGES.has(k)){                                  // 人事薪資:先看該頁自己的鍵,沒設才沿用整區鍵;未授權隱藏
@@ -25307,15 +25332,17 @@ function permMatrixRender(){
   if(!accs.length) h+='<tr><td colspan="'+span+'" class="empty-state">沒有帳號</td></tr>';
   accs.forEach(a=>{
     const vals=cols.map(c=>permMxVal(a,c)), role=a.is_admin?null:permRoleOf(a);
+    const punchOnly=!a.is_admin&&!!(a.perms&&a.perms._punch_only===true);
     const unset=vals.filter(x=>!x.set).length, nEdit=vals.filter(x=>x.v==='edit').length, nRead=vals.filter(x=>x.v==='read').length;
     const nDiff=role?cols.filter((c,i)=>vals[i].v!==permRoleVal(role,c)).length:0;
     const roleCell=a.is_admin?'<span style="font-size:11px;color:var(--text3)">管理員</span>'
       :'<select class="perm-mx-rolesel" onchange="permApplyRole(\''+e(a.id)+'\',this.value,this)"><option value="">不套用</option>'
-        +permRoles.map(r=>'<option value="'+e(r.id)+'"'+(role===r?' selected':'')+'>'+e(r.name)+'</option>').join('')+'</select>'
+        +'<option value="__punch"'+(punchOnly?' selected':'')+'>打卡專用</option>'
+        +permRoles.map(r=>'<option value="'+e(r.id)+'"'+(role===r&&!punchOnly?' selected':'')+'>'+e(r.name)+'</option>').join('')+'</select>'
         +(role&&nDiff?'<small class="perm-mx-diff-n">個別 '+nDiff+' 格</small>':'');
     h+='<tr'+(a.disabled?' class="perm-mx-dis"':'')+'><td class="perm-mx-name"><b>'+e(a.name||a.account||'')+'</b>'
       +(a.is_admin?'<span class="perm-mx-tag">管理員</span>':'')+(a.disabled?'<span class="perm-mx-tag">停用</span>':'')
-      +'<small>'+(a.is_admin?'全部可編輯':('改 '+nEdit+' · 看 '+nRead+(unset?' · <span class="perm-mx-unset-n">未設定 '+unset+'</span>':'')))+'</small></td>'
+      +'<small>'+(a.is_admin?'全部可編輯':punchOnly?'打卡專用：只看得到打卡'+(a.staff_id?'':'（還沒對應員工，不能打卡）'):('改 '+nEdit+' · 看 '+nRead+(unset?' · <span class="perm-mx-unset-n">未設定 '+unset+'</span>':'')))+'</small></td>'
       +'<td class="perm-mx-role">'+roleCell+'</td>'
       +vals.map((x,i)=>{
         const diff=role&&x.v!==permRoleVal(role,cols[i]);
@@ -25347,6 +25374,14 @@ window.permApplyRole=async function(id,roleId,sel){
   const acc=(allAccounts||[]).find(a=>String(a.id)===String(id)); if(!acc||acc.is_admin) return;
   const role=permRoles.find(r=>r.id===roleId)||null, who=acc.name||acc.account||'這個帳號';
   const perms=Object.assign({},acc.perms||{});
+  if(roleId==='__punch'){
+    if(!await uiConfirm('把「'+who+'」設成打卡專用？\n登入後只看得到打卡頁，其他頁面都看不到（原本的頁面權限會保留，改回其他角色就恢復）。')){ permMatrixRender(); return; }
+    perms._punch_only=true;
+    if(sel) sel.disabled=true;
+    if(!await permPatchAcc(acc,perms)){ alert('儲存失敗'); }
+    permMatrixRender(); return;
+  }
+  delete perms._punch_only;
   if(!role){ delete perms._role; }
   else{
     const cols=permMxCols(), diff=cols.filter(c=>permMxVal(acc,c).v!==permRoleVal(role,c)).length;
