@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.04.11"/>
+<meta name="sc-version" content="2026.12.04.12"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2743,6 +2743,7 @@ body.lc-dragging *{cursor:grabbing!important}
 .al-row.multi:hover{background:rgba(127,127,127,.05)}
 .al-row.hd{font-size:11px;color:var(--text3);padding-top:7px;padding-bottom:7px;background:rgba(127,127,127,.05)}
 .al-row .nm{font-weight:600;color:var(--text)}
+.al-row .nm .al-role{font-weight:400;font-size:11px;color:var(--text3);margin-left:6px}
 .al-row .tm{font-family:var(--mono);font-weight:600}
 .al-row .tm.in{color:var(--green)}
 .al-row .tm.out{color:var(--accent2)}
@@ -10306,7 +10307,7 @@ window.normalizeFullWidth=function(value){
         <div class="page-title" style="margin-bottom:0">打卡紀錄</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <div class="staff-view-toggle">
-            <button id="attend-view-group" class="active" onclick="setAttendView('group')">依工種</button>
+            <button id="attend-view-group" class="active" onclick="setAttendView('group')">依部門</button>
             <button id="attend-view-detail" onclick="setAttendView('detail')">明細</button>
             <button id="attend-view-summary" onclick="setAttendView('summary')">工時彙總</button>
             <button id="attend-view-req" onclick="setAttendView('req')">補打卡<span class="al-req-badge" id="al-req-badge" hidden></span></button>
@@ -10331,7 +10332,7 @@ window.normalizeFullWidth=function(value){
           <label>起</label><input type="date" id="attendlog-from" onchange="attendRangeKind='custom';loadAttendLog()"/>
           <label>迄</label><input type="date" id="attendlog-to" onchange="attendRangeKind='custom';loadAttendLog()"/>
         </div>
-        <input class="search-input" id="attendlog-search" placeholder="搜尋姓名、工種、上班/下班..." oninput="filterAttendLog()" style="flex:1;min-width:180px"/>
+        <input class="search-input" id="attendlog-search" placeholder="搜尋姓名、部門、工種、上班/下班..." oninput="filterAttendLog()" style="flex:1;min-width:180px"/>
       </div>
       <div class="al-subbar">
         <span class="al-range" id="attendlog-range"></span>
@@ -27747,8 +27748,9 @@ function punchQrPrint(){
 }
 
 // ── 打卡紀錄 ──
-// 檢視:依工種(預設,可摺疊)/明細/工時彙總/補打卡申請。預設顯示今天。
-// 工種 = 公司名冊的職稱(staff.role);對不到名冊的歸「未分類」。
+// 檢視:依部門(預設,可摺疊)/明細/工時彙總/補打卡申請。預設顯示今天。
+// 部門 = 公司名冊的 staff.department,工種 = 職稱(staff.role,名字旁小字);對不到名冊的歸「未分類」。
+// 老闆(職稱=老闆)不用打卡:不列入「未打卡」、也不算進應打卡人數。
 let allAttendLog=[], attendStaff=[], attendRangeKind='today';
 const AL_WD=['日','一','二','三','四','五','六'];
 const alPad=n=>String(n).padStart(2,'0');
@@ -27759,7 +27761,10 @@ function alStaffOf(a){
   if(a.staff_id!=null){ const s=attendStaff.find(x=>x.id===a.staff_id); if(s) return s; }
   return attendStaff.find(x=>x.name===a.name)||null;
 }
-function alRoleOf(a){ const s=alStaffOf(a); return (s&&String(s.role||'').trim())||'未分類'; }
+function alRoleOf(a){ const s=alStaffOf(a); return (s&&String(s.role||'').trim())||''; }
+function alDeptOf(a){ const s=alStaffOf(a); return (s&&String(s.department||'').trim())||'未分類'; }
+const AL_DEPT_ORDER=['本工','自有外勞','長榮外勞','辦公人員'];
+const alNoPunch=s=>String(s&&s.role||'').trim()==='老闆';   // 不用打卡的人
 async function attendLoadStaff(){
   if(attendStaff.length) return;
   const r=await sbFetch('/rest/v1/staff?select=id,name,role,department,status,active&order=id');
@@ -27822,7 +27827,7 @@ function setAttendView(v){
 }
 function filterAttendLog(){
   const q=document.getElementById('attendlog-search').value.trim().toLowerCase();
-  attendLogFiltered=!q?allAttendLog:allAttendLog.filter(a=>(a.name||'').toLowerCase().includes(q)||(a.type||'').toLowerCase().includes(q)||alRoleOf(a).toLowerCase().includes(q));
+  attendLogFiltered=!q?allAttendLog:allAttendLog.filter(a=>(a.name||'').toLowerCase().includes(q)||(a.type||'').toLowerCase().includes(q)||alRoleOf(a).toLowerCase().includes(q)||alDeptOf(a).toLowerCase().includes(q));
   renderAttendByView();
 }
 function renderAttendByView(){
@@ -27865,7 +27870,7 @@ function buildAttendSummary(list){
     const dt=new Date(a.created_at);
     const iso=alIso(dt);
     const key=(a.staff_id!=null?'#'+a.staff_id:(a.name||'—'))+'||'+iso;
-    if(!groups[key]) groups[key]={name:a.name||'—',staff_id:a.staff_id,role:alRoleOf(a),iso,disp:iso.replace(/-/g,'/'),times:[],types:[],makeup:false};
+    if(!groups[key]) groups[key]={name:a.name||'—',staff_id:a.staff_id,role:alRoleOf(a),dept:alDeptOf(a),iso,disp:iso.replace(/-/g,'/'),times:[],types:[],makeup:false};
     const g=groups[key];
     g.times.push(dt); g.types.push(a.type);
     if(a.source==='makeup'||a.method==='manual') g.makeup=true;
@@ -27876,7 +27881,7 @@ function buildAttendSummary(list){
     const h=single?0:(outT-inT)/3600000;
     const otNum=single?0:Math.max(0,h-STD);
     const hasIn=g.types.includes('上班'), hasOut=g.types.includes('下班');
-    return {name:g.name,staff_id:g.staff_id,role:g.role,iso:g.iso,date:g.disp,in:hhmmOr(inT,hasIn||!single),out:(single&&!hasOut)?'—':alHm(outT),
+    return {name:g.name,staff_id:g.staff_id,role:g.role,dept:g.dept,iso:g.iso,date:g.disp,in:hhmmOr(inT,hasIn||!single),out:(single&&!hasOut)?'—':alHm(outT),
       hours:single?'—':h.toFixed(1),hNum:single?0:h,
       normal:single?'—':Math.min(h,STD).toFixed(1),
       ot:single?'—':otNum.toFixed(1),otNum,count:g.times.length,
@@ -27897,7 +27902,7 @@ function renderAttendSummary(list){
     <td style="font-weight:500">${r.hours}</td><td>${r.normal}</td>
     <td style="${r.otNum>0?'color:#e67e22;font-weight:600':''}">${r.ot}</td><td>${r.count}</td></tr>`).join('');
 }
-// ── 依工種:每個工種一張可摺疊卡片 ──
+// ── 依部門:每個部門一張可摺疊卡片 ──
 // 單日:每人一列(上班/下班/工時),並列出在職但沒打卡的人;多日:每人一列(出勤天數/總工時/加班/缺卡),點開看每天
 function attendGrpOpenSet(){ try{ return new Set(JSON.parse(localStorage.getItem('al-grp-open')||'[]')); }catch(e){ return new Set(); } }
 function attendGrpSave(set){ try{ localStorage.setItem('al-grp-open',JSON.stringify([...set])); }catch(e){} }
@@ -27918,18 +27923,19 @@ function renderAttendGroups(){
   const rows=buildAttendSummary(attendLogFiltered);
   const roles={};
   const grpOf=k=>roles[k]||(roles[k]={role:k,rows:[],people:new Map(),absent:[]});
-  rows.forEach(r=>{ const g=grpOf(r.role); g.rows.push(r);
+  rows.forEach(r=>{ const g=grpOf(r.dept); g.rows.push(r);
     const pk=r.staff_id!=null?'#'+r.staff_id:r.name; if(!g.people.has(pk)) g.people.set(pk,[]); g.people.get(pk).push(r); });
   // 單日且不是未來:在職沒打卡的人(搜尋時只列符合的)
   if(single&&f<=today){
-    attendStaff.filter(s=>s.status==='在職'&&s.active!==false).forEach(s=>{
-      const role=String(s.role||'').trim()||'未分類';
-      if(q&&!(s.name||'').toLowerCase().includes(q)&&!role.toLowerCase().includes(q)) return;
+    attendStaff.filter(s=>s.status==='在職'&&s.active!==false&&!alNoPunch(s)).forEach(s=>{
+      const role=String(s.role||'').trim(), dept=String(s.department||'').trim()||'未分類';
+      if(q&&!(s.name||'').toLowerCase().includes(q)&&!role.toLowerCase().includes(q)&&!dept.toLowerCase().includes(q)) return;
       const has=rows.some(r=>r.staff_id===s.id||(r.staff_id==null&&r.name===s.name));
-      if(!has) grpOf(role).absent.push(s.name);
+      if(!has) grpOf(dept).absent.push(s.name);
     });
   }
-  const keys=Object.keys(roles).sort((a,b)=>(a==='未分類')-(b==='未分類')||(roles[b].people.size+roles[b].absent.length)-(roles[a].people.size+roles[a].absent.length)||a.localeCompare(b,'zh-Hant'));
+  const ord=k=>{ const i=AL_DEPT_ORDER.indexOf(k); return i<0?(k==='未分類'?99:50):i; };
+  const keys=Object.keys(roles).sort((a,b)=>ord(a)-ord(b)||a.localeCompare(b,'zh-Hant'));
   const persons=keys.reduce((n,k)=>n+roles[k].people.size,0);
   document.getElementById('attendlog-count').textContent=single?('已打卡 '+persons+' 人'):('共 '+persons+' 人 · '+rows.length+' 人日');
   if(!keys.length){ box.innerHTML='<div class="al-empty">'+(q?'沒有符合「'+esc(q)+'」的紀錄':'這段期間沒有打卡紀錄')+'</div>'; return; }
@@ -27958,7 +27964,7 @@ function renderAttendGroups(){
           if(r.makeup) tags.push('<span class="al-pill b">補打卡</span>');
           if(r.otNum>0) tags.push('<span class="al-pill w">加班 '+r.ot+'h</span>');
           if(r.count>2) tags.push('<span class="al-pill">打卡 '+r.count+' 次</span>');
-          return '<div class="al-row"><span class="nm">'+esc(r.name)+'</span>'
+          return '<div class="al-row"><span class="nm">'+esc(r.name)+(r.role?'<small class="al-role">'+esc(r.role)+'</small>':'')+'</span>'
             +'<span class="tm in">'+(r.missIn?'<span class="tm miss">沒打上班</span>':r.in)+'</span>'
             +'<span class="tm out">'+(r.missOut?'<span class="tm miss">'+(r.iso===today?'尚未下班':'沒打下班')+'</span>':r.out)+'</span>'
             +'<span class="hr">'+(r.hours==='—'?'—':r.hours+'h')+'</span>'
@@ -27971,7 +27977,7 @@ function renderAttendGroups(){
           const tot=list.reduce((s,r)=>s+r.hNum,0), ot=list.reduce((s,r)=>s+r.otNum,0);
           const miss=list.filter(r=>(r.missOut&&r.iso!==today)||r.missIn).length, mk=list.filter(r=>r.makeup).length;
           const tags=[]; if(miss) tags.push('<span class="al-pill w">缺卡 '+miss+' 天</span>'); if(mk) tags.push('<span class="al-pill b">補打卡 '+mk+'</span>');
-          return '<div class="al-row multi" onclick="this.classList.toggle(\'open\')"><span class="nm">'+esc(list[0].name)+'</span>'
+          return '<div class="al-row multi" onclick="this.classList.toggle(\'open\')"><span class="nm">'+esc(list[0].name)+(list[0].role?'<small class="al-role">'+esc(list[0].role)+'</small>':'')+'</span>'
             +'<span class="c1">'+list.length+' 天</span><span class="c2 hr">'+tot.toFixed(1)+'h</span>'
             +'<span class="c3 hr"'+(ot>0?' style="color:#e67e22"':'')+'>加班 '+ot.toFixed(1)+'h</span><span class="c4">'+(miss||'—')+'</span>'
             +'<span class="tg">'+tags.join('')+'</span></div>'
@@ -28039,14 +28045,14 @@ function attendReqRender(){
     '<button class="btn-sm'+(attendReqFilter===k?' on':'')+'" style="border:1px solid var(--border)" onclick="attendReqFilter=\''+k+'\';attendReqRender()">'+l+' '+cnt(k)+'</button>').join('');
   chips.querySelectorAll('.on').forEach(b=>{ b.style.background='var(--accent2)'; b.style.color='#fff'; });
   const q=document.getElementById('attendlog-search').value.trim().toLowerCase();
-  const rows=attendReqs.filter(x=>(attendReqFilter==='all'||x.status===attendReqFilter)&&(!q||(x.name||'').toLowerCase().includes(q)||alRoleOf(x).toLowerCase().includes(q)));
+  const rows=attendReqs.filter(x=>(attendReqFilter==='all'||x.status===attendReqFilter)&&(!q||(x.name||'').toLowerCase().includes(q)||alRoleOf(x).toLowerCase().includes(q)||alDeptOf(x).toLowerCase().includes(q)));
   document.getElementById('attendlog-count').textContent='';
   if(!rows.length){ list.innerHTML='<div class="al-empty">'+(attendReqFilter==='pending'?'沒有待審核的補打卡申請':'沒有資料')+'</div>'; return; }
   const canEdit=pagePerm('attendlog')==='edit';
   list.innerHTML=rows.map(x=>{
     const st=AL_REQ_ST[x.status]||[x.status,''];
     const col=x.punch_type==='上班'?'var(--green)':'var(--accent2)';
-    return '<div class="al-req"><div><div class="who">'+esc(x.name)+'<small>'+esc(alRoleOf(x))+'</small></div>'
+    return '<div class="al-req"><div><div class="who">'+esc(x.name)+'<small>'+esc([alDeptOf(x),alRoleOf(x)].filter(Boolean).join(' · '))+'</small></div>'
       +'<div class="what">補 <b style="color:'+col+'">'+esc(x.punch_type)+'</b> <span class="tm">'+alDT(x.punch_at)+'</span></div>'
       +'<div class="why">原因：'+esc(x.reason||'—')+'</div>'
       +'<div class="meta">申請於 '+alDT(x.created_at)+(x.reviewed_at?' · '+esc(x.reviewer||'')+' 於 '+alDT(x.reviewed_at)+' '+st[0]:'')+(x.review_note?' · 備註：'+esc(x.review_note):'')+'</div></div>'
@@ -28068,8 +28074,8 @@ function exportAttendCSV(){
   let header, rows;
   if(attendLogView!=='detail'){
     const s=buildAttendSummary(attendLogFiltered);
-    header=['日期','姓名','工種','上班','下班','工時(小時)','正常工時','加班時數','打卡次數','補打卡'];
-    rows=s.map(r=>[r.date,r.name,r.role,r.in,r.out,r.hours,r.normal,r.ot,r.count,r.makeup?'是':'']);
+    header=['日期','姓名','部門','工種','上班','下班','工時(小時)','正常工時','加班時數','打卡次數','補打卡'];
+    rows=s.map(r=>[r.date,r.name,r.dept,r.role,r.in,r.out,r.hours,r.normal,r.ot,r.count,r.makeup?'是':'']);
   }else{
     header=['日期','時間','姓名','類型','位置'];
     rows=attendLogFiltered.map(a=>{ const dt=new Date(a.created_at);
