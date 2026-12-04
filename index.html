@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.05.3"/>
+<meta name="sc-version" content="2026.12.05.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -27959,20 +27959,23 @@ function buildAttendSummary(list){
     g.times.push(dt); g.types.push(a.type);
     if(a.source==='makeup'||a.method==='manual') g.makeup=true;
   }
-  // 與薪資同一套:工時=下班−上班,跨過中午扣 12:00~13:00 午休;加班=下班超過 17:30 的部分(17:30 以前下班不算加班)
+  // 有效工時只算 08:00~17:00 之間(早到、17:00~17:30 不算),扣 12:00~13:00 午休,最多 8 小時;
+  // 加班=下班超過 17:30 的部分;工時=有效工時+加班
   const minOf=d=>d.getHours()*60+d.getMinutes()+d.getSeconds()/60;
-  const LUNCH_S=12*60, LUNCH_E=13*60, OT_START=17*60+30;
+  const LUNCH_S=12*60, LUNCH_E=13*60, OT_START=17*60+30, DAY_S=8*60, DAY_E=17*60;
   const rows=Object.values(groups).map(g=>{
     const inT=g.times[0], outT=g.times[g.times.length-1], single=g.times.length<2;
     const sameDay=!single&&alIso(inT)===alIso(outT);
     const iM=minOf(inT), oM=sameDay?minOf(outT):minOf(inT)+(outT-inT)/60000;
-    const lunch=single?0:Math.max(0,Math.min(oM,LUNCH_E)-Math.max(iM,LUNCH_S));
-    const h=single?0:Math.max(0,(oM-iM-lunch)/60);
+    const dS=Math.max(iM,DAY_S), dE=Math.min(oM,DAY_E);
+    const lunch=single?0:Math.max(0,Math.min(dE,LUNCH_E)-Math.max(dS,LUNCH_S));
+    const eff=single?0:Math.min(8,Math.max(0,(dE-dS-lunch)/60));
     const otNum=single?0:Math.max(0,(oM-Math.max(iM,OT_START))/60);
+    const h=eff+otNum;
     const hasIn=g.types.includes('上班'), hasOut=g.types.includes('下班');
     return {name:g.name,staff_id:g.staff_id,role:g.role,dept:g.dept,iso:g.iso,date:g.disp,in:hhmmOr(inT,hasIn||!single),out:(single&&!hasOut)?'—':alHm(outT),
       hours:single?'—':h.toFixed(1),hNum:single?0:h,
-      normal:single?'—':Math.min(8,Math.max(0,h-otNum)).toFixed(1),
+      normal:single?'—':eff.toFixed(1),
       ot:single?'—':otNum.toFixed(1),otNum,count:g.times.length,
       missIn:!hasIn, missOut:!hasOut, makeup:g.makeup, firstAt:inT, lastAt:outT};
   });
@@ -27982,7 +27985,7 @@ function buildAttendSummary(list){
 function hhmmOr(d,ok){ return ok?alHm(d):'—'; }
 function renderAttendSummary(list){
   document.getElementById('attendlog-table').dataset.view='summary';
-  document.getElementById('attendlog-head').innerHTML='<tr><th>日期</th><th>姓名</th><th>上班</th><th>下班</th><th>工時</th><th>正常</th><th>加班</th><th>次數</th></tr>';
+  document.getElementById('attendlog-head').innerHTML='<tr><th>日期</th><th>姓名</th><th>上班</th><th>下班</th><th>工時</th><th>有效工時</th><th>加班</th><th>次數</th></tr>';
   const rows=buildAttendSummary(list);
   const body=document.getElementById('attendlog-body');
   document.getElementById('attendlog-count').textContent='共 '+rows.length+' 人日';
@@ -28378,7 +28381,7 @@ function exportAttendCSV(){
   let header, rows;
   if(attendLogView!=='detail'){
     const s=buildAttendSummary(attendLogFiltered);
-    header=['日期','姓名','部門','工種','上班','下班','工時(小時)','正常工時','加班時數','打卡次數','補打卡'];
+    header=['日期','姓名','部門','工種','上班','下班','工時(小時)','有效工時(08~17)','加班時數(17:30起)','打卡次數','補打卡'];
     rows=s.map(r=>[r.date,r.name,r.dept,r.role,r.in,r.out,r.hours,r.normal,r.ot,r.count,r.makeup?'是':'']);
   }else{
     header=['日期','時間','姓名','類型','位置'];
