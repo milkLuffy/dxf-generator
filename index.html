@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.04.2"/>
+<meta name="sc-version" content="2026.12.04.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2644,6 +2644,10 @@ body.lc-dragging *{cursor:grabbing!important}
 .ps-item .full{grid-column:1/-1}
 .ps-item .chk{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--text2);align-items:center}
 .ps-item .chk label{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--text2);margin:0}
+.pr-src{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:var(--rad);overflow:hidden;background:var(--bg3)}
+.pr-src-lb{font-size:12px;color:var(--text3);padding:0 8px}
+.pr-src button{padding:7px 12px;border:0;border-left:1px solid var(--border);background:transparent;color:var(--text2);font-size:13px;cursor:pointer}
+.pr-src button.on{background:var(--accent2);color:#fff}
 .ps-radrow{display:flex;align-items:center;gap:8px}
 .ps-radrow input[type=range]{flex:1;accent-color:var(--accent2)}
 .ps-item .ps-radrow input[type=number]{width:84px;flex:none;text-align:right}
@@ -7113,7 +7117,8 @@ window.normalizeFullWidth=function(value){
       </div>
       <div class="toolbar" style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-lg);padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
         <label style="font-size:12px;color:var(--text2)">計薪月份</label>
-        <input type="month" id="pr-month" style="padding:6px 10px;border:1px solid var(--border);border-radius:var(--rad);font-family:var(--mono);color:var(--text);background:var(--bg3)"/>
+        <input type="month" id="pr-month" onchange="payrollSrcRender()" style="padding:6px 10px;border:1px solid var(--border);border-radius:var(--rad);font-family:var(--mono);color:var(--text);background:var(--bg3)"/>
+        <span class="pr-src" id="pr-src" title="出勤資料來源:預設用打卡紀錄;按「出勤回報」整個月改用出勤回報計算(每個月分開記)"><span class="pr-src-lb">出勤採用</span><button type="button" data-v="punch" class="on" onclick="payrollSetSource('punch')">打卡紀錄</button><button type="button" data-v="report" onclick="payrollSetSource('report')">出勤回報</button></span>
         <input type="file" id="pr-punch-file" accept=".xlsx" style="display:none" onchange="payrollLoadPunch(this)"/>
         <button class="btn" onclick="document.getElementById('pr-punch-file').click()" title="上傳打卡記錄表(.xlsx),以真實打卡時間計算出勤/遲到/加班" style="padding:7px 14px;border-radius:var(--rad);border:1px solid var(--accent2);background:transparent;color:var(--accent2);cursor:pointer">📎 上傳打卡xlsx</button>
         <button class="btn btn-primary" onclick="payrollCalc()" style="padding:7px 14px;border-radius:var(--rad);background:var(--accent2);border:1px solid var(--accent2);color:#fff;cursor:pointer">🧮 計算</button>
@@ -7173,7 +7178,7 @@ window.normalizeFullWidth=function(value){
         </div>
       </div>
       <details class="mc-notes" open><summary>計算規則與說明</summary><div style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-top:10px;line-height:1.7">
-        ※ 出勤來源:<b>有打卡(系統打卡或上傳的打卡xlsx)的日子 → 以真實打卡計算</b>;<b>沒上傳打卡xlsx的人,沒打卡的日子 → 沿用「出勤回報」</b>。上班 08:00~17:00(午休12:00~13:00)。<br>
+        ※ 出勤來源:<b>預設採用打卡紀錄(系統打卡＋上傳的打卡xlsx)</b>,整個月完全沒打卡的人改用出勤回報;<b>要整個月改用「出勤回報」,按上方「出勤採用：出勤回報」切換</b>(每個月分開記)。上班 08:00~17:00(午休12:00~13:00)。<br>
         ※ <b>遲到</b>(08:15起,含08:15):08:15~08:45 扣0.5h、08:46~09:00 扣1h,之後每15分再+0.5h。<b>早退</b>(下班早於16:45才算,16:45~17:00視同正常):(17:00−打卡下班)×時薪;下班 ≤13:00 算半天。加班 17:30 起。<b>出勤天數＝每天(上班時數÷8)加總</b>,每天各自四捨五入到小數第二位(例:當天做 7.5h＝0.9375→0.94 工);勾選免扣後會補回出勤天數。<b>日薪(現場)人員遲到/早退直接算在工數裡</b>:底薪＝日薪×出勤天,不另扣遲退;<b>辦公室(月薪)</b>底薪照給,遲到/早退與請假另外扣款(時數×時薪)。<b>辦公室人員於周六、星期日、國定假日可早退且不扣款</b>；<b>「早退免計」</b>員工(主管等,於員工薪資設定)平日早退也不扣、遲到仍照計。<br>
         ※ <b>加班分四種＋颱風,各一欄</b>：<b>平日加班</b>、<b>週六加班</b>、<b>週日加班</b>、<b>國定假日</b>、<b>颱風</b>,金額在上、天數在下。辦公室人員的假日依法定倍率；本工週六與國定假日已計入出勤天,只列天數；<b>本工星期日＝日薪＋加給</b>(費率設定,預設 +500),這天從出勤天移到「週日加班」；<b>外勞算平日加班、星期日、國定假日、颱風</b>(週六由仲介處理;平日、星期日、國定假日金額在「費率設定」改;颱風依勞基法休息日倍率:底薪÷30÷8,前 2 小時×4/3、第 3~8 小時×5/3、超過 8 小時×8/3)。國定假日、颱風都要自己選日期,不會自動帶入。<br>
         ※ <b>便當</b>：白天有出勤一天 1 個(半天也算 1 個),上下班打卡都在 12:00~17:00 之間(只上下半天)不算;不訂便當者以此天數×單價補餐費。<br>
@@ -47446,6 +47451,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       if(res.meta.period){ if(mi) mi.value=res.meta.period; try{ localStorage.setItem('punch_'+res.meta.period, JSON.stringify(res)); }catch(e){} }
       var info=document.getElementById('pr-punch-info');
       if(res.meta.count>0){
+        if(res.meta.period) prSrcSet(res.meta.period,'punch');
         if(info) info.textContent='📎 已載入「'+res.meta.sheetName+'」 '+res.meta.period+' · '+res.meta.count+' 人(按「計算」以打卡計薪)';
       }else{
         if(info) info.textContent='⚠️ 「'+res.meta.sheetName+'」無法辨識任何打卡人員';
@@ -47462,12 +47468,24 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     }finally{ input.value=''; }
   };
 
+  // 出勤來源:'punch'(打卡紀錄,預設)/'report'(出勤回報),每個月分開記在這台電腦
+  function prSrcGet(period){ try{ return localStorage.getItem('pr_src_'+period)==='report'?'report':'punch'; }catch(e){ return 'punch'; } }
+  function prSrcSet(period,v){ try{ if(v==='report') localStorage.setItem('pr_src_'+period,'report'); else localStorage.removeItem('pr_src_'+period); }catch(e){} window.payrollSrcRender(); }
+  window.payrollSrcRender=function(){
+    var mi=document.getElementById('pr-month'), v=prSrcGet(mi&&mi.value||'');
+    document.querySelectorAll('#pr-src button').forEach(function(b){ b.classList.toggle('on',b.getAttribute('data-v')===v); });
+  };
+  window.payrollSetSource=function(v){
+    var mi=document.getElementById('pr-month'); if(!mi||!mi.value){ alert('請先選擇計薪月份'); return; }
+    prSrcSet(mi.value,v); window.payrollCalc();
+  };
   window.payrollInit=function(){
     var mi=document.getElementById('pr-month');
     if(mi && !mi.value){
       var t=(typeof currentDate==='string'&&currentDate)?currentDate:new Date().toISOString().slice(0,10);
       mi.value=t.slice(0,7);
     }
+    window.payrollSrcRender();
     document.getElementById('pr-body-pay').innerHTML='<tr><td colspan="21" class="empty-state">選擇月份後按「計算」</td></tr>';
     document.getElementById('pr-body-ins').innerHTML='<tr><td colspan="12" class="empty-state">選擇月份後按「計算」</td></tr>';
     document.getElementById('pr-foot-pay').innerHTML='';
@@ -47498,18 +47516,22 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     if(!prPunchByKey || !Object.keys(prPunchByKey).length){
       try{ var pc=localStorage.getItem('punch_'+period); if(pc){ var pj=JSON.parse(pc); prPunchByKey=pj.byKey; prPunchMeta=pj.meta; } }catch(e){}
     }
+    if(fallbackConfirmed===true) prSrcSet(period,'report');   // 舊流程「改用出勤回報」→ 切到出勤回報
+    window.payrollSrcRender();
     var hasXlsx=!!(prPunchByKey && Object.keys(prPunchByKey).length);
     try{ prSysPunch=await loadSysPunch(period); }catch(e){ console.warn('loadSysPunch failed',e); prSysPunch={byStaff:{},count:0}; }
-    var usePunch=hasXlsx||prSysPunch.count>0;   // 有上傳打卡檔或有系統打卡,就以打卡計薪
+    var usePunch=prSrcGet(period)==='punch';   // 預設採用打卡紀錄;按「出勤回報」才整月改用出勤回報
     if(!prPunchByKey) prPunchByKey={};
-    prUsePunch=usePunch;
-    if(!usePunch&&!fallbackConfirmed){
+    if(usePunch&&!hasXlsx&&!prSysPunch.count){
       var invalid=!!prPunchMeta;
       var prompt=invalid
-        ? '目前打卡 XLSX 無法辨識任何人員，這個月也沒有系統打卡紀錄。\n\n是否改用「出勤回報」資料計算薪資？'
-        : '這個月沒有系統打卡紀錄，也沒有上傳打卡 XLSX。\n\n是否直接改用「出勤回報」資料計算薪資？';
+        ? '目前打卡 XLSX 無法辨識任何人員，這個月也沒有系統打卡紀錄。\n\n要切換成「出勤回報」計算薪資嗎？'
+        : '這個月沒有系統打卡紀錄，也沒有上傳打卡 XLSX。\n\n要切換成「出勤回報」計算薪資嗎？';
       if(!await uiConfirm(prompt)) return;
+      prSrcSet(period,'report'); usePunch=false;
     }
+    prUsePunch=usePunch;
+    var noPunchNames=[];   // 採用打卡紀錄但整個月都沒打卡 → 改用出勤回報的人
     var r=monthRange(period);
     var body=document.getElementById('pr-body-pay');
     body.innerHTML='<tr><td colspan="21" class="empty-state">計算中...</td></tr>';
@@ -47573,15 +47595,10 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
         var xlRows=prPunchByKey[s.id_number]||prPunchByKey[s.name]||[];   // 員編=身分證/居留證號,比對不到退回姓名
         var praw=mergeSysPunch(xlRows, prSysPunch.byStaff[s.id], period);   // 再併入系統打卡
         baseAtt=praw.slice();
-        // 這個人沒有打卡檔(只有系統打卡或完全沒打卡):沒打卡的日子沿用出勤回報,
-        // 避免還沒開始打卡的人、或開始用系統打卡之前的日子變成沒出勤
-        if(!xlRows.length){
-          var punched={}; baseAtt.forEach(function(a){ punched[a.work_date]=1; });
-          (prAttByName[s.name]||[]).forEach(function(a){
-            var d=String(a.work_date||'').slice(0,10);
-            if(!punched[d]) baseAtt.push(Object.assign({},a,{work_date:d,_rpt:true}));
-          });
-          baseAtt.sort(function(a,b){ return a.work_date<b.work_date?-1:a.work_date>b.work_date?1:0; });
+        // 整個月完全沒有打卡(沒在打卡檔、也沒系統打卡)→ 這個人改用出勤回報,避免整月變成 0 天
+        if(!xlRows.length&&!prSysPunch.byStaff[s.id]){
+          baseAtt=(prAttByName[s.name]||[]).slice();
+          if(baseAtt.length) noPunchNames.push(s.name);
         }
         // 辦公室人員:打卡表沒有請假,另外併入出勤回報的請假(照費率設定的比例扣)。請假那天的遲到/早退由請假說明,不另扣。
         if(emp.emp_type==='office'){
@@ -47616,7 +47633,13 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     prLastNoset=noset; prLastPeriod=period;
     payrollRender(noset, period);
     var info=document.getElementById('pr-punch-info');
-    if(info) info.textContent = usePunch ? ('📎 打卡計薪 '+period+'：'+[prSysPunch.count?('系統打卡 '+prSysPunch.count+' 人'):'', hasXlsx?'打卡 xlsx':''].filter(Boolean).join(' ＋ ')+(prSysPunch.count?'（沒打卡的日子沿用出勤回報）':'')) : '(沒有打卡資料,使用出勤回報)';
+    if(info){
+      info.textContent = usePunch
+        ? ('📎 採用打卡紀錄 '+period+'：'+[prSysPunch.count?('系統打卡 '+prSysPunch.count+' 人'):'', hasXlsx?'打卡 xlsx':''].filter(Boolean).join(' ＋ ')
+           +(noPunchNames.length?('；整月沒打卡、改用出勤回報 '+noPunchNames.length+' 人'):''))
+        : ('📋 採用出勤回報 '+period);
+      info.title = noPunchNames.length ? ('整月沒打卡、改用出勤回報：'+noPunchNames.join('、')) : '';
+    }
   };
 
   // ── 缺下班卡(單筆打卡)警示 + 網頁直接補登 ──
