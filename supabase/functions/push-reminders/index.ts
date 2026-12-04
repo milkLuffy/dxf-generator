@@ -14,6 +14,8 @@
 //  ・{mode:'approval', kind:'account'|'device'}
 //    新帳號註冊、新裝置登記的當事人自己呼叫,即時推給所有管理員(手機關著也收得到)。
 //    伺服器會再確認真的有那一筆待審核才送,所以不能拿來洗管理員的手機。
+//  ・{mode:'punchreq', id}
+//    員工送出補打卡申請後自己呼叫,即時推給可審核的人(管理員+打卡紀錄/薪資可編輯);每筆只推一次。
 import { sendWebPush } from './webpush.js';
 import { lunarOccurrences, loadTwCalendar } from './lunar.js';
 
@@ -336,6 +338,33 @@ Deno.serve(async req => {
     const targets = adminSubs.filter(s => s.user_id !== user.id);
     if (targets.length) await deliver(targets, msg, stats);
     return json({ ok: true, kind, admins: admins.length, devices: targets.length, ...stats });
+  }
+
+  // 補打卡申請即時推播:申請人送出後自己呼叫 {mode:'punchreq', id}。
+  // 伺服器確認「這筆是本人 10 分鐘內送出、還在審核中、還沒推過」才推,推完記 notified_at,同一筆不會推第二次。
+  // 推給可以審核的人:管理員,以及打卡紀錄/薪資/人事薪資有「可編輯」權限的人(同資料庫 att_can_edit);不推給申請人自己。
+  if (body.mode === 'punchreq') {
+    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    const ur = await fetch(SUPA_URL + '/auth/v1/user', { headers: { apikey: SERVICE_KEY, Authorization: 'Bearer ' + token } });
+    if (!ur.ok) return json({ error: '請先登入' }, 401);
+    const user = await ur.json();
+    const id = Number(body.id);
+    if (!Number.isFinite(id)) return json({ error: 'id 不正確' }, 400);
+    const since = new Date(Date.now() - 10 * 60000).toISOString();
+    const r = ((await rest('punch_requests?id=eq.' + id + '&user_id=eq.' + user.id + '&status=eq.pending&notified_at=is.null&created_at=gte.' + encodeURIComponent(since) + '&select=id,name,punch_type,punch_at,reason')) as any[])[0];
+    if (!r) return json({ ok: true, skipped: 'not eligible' });
+    const t = new Date(new Date(r.punch_at).getTime() + 8 * 3600 * 1000);
+    const wd = '日一二三四五六'[t.getUTCDay()];
+    const when = (t.getUTCMonth() + 1) + '/' + t.getUTCDate() + '(' + wd + ') ' + String(t.getUTCHours()).padStart(2, '0') + ':' + String(t.getUTCMinutes()).padStart(2, '0');
+    const msg: Msg = { title: '🕐 補打卡申請待審核', body: (r.name || '') + ' 補' + r.punch_type + ' ' + when + (r.reason ? '\n原因:' + String(r.reason).slice(0, 60) : ''), tag: 'punchreq-' + id, url: APP_URL + '#/attendlog/req' };
+    const profs = (await rest('profiles?select=id,is_admin,perms,disabled,status') as any[])
+      .filter(p => !p.disabled && p.status !== 'pending' && p.id !== user.id)
+      .filter(p => p.is_admin || ['attendlog', 'payroll', 'hr_payroll'].some(k => (p.perms || {})[k] === 'edit'));
+    let targets: Sub[] = [];
+    if (profs.length) targets = await rest('push_subscriptions?user_id=in.(' + profs.map(p => p.id).join(',') + ')&select=*') as Sub[];
+    if (targets.length) await deliver(targets, msg, stats);
+    await rest('punch_requests?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ notified_at: new Date().toISOString() }) });
+    return json({ ok: true, reviewers: profs.length, devices: targets.length, ...stats });
   }
 
   if (!CRON_SECRET || req.headers.get('x-cron-secret') !== CRON_SECRET) return json({ error: 'forbidden' }, 403);

@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.04.10"/>
+<meta name="sc-version" content="2026.12.04.11"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -14567,6 +14567,7 @@ function hashToView(h) {
   if (p[0] === 'layout' && p[1] === 'ship') return { page:'layout', tab:'ship' };   // 推播「報驗完成」點開 → 待出貨看板
   if (p[0] === 'multilevel' && p[1] === 'results') return { page:'multilevel', ma:'results' };
   if (p[0] === 'attend' && p[1] === 'qr' && p[2]) { window._punchQrPending = p[2]; return { page:'attend' }; }   // 手機相機掃打卡 QR Code 開啟
+  if (p[0] === 'attendlog' && p[1] === 'req') { window._alViewPending = 'req'; return { page:'attendlog' }; }   // 推播「補打卡申請」→ 補打卡分頁
   if (p[0] === 'approve') return { page:'dashboard', approve:1 };   // 推播「有新帳號/裝置待審核」→ 審核彈窗
   if (p[0] === 'notice') return { page:'dashboard', notice:1 };     // 推播「通知管理」的通知 → 右上角通知清單
   if (p[0] === 'spcount' && p[2]) return { page:'spcount', spproj:decodeURIComponent(p[1]), spzone:decodeURIComponent(p[2]) };
@@ -16384,7 +16385,7 @@ function navTo(page, viewState) {
   if(page==='cost') costInit();
   if(page==='projpl') projplInit();
   if(page==='attend') attendInit();
-  if(page==='attendlog') loadAttendLog();
+  if(page==='attendlog'){ if(window._alViewPending){ const v=window._alViewPending; window._alViewPending=null; setAttendView(v); } loadAttendLog(); }
   if(page==='attendance') attendanceInit();
   if(page==='accounts') loadAccounts();
   if(page==='notify') notifyInit();
@@ -27432,13 +27433,24 @@ async function punchReqSubmit(){
   const note=document.getElementById('preq-note').value.trim();
   const reason=document.getElementById('preq-reason').value+(note?'：'+note:'');
   const btn=document.getElementById('btn-preq-save'); btn.disabled=true; btn.textContent='送出中...';
-  const r=await sbFetch('/rest/v1/punch_requests',{method:'POST',headers:{'Prefer':'return=minimal'},
+  const r=await sbFetch('/rest/v1/punch_requests',{method:'POST',headers:{'Prefer':'return=representation'},
     body:JSON.stringify({staff_id:currentUser.staffId,name:punchName(),punch_type:type,punch_at:at.toISOString(),reason})});
   btn.disabled=false; btn.textContent='送出申請';
   if(!r.ok){ alert('送出失敗：'+(r.data?.message||'未知錯誤')); return; }
+  const newId=Array.isArray(r.data)&&r.data[0]?r.data[0].id:null;
+  if(newId!=null) punchReqNotify(newId);   // 背景推播給可審核的人,失敗不影響申請
   closeModal('punch-req-modal');
-  punchMsg('ok','已送出補打卡申請，等主管核准');
+  punchMsg('ok','已送出補打卡申請，已通知主管審核');
   punchReqLoad();
+}
+// 請伺服器推播給可審核的人(管理員+打卡紀錄/薪資可編輯);伺服器會再確認是本人剛送出、還沒推過才推
+async function punchReqNotify(id){
+  try{
+    if(!currentSession||isGuest) return;
+    await fetch(SUPA_URL+'/functions/v1/push-reminders',{method:'POST',
+      headers:{'Content-Type':'application/json','apikey':SUPA_KEY,'Authorization':'Bearer '+currentSession.access_token},
+      body:JSON.stringify({mode:'punchreq', id})});
+  }catch(e){}
 }
 async function punchReqCancel(id){
   if(!await uiConfirm('確定撤回這筆補打卡申請？')) return;
@@ -27985,12 +27997,38 @@ function attendReqBadge(){
   if(nav){ let s=nav.querySelector('.nav-badge'); if(!s&&n){ s=document.createElement('span'); s.className='nav-badge'; nav.appendChild(s); }
     if(s){ s.textContent=n; s.style.display=n?'':'none'; s.style.background='#ef4444'; s.style.color='#fff'; } }
 }
-// 登入後背景查一次待審核數(有打卡紀錄權限的人才查)
+// 登入後背景查待審核數,之後每分鐘查一次(有打卡紀錄權限的人才查);
+// 可審核的人在線上時,有新申請就跳提示(手機推播由伺服器另外送)
+let _alReqSeen=null, _alReqTimer=null;
 async function attendReqBadgeRefresh(){
   try{ if(isGuest||!currentUser||pagePerm('attendlog')==='hide') return;
-    const r=await sbFetch('/rest/v1/punch_requests?select=id,status&status=eq.pending&limit=200');
-    if(r.ok&&Array.isArray(r.data)){ attendReqs=attendReqs.filter(x=>x.status!=='pending').concat(r.data); attendReqBadge(); }
+    if(!_alReqTimer) _alReqTimer=setInterval(attendReqBadgeRefresh,60000);
+    const r=await sbFetch('/rest/v1/punch_requests?select=id,status,staff_id,name,punch_type,punch_at&status=eq.pending&order=created_at.desc&limit=200');
+    if(!(r.ok&&Array.isArray(r.data))) return;
+    // 待審核以這次查到的為準;其他狀態沿用分頁已載入的
+    attendReqs=attendReqs.filter(x=>x.status!=='pending').concat(r.data.map(x=>Object.assign({},attendReqs.find(y=>y.id===x.id)||{},x)));
+    attendReqBadge();
+    const ids=r.data.map(x=>x.id);
+    if(_alReqSeen===null){ _alReqSeen=new Set(ids); return; }   // 登入第一輪不跳:那是既有的,不是剛發生的
+    const fresh=r.data.filter(x=>!_alReqSeen.has(x.id)&&!(currentUser.staffId!=null&&x.staff_id===currentUser.staffId));
+    ids.forEach(i=>_alReqSeen.add(i));
+    if(fresh.length&&pagePerm('attendlog')==='edit') attendReqToast(fresh);
+    if(fresh.length&&document.getElementById('page-attendlog')?.classList.contains('active')&&attendLogView==='req') attendReqLoad();
   }catch(e){}
+}
+function attendReqToast(list){
+  let t=document.getElementById('preq-toast');
+  if(!t){ t=document.createElement('div'); t.id='preq-toast'; t.className='apv-toast'; document.body.appendChild(t); }
+  t.innerHTML='<div class="apv-toast-t">🕐 有新的補打卡申請</div>'
+    +'<div class="apv-toast-b">'+list.slice(0,4).map(x=>esc(x.name)+' 補'+esc(x.punch_type)+' '+alDT(x.punch_at)).join('<br>')
+      +(list.length>4?'<br>…另外還有 '+(list.length-4)+' 件':'')+'</div>'
+    +'<div class="apv-toast-btns">'
+      +'<button class="btn" onclick="this.closest(&quot;.apv-toast&quot;).remove()">稍後</button>'
+      +'<button class="btn-primary" onclick="this.closest(&quot;.apv-toast&quot;).remove();attendReqGo()">前往審核</button></div>';
+}
+function attendReqGo(){
+  if(document.getElementById('page-attendlog')?.classList.contains('active')){ setAttendView('req'); attendReqLoad(); }
+  else { window._alViewPending='req'; navTo('attendlog'); }
 }
 const AL_REQ_ST={pending:['審核中','w'],approved:['已核准','g'],rejected:['已退回','r'],cancelled:['已撤回','']};
 function alDT(iso){ const d=new Date(iso); return alDisp(alIso(d))+' '+alHm(d); }
