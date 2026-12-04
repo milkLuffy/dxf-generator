@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.04.6"/>
+<meta name="sc-version" content="2026.12.04.7"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -1694,6 +1694,13 @@ html.dtv-open,html.dtv-open body{overflow:hidden}
 .hww-cards .hw-card.inv{background:color-mix(in srgb,var(--accent3) 10%,var(--bg2))}
 @media(max-width:768px){.hww-tbl{display:none}.hww-cards{display:block!important}.hww-card{flex:1 1 calc(50% - 8px);min-width:0}}
 .hww-cards{display:none}
+.hww-tbl tbody tr[draggable]{cursor:grab}
+.hww-tbl tr.hww-dragging td,.hww-cards .hw-card.hww-dragging{opacity:.45}
+.hww-tbl tr.hww-drop td{background:color-mix(in srgb,var(--accent) 18%,transparent)!important;box-shadow:inset 0 2px 0 var(--accent),inset 0 -2px 0 var(--accent)}
+.hww-cards .hw-card.hww-drop{outline:2px solid var(--accent);outline-offset:-2px}
+.hww-cards .hw-card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.hww-tip{font-size:12px;color:var(--text3);margin:-2px 0 8px}
+.hww-toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:var(--bg3,#333);color:var(--text);border:1px solid var(--border);font-size:14px;padding:9px 18px;border-radius:8px;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 /* ⑥ 設備清單 */
 #hw-equip-table{width:900px}
 #hw-equip-table th:nth-child(1),#hw-equip-table td:nth-child(1){width:90px}
@@ -17550,7 +17557,7 @@ function hwRenderWeld(){
   if(!rows.length){ box.innerHTML='<div class="empty-state">'+(q?'沒有符合搜尋的焊機':'還沒有焊機資料')+'</div>'; return; }
   box.innerHTML=HW_WELD_KINDS.map(k=>{
     const g=rows.filter(w=>w.kind===k); if(!g.length) return '';
-    const tr=g.map(w=>'<tr'+(w.drive==='變頻'?' class="inv"':'')+'>'
+    const tr=g.map(w=>'<tr draggable="true" data-wid="'+w.id+'" title="拖到另一列放開可互換機台編號"'+(w.drive==='變頻'?' class="inv"':'')+'>'
       +'<td class="code">'+esc(w.code||'')+'</td><td>'+esc(w.contractor||'')+'</td><td>'+esc(w.bed||'')+'</td>'
       +'<td class="num">'+(w.year_label?esc(w.year_label):'')+'</td>'
       +'<td class="num'+(w.year_label&&w.actual_year&&+w.year_label!==+w.actual_year?' diff':'')+'">'+(w.actual_year?esc(w.actual_year):'')+'</td>'
@@ -17559,12 +17566,68 @@ function hwRenderWeld(){
       +'<td>'+esc(w.note||'')+'</td>'
       +'<td style="text-align:center"><button class="hw-act" onclick="hwWeldEdit('+w.id+')">編輯</button> <button class="hw-act del" onclick="hwWeldDelete('+w.id+')">刪除</button></td></tr>').join('');
     const cards=g.map(w=>hwCard({cls:w.drive==='變頻'?'inv':'',edit:'hwWeldEdit('+w.id+')',del:'hwWeldDelete('+w.id+')',title:w.code,num:w.year_label?String(w.year_label):'',
-      meta:[hwWeldModel(w), w.owner||'鎮山', w.actual_year&&+w.actual_year!==+w.year_label?'實際 '+w.actual_year:'', w.bed?'柱位 '+w.bed:'', w.contractor&&w.contractor!=='鎮山'?w.contractor:'', w.note]})).join('');
+      meta:[hwWeldModel(w), w.owner||'鎮山', w.actual_year&&+w.actual_year!==+w.year_label?'實際 '+w.actual_year:'', w.bed?'柱位 '+w.bed:'', w.contractor&&w.contractor!=='鎮山'?w.contractor:'', w.note]}).replace('<div class="hw-card','<div data-wid="'+w.id+'" class="hw-card')).join('');
     return '<div class="hww-group"><div class="hww-group-h">'+k+' 焊機<small>'+g.length+' 台</small>'+(g.some(w=>w.drive==='變頻')?'<span class="hww-legend"><i></i>變頻</span>':'')+'</div>'
       +'<div class="hww-wrap"><table class="hww-tbl"><thead><tr><th>機台編號</th><th>承攬商</th><th>柱位</th><th style="text-align:right">長榮入帳年份</th><th style="text-align:right">實際年份</th><th>機型(廠牌)</th><th>歸屬</th><th>備註</th><th style="text-align:center">操作</th></tr></thead><tbody>'+tr+'</tbody></table></div>'
       +'<div class="hww-cards">'+cards+'</div></div>';
   }).join('');
-  box.innerHTML='<div class="hww-groups">'+box.innerHTML+'</div>';
+  box.innerHTML='<div class="hww-tip">'+(hwMobile()?'長按卡片拖到另一張放開':'整列拖到另一列放開')+'，可互換同類焊機的機台編號；編輯時改成已有的編號也會直接互換。</div><div class="hww-groups">'+box.innerHTML+'</div>';
+  hwWeldBindDrag(box);
+}
+function hwWeldToast(msg){
+  let t=document.getElementById('hww-toast');
+  if(!t){ t=document.createElement('div'); t.id='hww-toast'; t.className='hww-toast'; document.body.appendChild(t); }
+  t.textContent=msg; t.style.display='block'; clearTimeout(t._tm); t._tm=setTimeout(()=>{ t.style.display='none'; },2500);
+}
+// 互換兩台焊機的機台編號(同種類):資料庫 hw_welder_swap 在同一個交易裡先換暫存編號再換回,不會卡唯一鍵
+async function hwWeldSwap(aId,bId,quiet){
+  const a=hwWelders.find(x=>x.id===aId), b=hwWelders.find(x=>x.id===bId);
+  if(!a||!b||a.id===b.id) return false;
+  if(a.kind!==b.kind){ alert('只能跟同種類的焊機互換機台編號'); return false; }
+  const ac=a.code, bc=b.code;
+  const r=await sbFetch('/rest/v1/rpc/hw_welder_swap',{method:'POST',body:JSON.stringify({p_a:a.id,p_b:b.id})});
+  if(!r.ok||!Array.isArray(r.data)||r.data.length<2){ alert('互換失敗(HTTP '+(r.status||'?')+')'+(r.status===404?'\n請先執行 hw_welders_swap_sync_migration.sql。':'')); return false; }
+  r.data.forEach(d=>{ const t=hwWelders.find(x=>x.id===d.id); if(t) Object.assign(t,d); });
+  hwWeldSort(); hwRenderWeld();
+  if(!quiet) hwWeldToast('已互換機台編號:'+ac+' ↔ '+bc);
+  return true;
+}
+// 拖曳互換:電腦版拖表格列(HTML5 拖放);手機長按卡片再拖到另一張(觸控)
+function hwWeldBindDrag(box){
+  const byId=id=>hwWelders.find(x=>x.id===id);
+  const canDrop=(s,t)=>{ const a=byId(s), b=byId(t); return !!(a&&b&&a.id!==b.id&&a.kind===b.kind); };
+  const clear=()=>box.querySelectorAll('.hww-dragging,.hww-drop').forEach(x=>x.classList.remove('hww-dragging','hww-drop'));
+  let dragId=null;
+  box.querySelectorAll('tr[data-wid]').forEach(el=>{
+    const id=+el.dataset.wid;
+    el.addEventListener('dragstart',e=>{ dragId=id; el.classList.add('hww-dragging'); e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain',String(id)); }catch(_){} });
+    el.addEventListener('dragend',()=>{ dragId=null; clear(); });
+    el.addEventListener('dragover',e=>{ if(dragId==null||!canDrop(dragId,id)) return; e.preventDefault(); e.dataTransfer.dropEffect='move'; el.classList.add('hww-drop'); });
+    el.addEventListener('dragleave',e=>{ if(!el.contains(e.relatedTarget)) el.classList.remove('hww-drop'); });
+    el.addEventListener('drop',e=>{ e.preventDefault(); const s=dragId; dragId=null; clear(); if(s!=null&&canDrop(s,id)) hwWeldSwap(s,id); });
+  });
+  box.querySelectorAll('.hww-cards [data-wid]').forEach(el=>{
+    const id=+el.dataset.wid; let timer=null, active=false, sx=0, sy=0, over=null;
+    const end=()=>{ clearTimeout(timer); active=false; clear(); over=null; };
+    el.addEventListener('touchstart',e=>{ if(e.touches.length!==1) return; const t=e.touches[0]; sx=t.clientX; sy=t.clientY;
+      timer=setTimeout(()=>{ active=true; el.classList.add('hww-dragging'); if(navigator.vibrate) try{ navigator.vibrate(15); }catch(_){} },450); },{passive:true});
+    el.addEventListener('touchmove',e=>{ const t=e.touches[0];
+      if(!active){ if(Math.abs(t.clientX-sx)>8||Math.abs(t.clientY-sy)>8) clearTimeout(timer); return; }
+      e.preventDefault();
+      const hit=document.elementFromPoint(t.clientX,t.clientY), c=hit&&hit.closest('.hww-cards [data-wid]');
+      const ok=c&&canDrop(id,+c.dataset.wid)?c:null;
+      if(ok!==over){ if(over) over.classList.remove('hww-drop'); over=ok; if(over) over.classList.add('hww-drop'); } },{passive:false});
+    el.addEventListener('touchend',e=>{ if(!active){ clearTimeout(timer); return; } e.preventDefault(); const tgt=over; end(); if(tgt) hwWeldSwap(id,+tgt.dataset.wid); });
+    el.addEventListener('touchcancel',end);
+    el.addEventListener('contextmenu',e=>e.preventDefault());
+  });
+}
+// 焊機新增/刪除/改種類或歸屬後,資料庫 trigger 會更新設備清單的 CO2焊機/AC電焊機 台數,這裡重新讀回來
+async function hwWeldRefreshEquip(){
+  const r=await sbFetchAll('/rest/v1/hw_equipment?select=*'); if(!r.ok||!Array.isArray(r.data)) return;
+  hwEquip=r.data;
+  hwEquip.sort((a,b)=> (a.owner===b.owner? hwNum(a.seq)-hwNum(b.seq) : String(a.owner||'').localeCompare(String(b.owner||''))));
+  try{ hwRenderEquip(); hwRenderStats(); }catch(_){}
 }
 function hwWeldNextCode(kind){
   const p=kind==='AC'?'A':'C';
@@ -17631,18 +17694,24 @@ function hwWeldEdit(id){
     if(!code){ alert('請輸入機台編號'); return; }
     if(/^\d+$/.test(code)) code=(kind==='AC'?'A':'C')+code;   // 只打數字就補上前綴
     const dup=hwWelders.find(x=>x.id!==(w&&w.id) && String(x.code||'').toUpperCase()===code);
-    if(dup){ alert('機台編號「'+code+'」已經有了('+dup.kind+' 焊機),請換一個編號。'); return; }
+    // 改成已有的編號 → 跟那台互換(同種類、編輯既有焊機才行)
+    if(dup && !(w && w.kind===kind && dup.kind===kind)){ alert('機台編號「'+code+'」已經有了('+dup.kind+' 焊機),請換一個編號。'+(w&&dup.kind===kind?'\n(要互換編號請先不要同時改種類)':'')); return; }
+    const swapWith=dup||null;
     const yr=v=>{ const n=parseInt(v,10); return isNaN(n)?null:n; };
     const row={kind, code, year_label:yr($('#hww-year').value), actual_year:yr($('#hww-actual').value),
       drive:$('#hww-drive').value||null, brand:$('#hww-brand').value.trim()||null, owner:$('#hww-owner').value,
       contractor:$('#hww-contractor').value.trim()||null, bed:$('#hww-bed').value.trim().toUpperCase()||null, note:$('#hww-note').value.trim()||null};
     if(row.actual_year==null) row.actual_year=row.year_label;
+    const oldCode=w&&w.code, needEquip=!w||w.kind!==row.kind||(w.owner||'鎮山')!==row.owner;
+    if(swapWith && !await hwWeldSwap(w.id,swapWith.id,true)) return;
     const r=w
       ? await sbFetch('/rest/v1/hw_welders?id=eq.'+w.id,{method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify(row)})
       : await sbFetch('/rest/v1/hw_welders',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify(row)});
     if(!r.ok||!Array.isArray(r.data)||!r.data.length){ alert((w?'儲存':'新增')+'失敗(HTTP '+(r.status||'?')+')'+(r.status===404?'\n請先執行 hw_welders_migration.sql。':'')); return; }
     if(w) Object.assign(w,r.data[0]); else hwWelders.push(r.data[0]);
     hwWeldSort(); close(); hwRenderWeld();
+    if(swapWith) hwWeldToast('已互換機台編號:'+oldCode+' ↔ '+code);
+    if(needEquip) hwWeldRefreshEquip();
   };
   setTimeout(()=>$('#hww-code').focus(),50);
 }
@@ -17650,7 +17719,7 @@ async function hwWeldDelete(id){
   const w=hwWelders.find(x=>x.id===id); if(!w) return;
   if(!await uiConfirm('刪除焊機「'+w.code+'」('+w.kind+')?刪除後無法復原。',{danger:true})) return;
   const r=await sbFetch('/rest/v1/hw_welders?id=eq.'+id,{method:'DELETE'}); if(!r.ok){ alert('刪除失敗'); return; }
-  hwWelders=hwWelders.filter(x=>x.id!==id); hwRenderWeld();
+  hwWelders=hwWelders.filter(x=>x.id!==id); hwRenderWeld(); hwWeldRefreshEquip();
 }
 // 匯出格式比照原本的「新竹廠(協力商)焊機統整」表(2026鎮山.xlsx):標楷體、字級、框線、欄寬、列高、合併儲存格都照原檔
 function hwExportWeld(){
