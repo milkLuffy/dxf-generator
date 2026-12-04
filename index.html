@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.03.7"/>
+<meta name="sc-version" content="2026.12.04.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -38061,6 +38061,8 @@ function attRenderDailyGrid(){
     </tr>`;
   });
   body.innerHTML=html;
+  // 記下畫面載入時資料庫已有哪些人:之後打卡自動新增的人,存檔時不會被這張舊畫面蓋掉
+  _attLoaded={date, names:new Set((Array.isArray(attMonthData)?attMonthData:[]).filter(r=>r.work_date===date).map(r=>r.staff_name))};
   attHolRenderBar(date);   // 表格畫好了才數得出「還有幾人沒填」
   body.oninput=attDayInput; body.onchange=attDayInput;
   tblInitSelection(document.getElementById('att-daily-grid'));   // Excel 式拖曳多選
@@ -38242,6 +38244,7 @@ function attGridKey(e){
 let _attSaveTimer=null,_attSaving=false,_attSaveAgain=false;
 function attScheduleSave(){ clearTimeout(_attSaveTimer); _attSaveTimer=setTimeout(attAutoSaveDay,350); }
 function attSaveNow(){ clearTimeout(_attSaveTimer); attAutoSaveDay(); }   // 即時:離開儲存格立刻寫入
+let _attLoaded=null;   // {date, names:Set}:畫面載入(或上次存檔)時資料庫已有的人
 async function attAutoSaveDay(){
   if(_attSaving){ _attSaveAgain=true; return; }
   const date=document.getElementById('att-date').value; if(!date) return;
@@ -38256,6 +38259,21 @@ async function attAutoSaveDay(){
         work_hours:r.work||0, ot_hours:r.ot||0, night_hours:0, bento:r.bento||0,
         leave_type:r.leave_type||null, leave_hours:r.leave_hours||0, note:r.note||null});
     });
+    // 打卡後由資料庫自動新增的人(畫面打開時還沒有):這張畫面上是空的 → 保留資料庫那筆並補到畫面上
+    const added=[];
+    if(_attLoaded && _attLoaded.date===date){
+      try{
+        const cur=await sbFetchAll('/rest/v1/att_report?select=*&work_date=eq.'+date);
+        const onScreen=new Set(recs.map(r=>r.staff_name));
+        (Array.isArray(cur.data)?cur.data:[]).forEach(x=>{
+          if(_attLoaded.names.has(x.staff_name)||onScreen.has(x.staff_name)) return;
+          const rec={work_date:date, staff_name:x.staff_name, category:x.category, team:x.team,
+            work_hours:+x.work_hours||0, ot_hours:+x.ot_hours||0, night_hours:+x.night_hours||0, bento:+x.bento||0,
+            leave_type:x.leave_type||null, leave_hours:+x.leave_hours||0, note:x.note||null};
+          recs.push(rec); added.push(rec); onScreen.add(x.staff_name);
+        });
+      }catch(_){}
+    }
     const del=await sbFetch(`/rest/v1/att_report?work_date=eq.${date}`,{method:'DELETE',headers:{'Prefer':'return=minimal'}});
     let ins={ok:true};
     if(recs.length) ins=await sbFetch('/rest/v1/att_report',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify(recs)});
@@ -38263,6 +38281,16 @@ async function attAutoSaveDay(){
       if(hint) hint.textContent='✓ 已自動儲存（'+date+'）';
       // 同步本地月資料，刷新 KPI／每日總計，但不重繪輸入表(保留焦點)
       attMonthData = (Array.isArray(attMonthData)?attMonthData:[]).filter(r=>r.work_date!==date).concat(recs);
+      _attLoaded={date, names:new Set(recs.map(r=>r.staff_name))};
+      if(added.length && document.getElementById('att-date').value===date){
+        added.forEach(x=>{
+          const tr=Array.from(document.querySelectorAll('#att-daily-body tr[data-name]')).find(t=>t.getAttribute('data-name')===x.staff_name);
+          if(!tr) return;
+          attSetPair(tr,'work',x.work_hours); if(x.ot_hours) attSetPair(tr,'ot',x.ot_hours);
+          const b=tr.querySelector('input[data-f="bento"]'); if(b&&x.bento) b.value=x.bento;
+        });
+        attUpdateDayFoot(); attMRender();
+      }
       attRenderKpi(); attRenderMonthly(); attLineRefresh();
     } else if(hint){ hint.textContent='⚠️ 自動儲存失敗，請確認 att_report 資料表已建立'; }
   } finally {
