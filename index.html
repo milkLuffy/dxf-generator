@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.04.5"/>
+<meta name="sc-version" content="2026.12.04.6"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2645,7 +2645,11 @@ body.lc-dragging *{cursor:grabbing!important}
 .ps-item .chk{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--text2);align-items:center}
 .ps-item .chk label{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--text2);margin:0}
 /* 打卡專用模式:只留頂欄(品牌、主題、登出)與打卡頁 */
-.po-logout{display:none}
+.po-logout,.po-exit{display:none}
+#app-screen.punch-only #punch-admin-btn,#app-screen.punch-only #punch-preview-btn,#app-screen.punch-only .admin-preview-toggle,#app-screen.punch-only #admin-preview-toggle-side{display:none!important}
+#app-screen.punch-previewing .po-logout{display:none!important}
+#app-screen.punch-previewing .po-exit{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid #f5c542;border-radius:999px;background:#f5c542;color:#241b00;font-size:13px;font-weight:700;cursor:pointer;margin-right:8px}
+#app-screen.punch-previewing .po-exit svg{width:16px;height:16px}
 #app-screen.punch-only .sidebar,#app-screen.punch-only .nav-toggle,#app-screen.punch-only .mobile-bottom-nav,#app-screen.punch-only .nav-backdrop,
 #app-screen.punch-only #notif-btn,#app-screen.punch-only #presence-bar,#app-screen.punch-only .top-weather,#app-screen.punch-only .top-clock,
 #app-screen.punch-only #admin-preview-banner{display:none!important}
@@ -4008,7 +4012,7 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
 
   <div class="admin-preview-banner" id="admin-preview-banner">
     <span style="display:flex;align-items:center;gap:7px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>一般使用者預覽中（管理員權限未變更）</span>
-    <button type="button" onclick="setAdminPreview(false)">返回管理員模式</button>
+    <span style="display:flex;gap:6px"><button type="button" onclick="setPunchPreview(true)">改看打卡專用</button><button type="button" onclick="setAdminPreview(false)">返回管理員模式</button></span>
   </div>
 
   <script>
@@ -4396,6 +4400,7 @@ window.normalizeFullWidth=function(value){
         <button class="admin-preview-toggle" id="admin-preview-toggle-top" onclick="toggleAdminPreview()" title="切換一般使用者預覽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><span>一般使用者預覽</span></button>
         <!-- 線上狀態:誰在線上、正在看哪一頁(類似 Google 試算表右上角)-->
         <div id="presence-bar" style="display:none"></div>
+        <button type="button" class="po-exit" onclick="setPunchPreview(false)" title="結束打卡專用預覽，回到管理員畫面"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><span>結束預覽</span></button>
         <button type="button" class="po-logout" onclick="logout()" title="登出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span>登出</span></button>
         <div id="ro-badge" style="display:none" title="此頁面為唯讀模式">🔒 唯讀<span class="ro-badge-text">模式</span></div>
         <button class="theme-toggle" id="notif-btn" onclick="toggleNotifPanel()" title="通知" aria-label="通知" style="margin-right:12px;position:relative"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span id="notif-badge" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font-family:var(--mono);font-size:10px;font-weight:600;line-height:16px;text-align:center;box-sizing:border-box;border:1px solid var(--bg)"></span></button>
@@ -10139,6 +10144,7 @@ window.normalizeFullWidth=function(value){
       <div class="page-header">
         <div class="page-title" style="margin-bottom:0">打卡</div>
         <button class="btn-add-new" id="punch-admin-btn" type="button" style="display:none;background:none;border:1px solid var(--border-hi);color:var(--text2)" onclick="punchSitesOpen()">⚙️ 打卡地點設定</button>
+        <button class="btn-add-new" id="punch-preview-btn" type="button" style="display:none;background:none;border:1px solid var(--border-hi);color:var(--text2);align-items:center;gap:6px" onclick="setPunchPreview(true)" title="看看打卡專用帳號登入後的畫面"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>預覽打卡專用</button>
       </div>
       <div class="punch-wrap">
         <div class="punch-card">
@@ -15461,7 +15467,8 @@ async function checkOAuthCallback() {
   enterApp();
 }
 // 打卡專用模式(帳號管理 → 權限總表 → 角色選「打卡專用」):登入直接進打卡頁,沒有選單,只能打卡
-function isPunchOnly(){ return !isGuest && !!currentUser && !currentUser.isAdmin && !!(currentUser.perms&&currentUser.perms._punch_only===true); }
+let adminPunchPreview=false;   // 管理員「打卡專用預覽」:只改本次畫面,重新整理或按「結束預覽」就恢復
+function isPunchOnly(){ if(isGuest||!currentUser) return false; if(currentUser.isAdmin) return adminPunchPreview; return !!(currentUser.perms&&currentUser.perms._punch_only===true); }
 async function enterApp(restore) {   // restore=true 才還原上次頁面 (重新整理);登入/登出後重新登入一律進主頁
   if(!isGuest && currentUser && currentUser.status==='pending'){   // 新帳號審核中:顯示等待畫面,不放行
     document.getElementById('login-screen').style.display='none';
@@ -15499,8 +15506,8 @@ async function enterApp(restore) {   // restore=true 才還原上次頁面 (重�
   document.getElementById('blocked-screen').style.display='none';   // 裝置核准後按「重新檢查」:要把擋下畫面收掉,不然主畫面被壓在下面
   document.getElementById('app-screen').style.display='flex';
   const u=currentUser||{name:'?',isAdmin:false};
-  adminPreviewMode=false;
-  document.getElementById('app-screen')?.classList.remove('admin-previewing');
+  adminPreviewMode=false; adminPunchPreview=false;
+  document.getElementById('app-screen')?.classList.remove('admin-previewing','punch-previewing');
   document.getElementById('sidebar-name').textContent=u.name;
   document.getElementById('sidebar-role').textContent=isGuest?'訪客':(u.isAdmin?'管理者':'一般使用者');
   renderUserAvatar(u);
@@ -15842,6 +15849,7 @@ function pagePerm(k){
   return pagePermBase(k,u);
 }
 function pagePermBase(k,u){
+  if(u.isAdmin&&adminPunchPreview) return k==='attend'?'edit':'hide';   // 管理員預覽打卡專用畫面
   if(u.isAdmin&&!adminPreviewMode) return 'edit';      // 管理員正常模式:全部可編輯
   if(u.perms&&u.perms._punch_only===true) return k==='attend'?'edit':'hide';   // 打卡專用帳號:只看得到打卡
   if(k==='attend') return u.staffId!=null?'edit':'hide';   // 打卡:帳號有對應到員工就能打(不看個別權限設定)
@@ -15885,6 +15893,18 @@ function setAdminPreview(on){
   else { selectSection(PAGE_SECTION[page]||'main'); closeNav(); }
 }
 function toggleAdminPreview(){ setAdminPreview(!adminPreviewMode); }
+// 管理員預覽「打卡專用」帳號看到的畫面(管理員權限不變,資料庫照常)
+function setPunchPreview(on){
+  if(!currentUser?.isAdmin||isGuest) return;
+  if(on&&adminPreviewMode) setAdminPreview(false);
+  adminPunchPreview=!!on;
+  const app=document.getElementById('app-screen');
+  app?.classList.toggle('punch-only',adminPunchPreview);
+  app?.classList.toggle('punch-previewing',adminPunchPreview);
+  if(on) document.getElementById('notif-toast')?.remove();   // 打卡專用帳號不會跳通知
+  applyPermsUI(); closeNav();
+  navTo('attend');
+}
 let _currentSection='main';   // 右欄目前顯示的分類
 let _pageSection='main';      // 目前所在頁面所屬分類(游標移開時回到這個)
 // 只切換右欄顯示的分類(不導頁)
@@ -24307,7 +24327,7 @@ function notifDismissToday(){
   const t=document.getElementById('notif-toast'); if(t) t.remove();
 }
 function notifMaybePopup(){
-  if(_notifPopped) return;
+  if(_notifPopped||isPunchOnly()) return;
   if(notifDismissedToday()){ _notifPopped=true; return; }   // 今天已按「不再顯示」
   const items=notifItems().filter(x=>!notificationReadKeys.has(x.key));
   if(!items.length) return;
@@ -27088,6 +27108,7 @@ async function attendInit(){
   punchMsg('','');
   const who=document.getElementById('punch-who');
   const ab=document.getElementById('punch-admin-btn'); if(ab) ab.style.display=(currentUser&&currentUser.isAdmin&&!isGuest)?'':'none';
+  const pb=document.getElementById('punch-preview-btn'); if(pb) pb.style.display=(currentUser&&currentUser.isAdmin&&!isGuest)?'inline-flex':'none';
   const linked=!isGuest&&currentUser&&currentUser.staffId!=null;
   ['punch-in','punch-out','punch-scan-btn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.disabled=!linked; });
   if(!linked){
