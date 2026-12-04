@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.05.1"/>
+<meta name="sc-version" content="2026.12.05.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2753,7 +2753,7 @@ body.lc-dragging *{cursor:grabbing!important}
 .al-pm-nav{display:flex;align-items:center;gap:8px}
 .al-pm-nav span{font-family:var(--mono);font-weight:600;min-width:70px;text-align:center}
 .al-pm-nav .btn-sm{border:1px solid var(--border)}
-.al-pm-kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}
+.al-pm-kpi{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px}
 .al-pm-kpi div{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
 .al-pm-kpi i{display:block;font-style:normal;font-size:11px;color:var(--text3)}
 .al-pm-kpi b{font-family:var(--mono);font-size:18px;color:var(--text)}
@@ -2773,6 +2773,23 @@ body.lc-dragging *{cursor:grabbing!important}
 .al-pm-row .ts .lt{font-family:var(--sans);font-weight:600;font-size:11px;color:#ef4444;background:rgba(239,68,68,.1)}
 .al-pm-row .ts .ny{font-family:var(--sans);font-weight:400;font-size:11px;color:var(--accent2);background:none}
 .al-pm-row .ts .ms{color:#ef4444!important;font-weight:600!important}
+.al-pm-row .ts .lv{font-family:var(--sans);font-weight:600;font-size:11px;color:#8b5cf6;background:rgba(139,92,246,.12)}
+.al-pm-row.click{cursor:pointer}
+.al-pm-row.click:hover{background:rgba(127,127,127,.06)}
+.al-pm-row.open{background:rgba(10,132,255,.08)}
+.al-pm-row .ed{display:inline-block;width:20px;height:20px;line-height:18px;text-align:center;border:1px solid var(--border);border-radius:6px;color:var(--text3);font-family:var(--sans)}
+.al-ed{padding:8px 12px 10px;border-top:1px dashed var(--border);background:rgba(10,132,255,.04);display:flex;flex-direction:column;gap:6px}
+.al-ed-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.al-ed-row select,.al-ed-row input{background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:5px 8px;font-size:14px;min-height:34px}
+.al-ed-row .al-ed-note{flex:1;min-width:120px}
+.al-ed-row button{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer;font-size:13px}
+.al-ed-row button.del{color:#ef4444;border-color:#ef4444}
+.al-ed-row button.ok{background:var(--green);border-color:var(--green);color:#fff}
+.al-ed-row.add{padding-top:6px;border-top:1px solid var(--border)}
+.al-ed-src{font-size:11px;color:var(--text3);flex:1;min-width:60px}
+.al-ed-none,.al-ed-tip{font-size:12px;color:var(--text3)}
+.al-lv{color:#8b5cf6}
+.al-lv b{color:#8b5cf6!important}
 .al-pm-row .h{font-family:var(--mono);text-align:right;color:var(--text2)}
 @media(max-width:768px){ .al-pm-kpi{grid-template-columns:repeat(3,1fr)} .al-pm-row{grid-template-columns:96px 1fr 48px;padding:8px 10px} }
 .al-row .nm .al-role{font-weight:400;font-size:11px;color:var(--text3);margin-left:6px}
@@ -3839,6 +3856,7 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
       </div>
     </div>
     <div class="al-pm-kpi" id="al-pm-kpi"></div>
+    <div class="al-pm-sub" id="al-pm-hint" style="margin:-4px 0 8px"></div>
     <div class="al-pm-list" id="al-pm-list"></div>
     <div class="modal-actions">
       <button class="btn-modal-cancel" style="margin-right:auto" onclick="attendPersonExport()">⬇️ 匯出 Excel</button>
@@ -27847,7 +27865,9 @@ async function loadAttendLog(){
   let path='/rest/v1/attendance?select=*&order=created_at.desc&limit=5000';
   if(from.value) path+='&created_at=gte.'+encodeURIComponent(new Date(from.value+'T00:00:00').toISOString());
   if(to.value) path+='&created_at=lte.'+encodeURIComponent(new Date(to.value+'T23:59:59.999').toISOString());
-  const r=await sbFetch(path);
+  const lvRange=from.value&&to.value&&(new Date(to.value)-new Date(from.value))<=93*86400000;
+  const [r,lv]=await Promise.all([sbFetch(path), lvRange?alLeaveFetch(from.value,to.value):Promise.resolve({})]);
+  alLeaveMap=lv;
   allAttendLog=Array.isArray(r.data)?r.data:[];
   filterAttendLog();
   attendReqLoad();
@@ -27986,7 +28006,7 @@ function renderAttendGroups(){
   const single=!!f&&f===t, today=alIso(new Date());
   const rows=buildAttendSummary(attendLogFiltered);
   const roles={};
-  const grpOf=k=>roles[k]||(roles[k]={role:k,rows:[],people:new Map(),absent:[]});
+  const grpOf=k=>roles[k]||(roles[k]={role:k,rows:[],people:new Map(),absent:[],leave:[]});
   rows.forEach(r=>{ const g=grpOf(r.dept); g.rows.push(r);
     const pk=r.staff_id!=null?'#'+r.staff_id:r.name; if(!g.people.has(pk)) g.people.set(pk,[]); g.people.get(pk).push(r); });
   // 單日且不是未來:在職沒打卡的人(搜尋時只列符合的)
@@ -27995,7 +28015,7 @@ function renderAttendGroups(){
       const role=String(s.role||'').trim(), dept=String(s.department||'').trim()||'未分類';
       if(q&&!(s.name||'').toLowerCase().includes(q)&&!role.toLowerCase().includes(q)&&!dept.toLowerCase().includes(q)) return;
       const has=rows.some(r=>r.staff_id===s.id||(r.staff_id==null&&r.name===s.name));
-      if(!has) grpOf(dept).absent.push(s);
+      if(!has){ const lv=alLeaveOf(s.id,s.name,f); if(lv&&lv.full) grpOf(dept).leave.push({s,lv}); else grpOf(dept).absent.push(Object.assign({},s,{_lv:lv})); }
     });
   }
   const ord=k=>{ const i=AL_DEPT_ORDER.indexOf(k); return i<0?(k==='未分類'?99:50):i; };
@@ -28013,6 +28033,7 @@ function renderAttendGroups(){
     else pills.push('<span class="al-pill">'+n+' 人 · '+g.rows.length+' 人日</span>');
     if(onDuty) pills.push('<span class="al-pill b">上班中 '+onDuty+'</span>');
     if(g.absent.length) pills.push('<span class="al-pill r">未打卡 '+g.absent.length+'</span>');
+    if(g.leave.length) pills.push('<span class="al-pill" style="color:#8b5cf6;border-color:#8b5cf6">請假 '+g.leave.length+'</span>');
     if(missOut) pills.push('<span class="al-pill w">漏打下班 '+missOut+'</span>');
     if(missIn) pills.push('<span class="al-pill w">漏打上班 '+missIn+'</span>');
     if(mk) pills.push('<span class="al-pill b">補打卡 '+mk+'</span>');
@@ -28026,6 +28047,7 @@ function renderAttendGroups(){
           else if(r.missOut) tags.push('<span class="al-pill w">漏打下班</span>');
           if(r.missIn) tags.push('<span class="al-pill w">漏打上班</span>');
           if(r.makeup) tags.push('<span class="al-pill b">補打卡</span>');
+          { const lv=alLeaveOf(r.staff_id,r.name,r.iso); if(lv) tags.push('<span class="al-pill" style="color:#8b5cf6;border-color:#8b5cf6">'+esc(lv.label)+'</span>'); }
           if(r.otNum>0) tags.push('<span class="al-pill w">加班 '+r.ot+'h</span>');
           if(r.count>2) tags.push('<span class="al-pill">打卡 '+r.count+' 次</span>');
           return '<div class="al-row click" onclick="attendPersonOpen('+alPk(r)+')"><span class="nm">'+esc(r.name)+(r.role?'<small class="al-role">'+esc(r.role)+'</small>':'')+'</span>'
@@ -28034,7 +28056,8 @@ function renderAttendGroups(){
             +'<span class="hr">'+(r.hours==='—'?'—':r.hours+'h')+'</span>'
             +'<span class="tg">'+tags.join('')+'</span></div>';
         }).join('')
-        +(g.absent.length?'<div class="al-miss"><b>未打卡 '+g.absent.length+' 人</b>：'+g.absent.map(s=>'<span class="al-pick" onclick="attendPersonOpen('+alPk({staff_id:s.id,name:s.name})+')">'+esc(s.name)+'</span>').join('、')+'</div>':'');
+        +(g.absent.length?'<div class="al-miss"><b>未打卡 '+g.absent.length+' 人</b>：'+g.absent.map(s=>'<span class="al-pick" onclick="attendPersonOpen('+alPk({staff_id:s.id,name:s.name})+')">'+esc(s.name)+'</span>'+(s._lv?'<small class="al-lv">（'+esc(s._lv.label)+'）</small>':'')).join('、')+'</div>':'')
+        +(g.leave.length?'<div class="al-miss al-lv"><b>請假 '+g.leave.length+' 人</b>：'+g.leave.map(o=>'<span class="al-pick" onclick="attendPersonOpen('+alPk({staff_id:o.s.id,name:o.s.name})+')">'+esc(o.s.name)+'</span><small>（'+esc(o.lv.label)+'）</small>').join('、')+'</div>':'');
     }else{
       body='<div class="al-row multi hd"><span>姓名</span><span>出勤天數</span><span>總工時</span><span>加班</span><span>漏打卡</span><span></span></div>'
         +[...g.people.values()].sort((a,b)=>b.length-a.length||a[0].name.localeCompare(b[0].name,'zh-Hant')).map(list=>{
@@ -28062,13 +28085,45 @@ function attendPersonOpen(o){
   openModal('al-person-modal');
   attendPersonLoad();
 }
-function attendPersonMonth(d){ const x=new Date(alPm.y,alPm.m+d,1); alPm.y=x.getFullYear(); alPm.m=x.getMonth(); attendPersonLoad(); }
+function attendPersonMonth(d){ const x=new Date(alPm.y,alPm.m+d,1); alPm.y=x.getFullYear(); alPm.m=x.getMonth(); alPm.res=null; alPm.openIso=null; attendPersonLoad(); }
+// ── 請假(打卡紀錄用):請假登記 leave_board + 出勤回報 att_report 直接填的假 ──
+// 回傳 map:'i:<staff_id>|<日期>' 或 'n:<姓名>|<日期>' → {type, part:'full'|'am'|'pm'|'', hours, full, label}
+// 請假登記優先(有上午/下午);出勤回報只有時數(≥8 小時=全天)
+async function alLeaveFetch(fromIso,toIso){
+  const map={};
+  if(!fromIso||!toIso) return map;
+  const [lr,ar]=await Promise.all([
+    sbFetch('/rest/v1/leave_board?select=staff_id,staff_name,leave_type,start_date,end_date,day_part,hours&start_date=lte.'+toIso+'&end_date=gte.'+fromIso+'&limit=2000'),
+    sbFetch('/rest/v1/att_report?select=staff_name,work_date,leave_type,leave_hours&work_date=gte.'+fromIso+'&work_date=lte.'+toIso+'&leave_type=not.is.null&leave_hours=gt.0&limit=5000')
+  ]);
+  const mk=(type,part,hours)=>{ const full=part==='full'||hours>=8;
+    const p=full?'full':(part==='am'||part==='pm'?part:'');
+    return {type:type||'請假',part:p,hours,full,label:(type||'請假')+' '+(full?'全天':p==='am'?'上午':p==='pm'?'下午':(hours+'h'))}; };
+  ((lr.ok&&Array.isArray(lr.data))?lr.data:[]).forEach(l=>{
+    const s=new Date((l.start_date>fromIso?l.start_date:fromIso)+'T00:00:00'), e=new Date((l.end_date<toIso?l.end_date:toIso)+'T00:00:00');
+    for(let d=new Date(s), n=0; d<=e&&n<100; d.setDate(d.getDate()+1), n++){
+      const iso=alIso(d), v=mk(l.leave_type,l.day_part,Number(l.hours)||0);
+      if(l.staff_id!=null) map['i:'+l.staff_id+'|'+iso]=v;
+      if(l.staff_name) map['n:'+l.staff_name+'|'+iso]=v;
+    }
+  });
+  ((ar.ok&&Array.isArray(ar.data))?ar.data:[]).forEach(a=>{
+    const k='n:'+a.staff_name+'|'+a.work_date;
+    if(!map[k]) map[k]=mk(a.leave_type,'',Number(a.leave_hours)||0);
+  });
+  return map;
+}
+function alLeaveIn(map,sid,name,iso){ return (map&&((sid!=null&&map['i:'+sid+'|'+iso])||map['n:'+name+'|'+iso]))||null; }
+let alLeaveMap={};
+function alLeaveOf(sid,name,iso){ return alLeaveIn(alLeaveMap,sid,name,iso); }
+
 // 個人月紀錄每天的狀態(畫面與匯出 Excel 共用同一份計算)
 // 遲到:第一筆「上班」08:15 起(含)算遲到,遲到分鐘從 08:00 起算;12:00 以後才上班=下午半天,不算遲到(同薪資規則)
-//       外勞(部門自有外勞/長榮外勞)與老闆不計遲到(外勞平日不打白天卡)
+//       外勞(部門自有外勞/長榮外勞)與老闆不計遲到(外勞平日不打白天卡);那天有請上午假或請假時數(沒標上下午)也不算遲到
 // 漏打卡:那天已經過完(超過 23:59)還沒有「下班」卡 → 漏打下班;有下班卡卻沒有「上班」卡 → 漏打上班;當天還沒下班=尚未下班
+//         整天請假那天不算漏打卡
 const AL_LATE_MIN=8*60+15, AL_WORK_START=8*60, AL_HALF_MIN=12*60;
-function alPmBuild(data, st, y, m){
+function alPmBuild(data, st, y, m, leaves, sid, name){
   const exemptLate=!!st&&(alNoPunch(st)||/外勞/.test(String(st.department||'')));
   const today=alIso(new Date());
   const by={}; (data||[]).forEach(a=>{ const k=alIso(new Date(a.created_at)); (by[k]=by[k]||[]).push(a); });
@@ -28077,18 +28132,21 @@ function alPmBuild(data, st, y, m){
   for(let dd=1; dd<=last; dd++){
     const d=new Date(y,m,dd), k=alIso(d);
     const ps=(by[k]||[]).slice().sort((p,q)=>new Date(p.created_at)-new Date(q.created_at));
-    if(k>today&&!ps.length) continue;
+    const lv=alLeaveIn(leaves,sid,name,k);
+    if(k>today&&!ps.length&&!lv) continue;
     const ins=ps.filter(a=>a.type==='上班'), outs=ps.filter(a=>a.type==='下班');
     const inD=ins.length?new Date(ins[0].created_at):null, outD=outs.length?new Date(outs[outs.length-1].created_at):null;
     const inMin=inD?inD.getHours()*60+inD.getMinutes():null;
-    const late=!exemptLate&&inMin!=null&&inMin>=AL_LATE_MIN&&inMin<AL_HALF_MIN;
+    const lvMorning=!!lv&&(lv.full||lv.part==='am'||lv.part==='');
+    const late=!exemptLate&&!lvMorning&&inMin!=null&&inMin>=AL_LATE_MIN&&inMin<AL_HALF_MIN;
     const over=k<today;   // 這天已經過完(過了 23:59)
+    const fullLv=!!lv&&lv.full;
     const s=sum[k];
-    days.push({ iso:k, d, wd:d.getDay(), punches:ps,
+    days.push({ iso:k, d, wd:d.getDay(), punches:ps, leave:lv,
       in:inD?alHm(inD):'', out:outD?alHm(outD):'',
       hours:s&&s.hours!=='—'?s.hours:'', hNum:s?s.hNum:0, ot:s&&s.otNum>0?s.ot:'', otNum:s?s.otNum:0,
       late, lateMin:late?inMin-AL_WORK_START:0,
-      missOut:ps.length>0&&!outs.length&&over, missIn:ps.length>0&&!ins.length,
+      missOut:ps.length>0&&!outs.length&&over&&!fullLv, missIn:ps.length>0&&!ins.length&&!fullLv,
       notYet:ps.length>0&&!outs.length&&!over,
       makeup:ps.some(a=>a.source==='makeup'||a.method==='manual'), none:!ps.length });
   }
@@ -28097,63 +28155,133 @@ function alPmBuild(data, st, y, m){
 async function attendPersonLoad(){
   const st=alPm.staff_id!=null?attendStaff.find(x=>x.id===alPm.staff_id):attendStaff.find(x=>x.name===alPm.name);
   const name=(st&&st.name)||alPm.name;
-  alPm.st=st; alPm.dispName=name; alPm.res=null;
+  alPm.st=st; alPm.dispName=name;
   document.getElementById('al-pm-title').textContent=name;
   document.getElementById('al-pm-sub').textContent=st?[st.department,st.role].filter(Boolean).join(' · '):'';
   document.getElementById('al-pm-ym').textContent=alPm.y+'/'+alPad(alPm.m+1);
   const list=document.getElementById('al-pm-list'), kpi=document.getElementById('al-pm-kpi');
-  list.innerHTML='<div class="al-empty" style="border:0">載入中...</div>'; kpi.innerHTML='';
+  if(!alPm.res){ list.innerHTML='<div class="al-empty" style="border:0">載入中...</div>'; kpi.innerHTML=''; }
   const from=new Date(alPm.y,alPm.m,1), to=new Date(alPm.y,alPm.m+1,1);
   const who=alPm.staff_id!=null?'or=(staff_id.eq.'+alPm.staff_id+',and(staff_id.is.null,name.eq.'+encodeURIComponent('"'+name.replace(/"/g,'')+'"')+'))':'name=eq.'+encodeURIComponent(name);
-  const r=await sbFetch('/rest/v1/attendance?select=*&'+who+'&created_at=gte.'+encodeURIComponent(from.toISOString())+'&created_at=lt.'+encodeURIComponent(to.toISOString())+'&order=created_at.asc&limit=2000');
+  const [r,lv]=await Promise.all([
+    sbFetch('/rest/v1/attendance?select=*&'+who+'&created_at=gte.'+encodeURIComponent(from.toISOString())+'&created_at=lt.'+encodeURIComponent(to.toISOString())+'&order=created_at.asc&limit=2000'),
+    alLeaveFetch(alIso(from),alIso(new Date(alPm.y,alPm.m+1,0)))
+  ]);
   if(!r.ok){ list.innerHTML='<div class="al-empty" style="border:0">讀取失敗：'+esc(r.data?.message||'')+'</div>'; return; }
-  const res=alPmBuild(r.data||[], st, alPm.y, alPm.m); alPm.res=res;
-  const today=alIso(new Date()), work=res.days.filter(x=>!x.none);
-  const tot=work.reduce((s,x)=>s+x.hNum,0), ot=work.reduce((s,x)=>s+x.otNum,0);
-  const nLate=work.filter(x=>x.late).length, nMiss=work.filter(x=>x.missOut||x.missIn).length;
+  alPm.res=alPmBuild(r.data||[], st, alPm.y, alPm.m, lv, alPm.staff_id, name);
+  alPmRender();
+}
+function alPmStats(res){
+  const work=res.days.filter(x=>!x.none);
+  return { work, tot:work.reduce((s,x)=>s+x.hNum,0), ot:work.reduce((s,x)=>s+x.otNum,0),
+    nLate:work.filter(x=>x.late).length, nMiss:work.filter(x=>x.missOut||x.missIn).length,
+    lvDays:res.days.reduce((s,x)=>s+(x.leave?(x.leave.full?1:Math.min(1,(x.leave.hours||4)/8)):0),0) };
+}
+function alPmRender(){
+  const res=alPm.res; if(!res) return;
+  const list=document.getElementById('al-pm-list'), kpi=document.getElementById('al-pm-kpi');
+  const today=alIso(new Date()), S=alPmStats(res), canEdit=pagePerm('attendlog')==='edit';
   const warn=v=>v?' style="color:#e67e22"':'';
-  kpi.innerHTML='<div><i>出勤天數</i><b>'+work.length+'</b></div><div><i>總工時</i><b>'+tot.toFixed(1)+'</b></div>'
-    +'<div><i>加班</i><b'+warn(ot>0)+'>'+ot.toFixed(1)+'</b></div>'
-    +'<div><i>遲到'+(res.exemptLate?'（不計）':'')+'</i><b'+warn(nLate)+'>'+(res.exemptLate?'—':nLate)+'</b></div>'
-    +'<div><i>漏打卡</i><b'+(nMiss?' style="color:#ef4444"':'')+'>'+nMiss+'</b></div>';
+  kpi.innerHTML='<div><i>出勤天數</i><b>'+S.work.length+'</b></div><div><i>總工時</i><b>'+S.tot.toFixed(1)+'</b></div>'
+    +'<div><i>加班</i><b'+warn(S.ot>0)+'>'+S.ot.toFixed(1)+'</b></div>'
+    +'<div><i>遲到'+(res.exemptLate?'（不計）':'')+'</i><b'+warn(S.nLate)+'>'+(res.exemptLate?'—':S.nLate)+'</b></div>'
+    +'<div><i>漏打卡</i><b'+(S.nMiss?' style="color:#ef4444"':'')+'>'+S.nMiss+'</b></div>'
+    +'<div><i>請假（天）</i><b>'+(+S.lvDays.toFixed(2))+'</b></div>';
+  document.getElementById('al-pm-hint').textContent=canEdit?'點任何一天可以直接新增、修改或刪除打卡（不用申請）':'';
   list.innerHTML=res.days.slice().reverse().map(x=>{
-    const cls='al-pm-row'+(x.none?' off':'')+(x.wd===0?' sun':'')+(x.iso===today?' today':'');
+    const open=canEdit&&alPm.openIso===x.iso;
+    const cls='al-pm-row'+(x.none&&!x.leave?' off':'')+(x.wd===0?' sun':'')+(x.iso===today?' today':'')+(canEdit?' click':'')+(open?' open':'');
     const dd=alPad(x.d.getMonth()+1)+'/'+alPad(x.d.getDate())+'（'+AL_WD[x.wd]+'）';
-    if(x.none) return '<div class="'+cls+'"><span class="d">'+dd+'</span><span>'+(x.wd===0?'週日':'沒有打卡')+'</span><span></span></div>';
-    const ts=x.punches.map(a=>'<span class="'+(a.type==='上班'?'in':'out')+'" title="'+esc(a.type)+'">'+alHm(new Date(a.created_at))+'</span>').join('');
-    const tags=(x.late?'<span class="lt">遲到 '+x.lateMin+' 分</span>':'')
-      +(x.missIn?'<span class="ms">漏打上班</span>':'')+(x.missOut?'<span class="ms">漏打下班</span>':'')+(x.notYet?'<span class="ny">尚未下班</span>':'')
-      +(x.makeup?'<span class="mk">補打卡</span>':'');
-    return '<div class="'+cls+'"><span class="d">'+dd+'</span><span class="ts">'+ts+tags+'</span><span class="h">'+(x.hours?x.hours+'h':'—')+'</span></div>';
+    const lvTag=x.leave?'<span class="lv">'+esc(x.leave.label)+'</span>':'';
+    const click=canEdit?' onclick="attendPersonEditDay(\''+x.iso+'\')" title="點一下編輯這天的打卡"':'';
+    let row;
+    if(x.none) row='<div class="'+cls+'"'+click+'><span class="d">'+dd+'</span><span class="ts">'+(lvTag||(x.wd===0?'週日':'沒有打卡'))+'</span><span class="h">'+(canEdit?'<span class="ed">＋</span>':'')+'</span></div>';
+    else{
+      const ts=x.punches.map(a=>'<span class="'+(a.type==='上班'?'in':'out')+'" title="'+esc(a.type+(a.entered_by?'・'+a.entered_by+' 補登':'')+(a.note?'・'+a.note:''))+'">'+alHm(new Date(a.created_at))+'</span>').join('');
+      const tags=(x.late?'<span class="lt">遲到 '+x.lateMin+' 分</span>':'')
+        +(x.missIn?'<span class="ms">漏打上班</span>':'')+(x.missOut?'<span class="ms">漏打下班</span>':'')+(x.notYet?'<span class="ny">尚未下班</span>':'')
+        +(x.makeup?'<span class="mk">補打卡</span>':'')+lvTag;
+      row='<div class="'+cls+'"'+click+'><span class="d">'+dd+'</span><span class="ts">'+ts+tags+'</span><span class="h">'+(x.hours?x.hours+'h':'—')+'</span></div>';
+    }
+    return row+(open?alPmEditorHtml(x):'');
   }).join('')||'<div class="al-empty" style="border:0">這個月還沒有資料</div>';
 }
-// 個人月紀錄匯出 Excel:一天一列(含沒打卡的日子),欄位 日期/星期/上班/下班/工時/加班/遲到/遲到分鐘/漏打卡/補打卡/全部打卡時間/備註
+// ── 直接編輯某一天的打卡(打卡紀錄可編輯的人;寫入 method='manual',記錄是誰補的) ──
+function attendPersonEditDay(iso){ alPm.openIso=alPm.openIso===iso?null:iso; alPmRender(); }
+function alPmEditorHtml(x){
+  const opt=t=>'<option'+(t?' selected':'')+'>';
+  const how=a=>a.method==='manual'?((a.source==='makeup'?'核准補打卡':'補登')+(a.entered_by?'・'+a.entered_by:'')):a.method==='qr'?'QR':a.method==='gps'?'GPS':(a.method||'');
+  const hasIn=x.punches.some(a=>a.type==='上班');
+  const rows=x.punches.map(a=>'<div class="al-ed-row" data-id="'+a.id+'">'
+    +'<select class="al-ed-type">'+opt(a.type==='上班')+'上班</option>'+opt(a.type==='下班')+'下班</option></select>'
+    +'<input type="time" class="al-ed-time" value="'+alHm(new Date(a.created_at))+'">'
+    +'<span class="al-ed-src">'+esc(how(a))+(a.note?'・'+esc(a.note):'')+'</span>'
+    +'<button type="button" onclick="attendPunchSave('+a.id+',this)">儲存</button>'
+    +'<button type="button" class="del" onclick="attendPunchDel('+a.id+')">刪除</button></div>').join('');
+  return '<div class="al-ed" data-iso="'+x.iso+'">'
+    +(rows||'<div class="al-ed-none">這天沒有打卡紀錄</div>')
+    +'<div class="al-ed-row add"><select class="al-ed-type">'+opt(!hasIn)+'上班</option>'+opt(hasIn)+'下班</option></select>'
+    +'<input type="time" class="al-ed-time" value="'+(hasIn?'17:00':'08:00')+'">'
+    +'<input type="text" class="al-ed-note" maxlength="100" placeholder="原因（例如：忘記打卡）">'
+    +'<button type="button" class="ok" onclick="attendPunchAdd(\''+x.iso+'\',this)">＋ 新增</button></div>'
+    +'<div class="al-ed-tip">新增的會標示「補登」並記錄是誰補的；改時間或刪除會留在操作紀錄。</div></div>';
+}
+function alEdWhen(iso,t){ return new Date(iso+'T'+t+':00'); }
+async function attendPunchAfter(){ await attendPersonLoad(); if(document.getElementById('page-attendlog')?.classList.contains('active')) loadAttendLog(); }
+async function attendPunchAdd(iso,btn){
+  const row=btn.closest('.al-ed-row'), type=row.querySelector('.al-ed-type').value, t=row.querySelector('.al-ed-time').value;
+  const note=row.querySelector('.al-ed-note').value.trim();
+  if(!t){ alert('請填時間'); return; }
+  const when=alEdWhen(iso,t);
+  if(when.getTime()>Date.now()+5*60000){ alert('不能補未來的時間'); return; }
+  btn.disabled=true;
+  const r=await sbFetch('/rest/v1/attendance',{method:'POST',headers:{'Prefer':'return=minimal'},
+    body:JSON.stringify({staff_id:alPm.staff_id, name:alPm.dispName, type, created_at:when.toISOString(), method:'manual', source:'admin', note:note||null})});
+  btn.disabled=false;
+  if(!r.ok){ alert('新增失敗：'+(r.data?.message||'沒有權限（需要打卡紀錄可編輯）')); return; }
+  attendPunchAfter();
+}
+async function attendPunchSave(id,btn){
+  const row=btn.closest('.al-ed-row'), iso=btn.closest('.al-ed').dataset.iso;
+  const type=row.querySelector('.al-ed-type').value, t=row.querySelector('.al-ed-time').value;
+  if(!t){ alert('請填時間'); return; }
+  btn.disabled=true;
+  const r=await sbFetch('/rest/v1/attendance?id=eq.'+id,{method:'PATCH',headers:{'Prefer':'return=minimal'},
+    body:JSON.stringify({type, created_at:alEdWhen(iso,t).toISOString()})});
+  btn.disabled=false;
+  if(!r.ok){ alert('儲存失敗：'+(r.data?.message||'沒有權限（需要打卡紀錄可編輯）')); return; }
+  attendPunchAfter();
+}
+async function attendPunchDel(id){
+  if(!await uiConfirm('確定刪除這筆打卡？')) return;
+  const r=await sbFetch('/rest/v1/attendance?id=eq.'+id,{method:'DELETE'});
+  if(!r.ok){ alert('刪除失敗：'+(r.data?.message||'沒有權限')); return; }
+  attendPunchAfter();
+}
+// 個人月紀錄匯出 Excel:一天一列(含沒打卡的日子),欄位 日期/星期/上班/下班/工時/加班/遲到/遲到分鐘/漏打卡/補打卡/請假/全部打卡時間/備註
 function attendPersonExport(){
   const res=alPm.res; if(!res){ alert('資料還在載入，請稍候'); return; }
   if(typeof XLSX==='undefined'){ alert('Excel 元件還沒載入，請稍後再試'); return; }
-  const st=alPm.st, ym=alPm.y+'-'+alPad(alPm.m+1);
-  const work=res.days.filter(x=>!x.none);
-  const tot=work.reduce((s,x)=>s+x.hNum,0), ot=work.reduce((s,x)=>s+x.otNum,0);
-  const nLate=work.filter(x=>x.late).length, nMiss=work.filter(x=>x.missOut||x.missIn).length;
+  const st=alPm.st, ym=alPm.y+'-'+alPad(alPm.m+1), S=alPmStats(res);
   const aoa=[
     ['打卡紀錄',alPm.dispName,'部門',(st&&st.department)||'','工種',(st&&st.role)||'','月份',ym],
-    ['出勤天數',work.length,'總工時',+tot.toFixed(1),'加班',+ot.toFixed(1),'遲到次數',res.exemptLate?'不計':nLate,'漏打卡',nMiss],
+    ['出勤天數',S.work.length,'總工時',+S.tot.toFixed(1),'加班',+S.ot.toFixed(1),'遲到次數',res.exemptLate?'不計':S.nLate,'漏打卡',S.nMiss,'請假(天)',+S.lvDays.toFixed(2)],
     [],
-    ['日期','星期','上班','下班','工時(小時)','加班(小時)','遲到','遲到分鐘','漏打卡','補打卡','全部打卡時間','備註']
+    ['日期','星期','上班','下班','工時(小時)','加班(小時)','遲到','遲到分鐘','漏打卡','補打卡','請假','全部打卡時間','備註']
   ];
   res.days.forEach(x=>{
     aoa.push([x.iso.replace(/-/g,'/'),'週'+AL_WD[x.wd],x.in,x.out,x.hours?+x.hours:'',x.ot?+x.ot:'',
       x.late?'遲到':'',x.late?x.lateMin:'',
       [x.missIn?'漏打上班':'',x.missOut?'漏打下班':''].filter(Boolean).join('、'),
-      x.makeup?'是':'',
-      x.punches.map(a=>alHm(new Date(a.created_at))+(a.type==='上班'?'上':'下')).join(' '),
-      x.none?(x.wd===0?'週日':'沒有打卡'):(x.notYet?'尚未下班':'')]);
+      x.makeup?'是':'', x.leave?x.leave.label:'',
+      x.punches.map(a=>alHm(new Date(a.created_at))+(a.type==='上班'?'上':'下')+(a.method==='manual'?'(補)':'')).join(' '),
+      x.none?(x.leave?'':(x.wd===0?'週日':'沒有打卡')):(x.notYet?'尚未下班':'')]);
   });
   aoa.push([]);
-  aoa.push(['※ 遲到：08:15（含）以後打上班卡算遲到，遲到分鐘從 08:00 起算；12:00 以後才上班算下午半天，不算遲到；外勞與老闆不計遲到。']);
-  aoa.push(['※ 漏打卡：當天過了 23:59 還沒有下班卡＝漏打下班；有下班卡但沒有上班卡＝漏打上班。']);
+  aoa.push(['※ 遲到：08:15（含）以後打上班卡算遲到，遲到分鐘從 08:00 起算；12:00 以後才上班算下午半天，不算遲到；外勞與老闆不計遲到；當天請上午假（或請假沒標上下午）不算遲到。']);
+  aoa.push(['※ 漏打卡：當天過了 23:59 還沒有下班卡＝漏打下班；有下班卡但沒有上班卡＝漏打上班；整天請假不算。請假取自「請假登記」與「出勤回報」。']);
   const ws=XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols']=[{wch:12},{wch:6},{wch:8},{wch:8},{wch:10},{wch:10},{wch:6},{wch:9},{wch:16},{wch:7},{wch:26},{wch:10}];
+  ws['!cols']=[{wch:12},{wch:6},{wch:8},{wch:8},{wch:10},{wch:10},{wch:6},{wch:9},{wch:16},{wch:7},{wch:14},{wch:30},{wch:10}];
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, ym);
   XLSX.writeFile(wb, '打卡紀錄_'+alPm.dispName+'_'+ym+'.xlsx');
