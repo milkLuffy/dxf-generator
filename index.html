@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.07.1"/>
+<meta name="sc-version" content="2026.12.08.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -587,19 +587,16 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .bom-mini.st-進行中{border-left-color:var(--green)}
 .bom-mini.st-未開始{border-left-color:var(--yellow)}
 /* 主頁頂列:在職人數 / 產量 / SP備料 / 公司公佈欄 */
-/* 主頁快速打卡:帳號有對應員工(辦公室人員)才顯示,按鈕帶到打卡頁直接打 */
-.dash-punch{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--bg2)}
-.dash-punch[hidden]{display:none}
-.dash-punch.todo{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
-.dash-punch .dp-ic{width:20px;height:20px;flex-shrink:0;color:var(--text2);display:flex}
-.dash-punch .dp-ic svg{width:20px;height:20px}
-.dash-punch.todo .dp-ic{color:var(--green)}
-.dash-punch .dp-txt{flex:1;min-width:0;font-size:14px;color:var(--text2);line-height:1.35}
-.dash-punch .dp-txt b{color:var(--text);font-weight:700}
-.dash-punch .dp-btn{flex-shrink:0;min-height:38px;padding:0 16px;border-radius:10px;border:1px solid var(--border-hi);background:var(--bg);color:var(--text);font-size:14px;font-weight:700;cursor:pointer}
-.dash-punch .dp-btn.in{background:var(--green);border-color:var(--green);color:#fff}
-.dash-punch .dp-btn.out{background:var(--accent2);border-color:var(--accent2);color:#fff}
-@media(max-width:520px){.dash-punch{padding:10px 12px}.dash-punch .dp-btn{padding:0 12px}}
+/* 頂欄快速打卡:帳號有對應員工就顯示(辦公室人員不一定看得到主頁),按下帶到打卡頁直接打;上下班都打完或在打卡頁就收起來 */
+.top-punch{display:none;align-items:center;gap:6px;height:38px;padding:0 12px;margin-right:12px;border-radius:10px;border:1px solid var(--border-hi);background:transparent;color:var(--text);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0}
+.top-punch.show{display:inline-flex}
+.top-punch:hover{background:var(--bg3)}
+.top-punch svg{width:17px;height:17px;flex-shrink:0;color:var(--green)}
+.top-punch.out svg{color:var(--accent2)}
+.top-punch .tp-sub{color:var(--text3);font-weight:500}
+#app-screen.punch-only .top-punch{display:none!important}
+@media(max-width:768px){.top-punch{margin-right:0;padding:0 10px}.top-punch .tp-long,.top-punch .tp-sub{display:none}}
+@media(max-width:400px){.app-header-right:has(.top-punch.show) #ro-badge .ro-badge-word{display:none}}   /* 窄手機(360)唯讀頁:唯讀標籤只留鎖頭,不然會壓到 logo */
 .dash-top-grid{display:grid;grid-template-columns:minmax(170px,1fr) minmax(145px,.72fr) minmax(340px,1.35fr) minmax(360px,1.85fr);gap:12px;margin-bottom:16px;align-items:stretch}
 .dash-top-grid>.card,.dash-top-grid>.stat-card{padding:12px;height:196px;min-height:196px;max-height:196px;overflow:hidden}
 /* KPI 卡(在職人數/產量):數字群垂直置中、icon 浮右上角 */
@@ -4606,7 +4603,8 @@ window.normalizeFullWidth=function(value){
         <div id="presence-bar" style="display:none"></div>
         <button type="button" class="po-exit" onclick="setPunchPreview(false)" title="結束打卡專用預覽，回到管理員畫面"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><span>結束預覽</span></button>
         <button type="button" class="po-logout" onclick="logout()" title="登出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span>登出</span></button>
-        <div id="ro-badge" style="display:none" title="此頁面為唯讀模式">🔒 唯讀<span class="ro-badge-text">模式</span></div>
+        <div id="ro-badge" style="display:none" title="此頁面為唯讀模式">🔒 <span class="ro-badge-word">唯讀</span><span class="ro-badge-text">模式</span></div>
+        <button type="button" class="top-punch" id="top-punch" onclick="topPunchGo()"></button>
         <button class="theme-toggle" id="notif-btn" onclick="toggleNotifPanel()" title="通知" aria-label="通知" style="margin-right:12px;position:relative"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span id="notif-badge" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font-family:var(--mono);font-size:10px;font-weight:600;line-height:16px;text-align:center;box-sizing:border-box;border:1px solid var(--bg)"></span></button>
         <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="切換亮色/暗色" aria-label="切換亮色/暗色" style="margin-right:12px"><svg class="theme-bulb" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M8.5 15.5A7 7 0 1 1 15.5 15.5C14.6 16.3 14 17 14 18h-4c0-1-.6-1.7-1.5-2.5Z"/></svg><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg></button>
         <div class="top-weather" id="top-weather" title="新竹廠目前天氣">
@@ -4625,7 +4623,6 @@ window.normalizeFullWidth=function(value){
 
     <!-- Dashboard -->
     <div class="page active" id="page-dashboard">
-      <div class="dash-punch" id="dash-punch" hidden></div>
       <div class="dash-top-grid">
         <div class="stat-card blue dash-staff-card">
           <button class="btn-sm btn-export dash-card-link" onclick="navTo('attendance')">出勤表</button>
@@ -15785,6 +15782,7 @@ async function enterApp(restore) {   // restore=true 才還原上次頁面 (重�
   loadNotificationData();
   loadAnnouncements();
   dashLoadWeather();       // 右上角天氣屬於全域頂欄，無論恢復到哪個頁面都要載入
+  topPunchLoad();          // 頂欄快速打卡(帳號有對應員工才顯示)
   if(!isGuest) setTimeout(()=>window.dsProcessCleanupQueue?.(),1200);
   if (restore) restoreLastView();   // 重新整理:回到上次所在頁面(該頁的資料由 navTo 載入)
   else goHome();                    // 登入(含 Google/帳密):一律進主頁
@@ -16448,6 +16446,7 @@ function navTo(page, viewState) {
   _favoriteNavSticky=false;
   auditSetPage(page);   // 記住目前頁面:之後的每筆紀錄都會標上,同時回報「我在這一頁」
   if(page!=='attend') attendStop(); // 離開打卡機就關相機
+  topPunchRender();   // 頂欄快速打卡:在打卡頁時收起來
   if(page==='dashboard') loadDashboard();
   if(page==='mypage') myPageInit();
   if(page==='sop') sopInit();
@@ -18672,7 +18671,6 @@ function dashBindDutyTip(el){
 }
 async function loadDashboard() {
   renderDashboardFavorites();
-  dashPunchLoad();     // 快速打卡列(帳號有對應員工才顯示)
   dashBriefInit();     // 目前天氣 + 今日行程獨立載入，不阻塞原有統計
   loadAnnouncements(); // 公司公佈欄
   loadTodos();         // 待辦事項(與公佈欄同一張卡片的分頁)
@@ -27429,30 +27427,40 @@ async function attendInit(){
   punchCheckLoc();
   if(window._punchAutoType){ const t=window._punchAutoType; window._punchAutoType=null; await punchNow(t); }   // 從主頁「快速打卡」過來:直接打
 }
-// ── 主頁快速打卡列 ──
-// 辦公室人員不是打卡專用帳號,登入後在主頁;帳號有對應員工就顯示今天的打卡狀態與上班/下班按鈕。
-// 按鈕帶到打卡頁直接打(定位、範圍、QR、重複打卡檢查都沿用打卡頁,失敗訊息也在那裡看得到)。
-let dashPunchSeq=0;
-async function dashPunchLoad(){
-  const el=document.getElementById('dash-punch'); if(!el) return;
-  const seq=++dashPunchSeq;
-  if(isGuest||!currentUser||currentUser.staffId==null||pagePerm('attend')==='hide'||isPunchOnly()){ el.hidden=true; el.innerHTML=''; return; }
+// ── 頂欄快速打卡 ──
+// 辦公室人員不是打卡專用帳號,主頁也不一定看得到(例:主頁權限隱藏),所以放在每頁都有的頂欄。
+// 還沒打上班 →「上班打卡」;已上班 →「下班打卡 上班 08:58」;上下班都打過或在打卡頁 → 收起來。手機只顯示「上班/下班」。
+// 按下帶到打卡頁直接打(定位、範圍、QR、重複打卡檢查與錯誤訊息都沿用打卡頁)。
+let topPunchRows=null, topPunchSeq=0, topPunchAt=0, topPunchDay='';
+function topPunchOn(){ return !isGuest&&!!currentUser&&currentUser.staffId!=null&&pagePerm('attend')!=='hide'&&!isPunchOnly(); }
+async function topPunchLoad(){
+  const seq=++topPunchSeq;
+  if(!topPunchOn()){ topPunchRows=null; topPunchRender(); return; }
   const start=new Date(); start.setHours(0,0,0,0);
   const r=await sbFetch('/rest/v1/attendance?staff_id=eq.'+currentUser.staffId+'&created_at=gte.'+encodeURIComponent(start.toISOString())+'&order=created_at.asc&select=type,created_at');
-  if(seq!==dashPunchSeq) return;
-  if(!r.ok){ el.hidden=true; return; }
-  const rows=Array.isArray(r.data)?r.data:[];
-  const inn=rows.filter(a=>a.type==='上班'), out=rows.filter(a=>a.type==='下班');
-  const hm=x=>alHm(new Date(x.created_at));
-  let txt, btn;
-  if(!inn.length){ txt='今天<b>還沒打上班卡</b>'; btn='<button type="button" class="dp-btn in" onclick="dashPunchGo(\'上班\')">上班打卡</button>'; }
-  else if(!out.length){ txt='上班 <b>'+hm(inn[0])+'</b>'; btn='<button type="button" class="dp-btn out" onclick="dashPunchGo(\'下班\')">下班打卡</button>'; }
-  else { txt='上班 <b>'+hm(inn[0])+'</b>　下班 <b>'+hm(out[out.length-1])+'</b>'; btn='<button type="button" class="dp-btn" onclick="navTo(\'attend\')">打卡頁</button>'; }
-  el.classList.toggle('todo',!inn.length);
-  el.innerHTML='<span class="dp-ic">'+icSvg('clock')+'</span><span class="dp-txt">'+txt+'</span>'+btn;
-  el.hidden=false;
+  if(seq!==topPunchSeq) return;
+  topPunchAt=Date.now(); topPunchDay=new Date().toDateString();
+  topPunchRows=(r.ok&&Array.isArray(r.data))?r.data:null;
+  topPunchRender();
 }
-function dashPunchGo(type){ window._punchAutoType=type; navTo('attend'); }
+function topPunchSet(rows){ topPunchSeq++; topPunchRows=rows; topPunchAt=Date.now(); topPunchDay=new Date().toDateString(); topPunchRender(); }   // 打卡頁讀到今天的紀錄就順便更新,不用再查一次
+function topPunchRender(){
+  const b=document.getElementById('top-punch'); if(!b) return;
+  const onAttend=!!document.getElementById('page-attend')?.classList.contains('active');
+  const rows=topPunchRows;
+  const inn=rows?rows.filter(a=>a.type==='上班'):[], out=rows?rows.filter(a=>a.type==='下班'):[];
+  if(!topPunchOn()||!rows||onAttend||(inn.length&&out.length)){ b.classList.remove('show'); return; }
+  const type=inn.length?'下班':'上班';
+  const inT=inn.length?alHm(new Date(inn[0].created_at)):'';
+  b.dataset.type=type;
+  b.classList.toggle('out',type==='下班');
+  b.title=type==='上班'?'今天還沒打上班卡，按一下去打卡':'上班 '+inT+'，按一下打下班卡';
+  b.innerHTML=icSvg('clock')+'<span>'+type+'<span class="tp-long">打卡</span></span>'+(inT?'<span class="tp-sub">上班 '+inT+'</span>':'');
+  b.classList.add('show');
+}
+function topPunchGo(){ const t=document.getElementById('top-punch')?.dataset.type; if(!t) return; window._punchAutoType=t; navTo('attend'); }
+// App 從背景切回來(例如隔天才又打開):超過 5 分鐘或換日就重抓
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&topPunchOn()&&(Date.now()-topPunchAt>300000||topPunchDay!==new Date().toDateString())) topPunchLoad(); });
 function punchGetPos(){
   return new Promise(res=>{
     if(!navigator.geolocation) return res(null);
@@ -27484,6 +27492,7 @@ async function punchLoadToday(){
   const start=new Date(); start.setHours(0,0,0,0);
   const r=await sbFetch('/rest/v1/attendance?staff_id=eq.'+currentUser.staffId+'&created_at=gte.'+encodeURIComponent(start.toISOString())+'&order=created_at.asc&select=id,type,created_at,lat,lng,accuracy,site_id,method,source');
   punchToday=(r.ok&&Array.isArray(r.data))?r.data:[];
+  if(r.ok) topPunchSet(punchToday.map(a=>({type:a.type,created_at:a.created_at})));
   const pad=n=>String(n).padStart(2,'0');
   const hm=x=>{ const d=new Date(x); return pad(d.getHours())+':'+pad(d.getMinutes()); };
   box.innerHTML=punchToday.length?punchToday.map(a=>{
