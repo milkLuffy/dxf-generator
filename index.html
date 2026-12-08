@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.08.6"/>
+<meta name="sc-version" content="2026.12.08.7"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -259,7 +259,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
   #app-screen .main-content{margin-left:var(--rail-w)}
   #app-screen .sidebar{width:var(--rail-w)}
   #app-screen .nav-panel{position:absolute;left:var(--rail-w);top:0;bottom:0;width:var(--panel-w);background:var(--nav-bg);border-right:1px solid var(--nav-border);box-shadow:8px 0 30px rgba(0,0,0,.28);transform:translateX(-10px);opacity:0;visibility:hidden;transition:transform .18s ease,opacity .18s ease,visibility .18s}
-  #app-screen .sidebar:hover .nav-panel{transform:translateX(0);opacity:1;visibility:visible}
+  #app-screen .sidebar.peek .nav-panel{transform:translateX(0);opacity:1;visibility:visible}
   /* 釘選:面板常駐並把主內容推開 */
   #app-screen.panel-pinned .main-content{margin-left:var(--sidebar)}
   #app-screen.panel-pinned .sidebar{width:var(--sidebar)}
@@ -16295,9 +16295,22 @@ function onRailClick(sec){
   if(f) navTo(f);
 }
 // 綁定 hover 預覽(以屬性指派,重複呼叫不會重複綁定)
+// 只有游標停在左側圖示上(約 0.15 秒)才浮出子選單;經過側邊欄其他地方、快速劃過都不會展開
+let _railPeekTimer=0;
+function railPeek(on){
+  const sb=document.querySelector('.sidebar'); if(sb) sb.classList.toggle('peek', !!on);
+}
 function bindRailHover(){
-  document.querySelectorAll('.rail-item').forEach(r=>{ r.onmouseenter=()=>previewSection(r.dataset.sec); });
-  const sb=document.querySelector('.sidebar'); if(sb) sb.onmouseleave=restoreSection;
+  const sb=document.querySelector('.sidebar');
+  document.querySelectorAll('.rail-item').forEach(r=>{
+    r.onmouseenter=()=>{
+      clearTimeout(_railPeekTimer);
+      if(sb?.classList.contains('peek')){ previewSection(r.dataset.sec); return; }
+      _railPeekTimer=setTimeout(()=>{ previewSection(r.dataset.sec); railPeek(true); },150);
+    };
+    r.onmouseleave=()=>{ if(!sb?.classList.contains('peek')) clearTimeout(_railPeekTimer); };
+  });
+  if(sb) sb.onmouseleave=()=>{ clearTimeout(_railPeekTimer); railPeek(false); restoreSection(); };
 }
 
 // ── 子選單面板:預設 hover 浮出;可釘選常駐 ──
