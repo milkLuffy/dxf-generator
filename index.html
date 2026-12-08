@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.08.7"/>
+<meta name="sc-version" content="2026.12.08.8"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -22375,6 +22375,7 @@ function renderCompActions() {
       '<span class="insp-sel-stat">已勾選 <b id="mat-batch-count">'+zoneMatChecked.size+'</b> 支</span>'+
       '<input type="date" id="mat-batch-date" class="dash-date" value="'+today+'" title="進料日期">'+
       '<button class="btn-sm btn-nonco-on" onclick="applyMatBatch()">✓ 套用進料日期</button>'+
+      '<button class="btn-sm btn-export" onclick="applyMatRedate()" title="把勾選構件「已登記」的進料日期全部改成左邊選的日期(支數不變)">✎ 已進料改成此日期</button>'+
       '<button class="btn-sm btn-export" style="color:var(--danger)" onclick="applyMatDelete()">🗑 刪除勾選的進料</button>'+
       '<button class="btn-sm btn-export" onclick="toggleMatMode()">✕ 結束選擇</button>'+expandBtn;
     return;
@@ -22492,6 +22493,15 @@ async function reconcileReceipts(target) {
     const chunk = delIds.slice(i, i + 80).join(',');
     await sbFetch('/rest/v1/material_receipts?id=in.(' + chunk + ')', { method: 'DELETE' });
   }
+  // 同一筆(id 相同)但日期/支數/備註不同 → 改回去(批次改日期的復原)
+  const curById = new Map(curRows.filter(r => r.id != null).map(r => [r.id, r]));
+  for (const t of tgtRows) {
+    const c = (t.id != null) ? curById.get(t.id) : null;
+    if (!c) continue;
+    if (String(c.date) !== String(t.date) || (parseInt(c.qty)||0) !== (parseInt(t.qty)||0) || String(c.note||'') !== String(t.note||'')) {
+      await sbFetch('/rest/v1/material_receipts?id=eq.' + t.id, { method: 'PATCH', body: JSON.stringify({ date: t.date, qty: t.qty, note: (t.note == null ? null : t.note) }) });
+    }
+  }
   let inserted = [];
   if (toInsert.length) {
     const payload = toInsert.map(r => ({ proj_num: r.proj_num || '', zone_id: parseInt(currentZoneId), part_no: r.part_no, date: r.date, qty: r.qty, note: (r.note == null ? null : r.note) }));
@@ -22583,6 +22593,32 @@ async function applyMatBatch() {
   zoneMatChecked = new Set();
   zoneMatQty = {};
   zoneMatMode = false;          // 套用後自動關閉進料選擇模式
+  renderCompTable();
+  renderCompActions();
+}
+// 把勾選構件已登記的進料紀錄日期,全部改成選擇的日期(支數不變;用來修正打錯的日期)
+async function applyMatRedate() {
+  const dEl = document.getElementById('mat-batch-date');
+  const date = dEl ? dEl.value : '';
+  if (!date) { alert('請先選擇要改成的進料日期'); return; }
+  if (!zoneMatChecked.size) { alert('請先勾選要改日期的構件'); return; }
+  const rows = [];
+  zoneMatChecked.forEach(p => (zoneReceipts[p]||[]).forEach(r => { if (r.id != null && String(r.date||'').slice(0,10) !== date) rows.push(r); }));
+  const withData = Array.from(zoneMatChecked).filter(p => (zoneReceipts[p]||[]).length);
+  if (!withData.length) { alert('勾選的構件都沒有進料紀錄'); return; }
+  if (!rows.length) { alert('勾選構件的進料日期已經都是 '+date); return; }
+  const multi = withData.filter(p => new Set((zoneReceipts[p]||[]).map(r => String(r.date||'').slice(0,10))).size > 1).length;
+  if (!await uiConfirm('確定把 '+withData.length+' 支構件的進料日期改成 '+date+'?'+(multi?('\n(其中 '+multi+' 支有多個進料日期,會全部改成同一天)'):''))) return;
+  zonePushUndo();
+  let ok = 0, fail = 0;
+  for (let i = 0; i < rows.length; i += 80) {
+    const chunk = rows.slice(i, i + 80);
+    const res = await sbFetch('/rest/v1/material_receipts?id=in.(' + chunk.map(r => r.id).join(',') + ')', {method:'PATCH', body: JSON.stringify({ date })});
+    if (res.ok) { chunk.forEach(r => { r.date = date; }); ok += chunk.length; } else fail += chunk.length;
+  }
+  if (!ok) zoneExtUndoStack.pop();
+  alert(fail ? ('已改 '+ok+' 筆,失敗 '+fail+' 筆') : ('已把 '+withData.length+' 支構件的進料日期改成 '+date));
+  zoneMatChecked = new Set(); zoneMatQty = {};
   renderCompTable();
   renderCompActions();
 }
