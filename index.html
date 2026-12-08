@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.08.1"/>
+<meta name="sc-version" content="2026.12.08.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2167,6 +2167,10 @@ body.lc-dragging *{cursor:grabbing!important}
 .layout-multi-empty{grid-column:1/-1;padding:22px;text-align:center;color:var(--text3)}
 .layout-multi-text{min-height:150px;resize:vertical;line-height:1.7;font-family:var(--mono)}
 .layout-multi-help{margin-top:7px;color:var(--text3);font-size:11px;line-height:1.6}
+.layout-multi-foot{display:flex;align-items:flex-start;gap:10px}
+.layout-multi-foot .layout-multi-help{flex:1;min-width:0}
+.layout-multi-all{flex:none;margin-top:5px;padding:5px 12px;border:1px solid var(--border-hi);border-radius:7px;background:var(--bg2);color:var(--accent2);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.layout-multi-all:hover{border-color:var(--accent2)}
 @media(max-width:600px){.layout-multi-grid{grid-template-columns:1fr}.layout-multi-parts{grid-template-columns:1fr 1fr}}
 .dedup-list{max-height:46vh;overflow:auto;border:1px solid var(--border);border-radius:var(--rad);padding:6px}
 .dedup-grp{padding:6px 4px;border-bottom:1px dashed var(--border)}
@@ -30481,7 +30485,8 @@ async function layoutMultiOpen() {
       '<div id="layout-multi-check-panel">' +
         '<label class="layout-multi-label" style="margin-bottom:10px">工程區<select class="input-modal-field" id="layout-multi-zone" onchange="layoutMultiRenderParts()"><option value="">— 先選擇工程 —</option></select></label>' +
         '<div class="layout-multi-parts" id="layout-multi-parts"><div class="layout-multi-empty">請先選擇工程與工程區</div></div>' +
-        '<div class="layout-multi-help" id="layout-multi-count">只列出尚有未上線數量的構件，可多重勾選。</div>' +
+        '<div class="layout-multi-foot"><div class="layout-multi-help" id="layout-multi-count">只列出尚有未上線數量的構件，可多重勾選。</div>' +
+          '<button type="button" class="layout-multi-all" id="layout-multi-all" onclick="layoutMultiToggleAll()" style="display:none">全選</button></div>' +
       '</div>' +
       '<div id="layout-multi-text-panel" style="display:none">' +
         '<textarea class="input-modal-field layout-multi-text" id="layout-multi-text" placeholder="例如：D13Y12 D13Y10、D15Y03.D13Y01&#10;同一支要 2 支：D13Y12*2 或 D13Y12-2"></textarea>' +
@@ -30543,18 +30548,35 @@ function layoutMultiRenderParts() {
   if (!proj || !zone) {
     box.innerHTML = '<div class="layout-multi-empty">請先選擇工程與工程區</div>';
     document.getElementById('layout-multi-count').textContent = '只列出尚有未上線數量的構件，可多重勾選。';
+    layoutMultiAllSync();
     return;
   }
   const parts = layoutMultiAvailable(proj, zone);
   // 還能上線超過 1 支的,勾選框旁邊多一個數量選單(上限 = BOM 數量 − 已上線);改數量會自動勾起來
   box.innerHTML = parts.length ? parts.map(c =>
-    '<label class="layout-multi-part"><input type="checkbox" name="layout-multi-part" value="'+esc(c.part_no)+'" onchange="this.closest(\'label\').classList.toggle(\'on\',this.checked)"><span class="lm-pn">'+esc(c.part_no)+'</span>'
-    + (c._remain > 1 ? '<select class="lm-qty" title="這次上線幾支(剩 '+c._remain+' 支可上線)" onclick="event.stopPropagation()" onchange="const cb=this.closest(\'label\').querySelector(\'input\');cb.checked=true;this.closest(\'label\').classList.add(\'on\')">'
+    '<label class="layout-multi-part"><input type="checkbox" name="layout-multi-part" value="'+esc(c.part_no)+'" onchange="this.closest(\'label\').classList.toggle(\'on\',this.checked);layoutMultiAllSync()"><span class="lm-pn">'+esc(c.part_no)+'</span>'
+    + (c._remain > 1 ? '<select class="lm-qty" title="這次上線幾支(剩 '+c._remain+' 支可上線)" onclick="event.stopPropagation()" onchange="const cb=this.closest(\'label\').querySelector(\'input\');cb.checked=true;this.closest(\'label\').classList.add(\'on\');layoutMultiAllSync()">'
         + Array.from({length:c._remain}, (_, j) => '<option value="'+(j+1)+'">×'+(j+1)+'</option>').join('') + '</select>' : '')
     + '</label>'
   ).join('') : '<div class="layout-multi-empty">此工程區沒有未上線構件</div>';
   const multiN = parts.filter(c => c._remain > 1).length;
   document.getElementById('layout-multi-count').textContent = '共 ' + parts.length + ' 個未上線構件，可多重勾選。' + (multiN ? '有「×1」選單的是還能上線多支,選要上線幾支。' : '');
+  layoutMultiAllSync();
+}
+
+// 勾選構件:全選/取消全選(全部都勾了才顯示「取消全選」;沒有構件時不顯示)
+function layoutMultiAllSync() {
+  const btn = document.getElementById('layout-multi-all'); if (!btn) return;
+  const boxes = [...document.querySelectorAll('input[name="layout-multi-part"]')];
+  btn.style.display = boxes.length ? '' : 'none';
+  const all = boxes.length && boxes.every(x => x.checked);
+  btn.textContent = all ? '取消全選' : '全選';
+}
+function layoutMultiToggleAll() {
+  const boxes = [...document.querySelectorAll('input[name="layout-multi-part"]')];
+  const on = !(boxes.length && boxes.every(x => x.checked));
+  boxes.forEach(x => { x.checked = on; x.closest('label')?.classList.toggle('on', on); });
+  layoutMultiAllSync();
 }
 
 function layoutMultiParse(text) {
