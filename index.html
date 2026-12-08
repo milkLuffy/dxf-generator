@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.08.4"/>
+<meta name="sc-version" content="2026.12.08.5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -212,6 +212,13 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .nav-panel-mbn{display:none}
 @media(max-width:768px){.nav-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.nav-panel-mbn{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid var(--nav-border);border-radius:999px;background:transparent;color:var(--nav-text);font-size:12px;cursor:pointer;white-space:nowrap}.nav-panel-mbn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}}
 .favorite-order-actions{display:flex;gap:3px;margin-left:auto;flex:none}
+/* 常用功能:按住右邊的握把拖曳排序(電腦滑鼠、手機手指都可以) */
+.favorite-drag{flex:none;margin-left:auto;width:34px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:6px;color:var(--text3);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.favorite-drag:hover{background:var(--bg2);color:var(--text)}
+.favorite-drag svg{width:18px;height:18px;fill:currentColor;stroke:none}
+.favorite-picker.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
+.favorite-picker.dragging .favorite-drag{cursor:grabbing}
+.favorite-choice.drag-on{position:relative;z-index:2;border-color:var(--accent2);background:var(--bg2);box-shadow:0 6px 18px rgba(0,0,0,.35);opacity:.95}
 .favorite-order-btn{width:25px;height:25px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);color:var(--text3);cursor:pointer;font-size:12px;line-height:1}
 .favorite-order-btn:hover{border-color:var(--accent2);color:var(--text)}
 .sidebar-default-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -16117,12 +16124,59 @@ function openFavoriteSettings(){
   const options=[...favs.map(k=>byKey.get(k)).filter(Boolean),...visible.filter(pm=>!favs.includes(pm.k))];
   picker.innerHTML=options.map(pm=>{
     const source=document.getElementById('nav-'+pm.k), icon=source?.querySelector('.nav-icon')?.innerHTML||'☆';
-    return '<div class="favorite-choice"><input id="favorite-check-'+pm.k+'" type="checkbox" value="'+pm.k+'" '+(favs.includes(pm.k)?'checked':'')+' onchange="favoriteMbnTags()"><span class="nav-icon">'+icon+'</span><label class="favorite-choice-label" for="favorite-check-'+pm.k+'">'+pm.label+'</label><span class="favorite-mbn-tag" hidden>手機下方</span><span class="favorite-order-actions"><button type="button" class="favorite-order-btn" onclick="moveFavoriteChoice(this,-1)" title="往上移" aria-label="'+pm.label+'往上移">↑</button><button type="button" class="favorite-order-btn" onclick="moveFavoriteChoice(this,1)" title="往下移" aria-label="'+pm.label+'往下移">↓</button></span></div>';
+    return '<div class="favorite-choice"><input id="favorite-check-'+pm.k+'" type="checkbox" value="'+pm.k+'" '+(favs.includes(pm.k)?'checked':'')+' onchange="favoriteMbnTags()"><span class="nav-icon">'+icon+'</span><label class="favorite-choice-label" for="favorite-check-'+pm.k+'">'+pm.label+'</label><span class="favorite-mbn-tag" hidden>手機下方</span><span class="favorite-drag" title="按住拖曳調整順序" aria-label="'+pm.label+'：拖曳調整順序"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span></div>';
   }).join('');
   const panel=prefs.panel||((!currentUser?.isAdmin)?'expanded':'collapsed');
   const radio=document.querySelector('input[name="sidebar-default"][value="'+panel+'"]'); if(radio)radio.checked=true;
   favoriteMbnTags();
+  picker.onpointerdown=favDragStart;
   openModal('favorite-settings-modal');
+}
+// 拖曳排序:按住握把上下拖,經過的列即時讓位;拖到清單上下緣會自動捲動。用 pointer 事件,滑鼠和手機觸控同一套。
+let _favDrag=null;
+function favDragStart(e){
+  const h=e.target.closest('.favorite-drag'); if(!h) return;
+  const picker=document.getElementById('favorite-picker'), row=h.closest('.favorite-choice'); if(!picker||!row) return;
+  e.preventDefault();
+  if(_favDrag) favDragEnd();
+  // 監聽整個頁面(不用 setPointerCapture):拖動中會把這一列搬位置,元素一離開 DOM 就會失去 capture,放開的事件就收不到
+  _favDrag={h, row, picker, y:e.clientY, raf:0, id:e.pointerId};
+  row.classList.add('drag-on'); picker.classList.add('dragging');
+  document.addEventListener('pointermove',favDragMove,{passive:false});
+  document.addEventListener('pointerup',favDragEnd);
+  document.addEventListener('pointercancel',favDragEnd);
+  const tick=()=>{   // 靠近清單上下緣時持續捲動
+    if(!_favDrag) return;
+    const r=picker.getBoundingClientRect(), y=_favDrag.y, edge=40;
+    let dy=0; if(y<r.top+edge) dy=-Math.ceil((r.top+edge-y)/4); else if(y>r.bottom-edge) dy=Math.ceil((y-(r.bottom-edge))/4);
+    if(dy){ const before=picker.scrollTop; picker.scrollTop+=Math.max(-14,Math.min(14,dy)); if(picker.scrollTop!==before) favDragPlace(); }
+    _favDrag.raf=requestAnimationFrame(tick);
+  };
+  _favDrag.raf=requestAnimationFrame(tick);
+}
+function favDragMove(ev){
+  if(!_favDrag||ev.pointerId!==_favDrag.id) return;
+  ev.preventDefault();   // 手機:拖曳時不要捲動整頁
+  _favDrag.y=ev.clientY; favDragPlace();
+}
+function favDragPlace(){
+  const d=_favDrag; if(!d) return;
+  const rows=[...d.picker.querySelectorAll('.favorite-choice')].filter(r=>r!==d.row);
+  const next=rows.find(r=>{ const b=r.getBoundingClientRect(); return d.y<b.top+b.height/2; })||null;
+  if(next===d.row.nextElementSibling) return;
+  if(!next&&d.row===d.picker.lastElementChild) return;
+  d.picker.insertBefore(d.row,next);
+  favoriteMbnTags();
+}
+function favDragEnd(){
+  const d=_favDrag; if(!d) return;
+  cancelAnimationFrame(d.raf);
+  d.row.classList.remove('drag-on'); d.picker.classList.remove('dragging');
+  document.removeEventListener('pointermove',favDragMove);
+  document.removeEventListener('pointerup',favDragEnd);
+  document.removeEventListener('pointercancel',favDragEnd);
+  _favDrag=null;
+  favoriteMbnTags();
 }
 // 設定視窗:標出會放在手機下方的(打勾的前 5 個,沒權限的已經不在清單裡)
 function favoriteMbnTags(){
