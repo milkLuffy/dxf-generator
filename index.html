@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.08.2"/>
+<meta name="sc-version" content="2026.12.08.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -39202,6 +39202,36 @@ let _attSaveTimer=null,_attSaving=false,_attSaveAgain=false;
 function attScheduleSave(){ clearTimeout(_attSaveTimer); _attSaveTimer=setTimeout(attAutoSaveDay,350); }
 function attSaveNow(){ clearTimeout(_attSaveTimer); attAutoSaveDay(); }   // 即時:離開儲存格立刻寫入
 let _attLoaded=null;   // {date, names:Set}:畫面載入(或上次存檔)時資料庫已有的人
+// 出勤回報存檔:只寫有變動的人(2026-12-08)
+// 以前是「刪掉當天全部 → 整批寫回」,每改一格操作紀錄就多一筆刪除,改得多會被異常警示當成大量刪除,
+// 兩個人同時編同一天也會互相蓋掉。現在跟資料庫目前的資料比對:
+//   新增/有改 → upsert(work_date+staff_name 唯一);畫面上清空(資料庫有、這次 recs 沒有)→ 只刪那幾個人。
+const ATT_CMP_FIELDS=['category','team','work_hours','ot_hours','night_hours','bento','leave_type','leave_hours','note'];
+function attRecSame(a,b){
+  return ATT_CMP_FIELDS.every(f=>{
+    const x=a[f], y=b[f];
+    if(/hours$|^bento$/.test(f)) return (+x||0)===(+y||0);
+    return String(x==null?'':x)===String(y==null?'':y);
+  });
+}
+async function attWriteDayDiff(date, recs, dbRows){
+  const db=new Map((dbRows||[]).map(x=>[x.staff_name,x]));
+  const keep=new Set(recs.map(r=>r.staff_name));
+  const ups=recs.filter(r=>{ const o=db.get(r.staff_name); return !o||!attRecSame(r,o); });
+  const dels=[...db.keys()].filter(n=>!keep.has(n));
+  let ok=true;
+  if(ups.length){
+    const r=await sbFetch('/rest/v1/att_report?on_conflict=work_date,staff_name',{method:'POST',
+      headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(ups)});
+    ok=ok&&r.ok;
+  }
+  if(dels.length){
+    const q=dels.map(n=>'"'+String(n).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"').join(',');
+    const r=await sbFetch('/rest/v1/att_report?work_date=eq.'+date+'&staff_name=in.('+encodeURIComponent(q)+')',{method:'DELETE',headers:{'Prefer':'return=minimal'}});
+    ok=ok&&r.ok;
+  }
+  return {ok, ups:ups.length, dels:dels.length};
+}
 async function attAutoSaveDay(){
   if(_attSaving){ _attSaveAgain=true; return; }
   const date=document.getElementById('att-date').value; if(!date) return;
@@ -39216,25 +39246,24 @@ async function attAutoSaveDay(){
         work_hours:r.work||0, ot_hours:r.ot||0, night_hours:0, bento:r.bento||0,
         leave_type:r.leave_type||null, leave_hours:r.leave_hours||0, note:r.note||null});
     });
+    // 資料庫目前這天的資料:用來比對只存有變動的人,也用來找打卡後才自動新增的人
+    const cur=await sbFetchAll('/rest/v1/att_report?select=*&work_date=eq.'+date);
+    if(!cur.ok){ if(hint) hint.textContent='⚠️ 自動儲存失敗，請確認網路後再改一次'; return; }
+    const dbRows=Array.isArray(cur.data)?cur.data:[];
     // 打卡後由資料庫自動新增的人(畫面打開時還沒有):這張畫面上是空的 → 保留資料庫那筆並補到畫面上
     const added=[];
     if(_attLoaded && _attLoaded.date===date){
-      try{
-        const cur=await sbFetchAll('/rest/v1/att_report?select=*&work_date=eq.'+date);
         const onScreen=new Set(recs.map(r=>r.staff_name));
-        (Array.isArray(cur.data)?cur.data:[]).forEach(x=>{
+        dbRows.forEach(x=>{
           if(_attLoaded.names.has(x.staff_name)||onScreen.has(x.staff_name)) return;
           const rec={work_date:date, staff_name:x.staff_name, category:x.category, team:x.team,
             work_hours:+x.work_hours||0, ot_hours:+x.ot_hours||0, night_hours:+x.night_hours||0, bento:+x.bento||0,
             leave_type:x.leave_type||null, leave_hours:+x.leave_hours||0, note:x.note||null};
           recs.push(rec); added.push(rec); onScreen.add(x.staff_name);
         });
-      }catch(_){}
     }
-    const del=await sbFetch(`/rest/v1/att_report?work_date=eq.${date}`,{method:'DELETE',headers:{'Prefer':'return=minimal'}});
-    let ins={ok:true};
-    if(recs.length) ins=await sbFetch('/rest/v1/att_report',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify(recs)});
-    if(del.ok && ins.ok){
+    const w=await attWriteDayDiff(date, recs, dbRows);
+    if(w.ok){
       if(hint) hint.textContent='✓ 已自動儲存（'+date+'）';
       // 同步本地月資料，刷新 KPI／每日總計，但不重繪輸入表(保留焦點)
       attMonthData = (Array.isArray(attMonthData)?attMonthData:[]).filter(r=>r.work_date!==date).concat(recs);
@@ -40062,10 +40091,9 @@ async function attSaveDay(){
       leave_type:r.leave_type||null, leave_hours:r.leave_hours||0, note:r.note||null});
   });
   const hint=document.getElementById('att-save-hint'); hint.textContent='儲存中…';
-  const del=await sbFetch(`/rest/v1/att_report?work_date=eq.${date}`,{method:'DELETE',headers:{'Prefer':'return=minimal'}});
-  let ins={ok:true};
-  if(recs.length) ins=await sbFetch('/rest/v1/att_report',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify(recs)});
-  if(del.ok && ins.ok){ hint.textContent='✅ 已儲存 '+recs.length+' 筆（'+date+'）'; }
+  const cur=await sbFetchAll('/rest/v1/att_report?select=*&work_date=eq.'+date);
+  const w=cur.ok?await attWriteDayDiff(date, recs, Array.isArray(cur.data)?cur.data:[]):{ok:false};
+  if(w.ok){ hint.textContent='✅ 已儲存 '+recs.length+' 筆（'+date+'）'; }
   else { hint.textContent='⚠️ 儲存失敗，請確認 att_report 資料表已建立'; }
   await attendanceLoadMonth();
 }
