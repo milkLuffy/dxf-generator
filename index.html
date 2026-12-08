@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.08.5"/>
+<meta name="sc-version" content="2026.12.08.6"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -29479,7 +29479,7 @@ function specLength(spec) {
 }
 
 let layoutRefLoaded = false;   // 參考資料(每日產量鍵、BOM/元件/工程區)是否已載入;切走再回來沿用,不重抓
-let layoutLoading = false, layoutRefBg = null;
+let layoutLoading = false, layoutRefBg = null, layoutBOMReady = false;   // layoutBOMReady:BOM 支數抓回來了沒(背景載入,還沒好之前數量選單不能判斷剩幾支)
 async function layoutInit() {
   layoutLoading = true;
   // 重抓前先把尚未寫入的編輯送出並等它落地,否則下方 sbFetchAll 抓回的舊資料
@@ -29497,7 +29497,7 @@ async function layoutInit() {
   // 改在背景抓 —— 原本全部等完才畫,手機第一次進頁要等很久、配置圖一直「床位資料載入中」。
   if (!layoutRefLoaded) {
     jobs.push(layoutLoadDailyOutputKeys());
-    if (!layoutRefBg) layoutRefBg = Promise.all([layoutLoadBOM(), layoutLoadOnlineKeys()]).catch(e => console.warn('layout ref', e)).finally(() => { layoutRefBg = null; });
+    if (!layoutRefBg) layoutRefBg = Promise.all([layoutLoadBOM(), layoutLoadOnlineKeys()]).catch(e => console.warn('layout ref', e)).finally(() => { layoutRefBg = null; layoutRefreshQtySelects(); });
   }
   jobs.push(layoutLoadPreInspKeys());   // 預報構件鍵每次都重抓(表極小),補報後狀態即時回落
   const [r, shippedCount] = await Promise.all(jobs);
@@ -29582,6 +29582,7 @@ async function layoutLoadBOM() {
   if (Array.isArray(zr.data)) {
     zr.data.forEach(z => { layoutZoneMap[z.id] = {code: z.zone_code, pid: z.project_id, status: z.status || ''}; });
   }
+  layoutBOMReady = false;
   layoutBOMCache = [];
   const projById = {};
   (allBOM||[]).forEach(p => { projById[p.id] = p; });   // 先建索引,避免每個構件都 find 一次整份工程清單
@@ -29600,6 +29601,7 @@ async function layoutLoadBOM() {
     const k = layoutDailyKey(c._proj_num, c.part_no);
     layoutBOMQtyMap[k] = (layoutBOMQtyMap[k] || 0) + (parseInt(c.qty) || 0);
   });
+  layoutBOMReady = true;
   console.log('BOM cache loaded:', layoutBOMCache.length, 'components');
 }
 
@@ -29756,20 +29758,32 @@ function layoutQtySelect(i) {
     // no part yet - just show 1
     return '<select onchange="layoutEdit('+i+',\'qty\',parseInt(this.value))" style="width:56px"><option value="1"'+(row.qty==1?' selected':'')+'>1</option></select>';
   }
+  const cur = parseInt(row.qty) || 1;
+  // BOM 還在背景載入(剛打開進度表)→ 先照存的數量顯示,載完 layoutRefreshQtySelects 會換成正確的選單。
+  // 以前這時 BOM 支數是 0,剩餘 0 → 整欄顯示紅色 0,要重新整理才恢復。
+  if (!layoutBOMReady) return '<select data-lq="'+i+'" disabled title="BOM 數量載入中" style="width:56px"><option>'+cur+'</option></select>';
   const bomQty = layoutBOMQty(row.proj_num, row.part_no);
   const used = layoutOtherUsed(i);
   const remaining = Math.max(0, bomQty - used);
-  const cur = parseInt(row.qty) || 1;
   // selectable max = remaining (this row's own qty already excluded from used)
   const maxSel = remaining;
   if (maxSel <= 0) {
-    return '<select disabled style="width:56px;color:var(--danger)"><option>0</option></select>';
+    return '<select data-lq="'+i+'" disabled style="width:56px;color:var(--danger)"><option>0</option></select>';
   }
   let opts = '';
   for (let q = 1; q <= maxSel; q++) {
     opts += '<option value="'+q+'"'+(cur===q?' selected':'')+'>'+q+'</option>';
   }
-  return '<select onchange="layoutQtyChange('+i+',this.value)" style="width:56px">'+opts+'</select>';
+  return '<select data-lq="'+i+'" onchange="layoutQtyChange('+i+',this.value)" style="width:56px">'+opts+'</select>';
+}
+// BOM 背景載入完成後,只重畫畫面上的數量選單(不重畫整張表,正在打字的格子不會被打斷)
+function layoutRefreshQtySelects() {
+  document.querySelectorAll('select[data-lq]').forEach(el => {
+    if (el === document.activeElement) return;
+    const i = +el.dataset.lq; if (!layoutRows[i]) return;
+    const t = document.createElement('div'); t.innerHTML = layoutQtySelect(i);
+    const n = t.firstElementChild; if (n) el.replaceWith(n);
+  });
 }
 
 function layoutQtyChange(i, val) {
