@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.09.1"/>
+<meta name="sc-version" content="2026.12.09.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -41532,6 +41532,24 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     });
     return got?sheet:null;
   }
+  // 公斤/支數一律跟著構件總表(更新 BOM、勾非本公司製作後,下次打開計價就自動更新;
+  // 非本公司製作的構件在 pricingLoadProject 統計時已扣除)。已議價唯讀的工程不動。
+  function syncHeaderFromComponents(g,st){
+    var a=g.auto||{}, h=st.header||(st.header={}), keys=[];
+    if(g.multi) (g.sides||[]).forEach(function(sd){ keys.push(sd.hkg,sd.hcnt); });
+    else if(g.cat==='col') keys=['kg','cnt'];
+    else keys=['kgBg','cntBg','kgSb','cntSb'];
+    var changed=0;
+    keys.forEach(function(k){
+      if(a[k]==null) return;
+      var nv=round2(a[k]);
+      if(Math.abs(num(h[k])-nv)>0.005){ h[k]=nv||''; changed++; }
+    });
+    if(changed){
+      setTimeout(function(){ scheduleSync(); markSaved('✓ 公斤／支數已依構件總表更新'); },400);
+    }
+    return changed;
+  }
   function loadSheet(g){
     var saved=null;
     // 雲端那份是唯一的正本(換電腦、換瀏覽器都讀得到);本機只在雲端沒有時當備援,
@@ -41560,9 +41578,11 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
         });
         if(!PR_VIEW_ONLY){ ensureImportedRows(g,saved.items,true); fillImportedQty(g,saved.items); }
       }
+      if(!PR_VIEW_ONLY) syncHeaderFromComponents(g,saved);
       return saved;
     }
     var inherited=inheritFromSingles(g);
+    if(inherited && !PR_VIEW_ONLY) syncHeaderFromComponents(g,inherited);
     return inherited || blankSheet(g);
   }
   // ── 雲端讀寫 ────────────────────────────────────────────────
