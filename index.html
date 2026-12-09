@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.09.4"/>
+<meta name="sc-version" content="2026.12.09.5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -6698,7 +6698,7 @@ window.normalizeFullWidth=function(value){
           <div id="output-price-sheet"><div class="empty-state">載入中...</div></div>
         </div>
         <div style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-top:10px;line-height:1.7">
-          ※ 防呆:預設為「唯讀」不可修改,需按上方「✏️ 編輯」才能輸入,避免誤觸資料;改完按「儲存全部」。<br>
+          ※ 防呆:預設為「唯讀」不可修改,需按上方「✏️ 編輯」才能輸入,避免誤觸資料;改完停手約 1 秒會自動儲存(也可按「儲存全部」)。<br>
           ※ 工程編號 / 工程區 / 加工代號 / 副號 由 BOM 自動帶入,不可編輯。<br>
           ※ 單價、水電單價、水電重量(kg)以千分位顯示;水電重量(t)=水電重量(kg)÷1000(四捨五入至小數點 2 位,自動計算)。<br>
           ※ 議價篩選:單價、以及(有水電時)水電單價只要其中一個沒有數字,即視為「未議價」(整列淡紅底);點工計價/文字備註視為已定價。可用上方「全部/已議價/未議價」切換。<br>
@@ -43888,20 +43888,20 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     if(!rows[i]) return;
     if(on){ rows[i].price_note = rows[i].price_note || '點工計價'; rows[i].unit_price=null; }
     else  { rows[i].price_note=''; }
-    dirty[rows[i].zid]=true; setSaved('尚有未儲存的變更…','var(--text3)');
+    outputMarkDirty(rows[i].zid);
     outputRenderPrice();
   };
 
   window.outputCell=function(i,field,val){
     if(!rows[i]) return;
     rows[i][field]=num(val);
-    dirty[rows[i].zid]=true; setSaved('尚有未儲存的變更…','var(--text3)');
+    outputMarkDirty(rows[i].zid);
     if(field==='util_weight_kg'){ var t=document.getElementById('ov-ton-'+i); if(t) t.textContent=ton(rows[i].util_weight_kg)||''; }
   };
   window.outputCellText=function(i,field,val){
     if(!rows[i]) return;
     rows[i][field]=val;
-    dirty[rows[i].zid]=true; setSaved('尚有未儲存的變更…','var(--text3)');
+    outputMarkDirty(rows[i].zid);
   };
   window.outputBlur=function(el,i,field){
     if(!rows[i]) return;
@@ -43911,14 +43911,31 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     if(!rows[i]) return;
     if(on){ rows[i].util_weight_kg=0; if(rows[i].util_price==null) rows[i].util_price=0; }
     else  { rows[i].util_weight_kg=null; rows[i].util_proc_code=''; rows[i].util_price=null; }   // 改為無水電:代號與單價一起清掉
-    dirty[rows[i].zid]=true; setSaved('尚有未儲存的變更…','var(--text3)');
+    outputMarkDirty(rows[i].zid);
     outputRenderPrice();
   };
 
-  window.outputSave=async function(){
+  // 自動儲存:改完停手 1.2 秒就存(不用再按「儲存全部」);離開頁面/切到背景時立刻存
+  var ovAutoT=0, ovSaving=false;
+  function outputMarkDirty(zid){
+    dirty[zid]=(typeof dirty[zid]==='number'?dirty[zid]:0)+1;   // 版本號:存檔途中又改過的不會被當成已存
+    setSaved('自動儲存中…','var(--text3)');
+    clearTimeout(ovAutoT);
+    ovAutoT=setTimeout(function(){ outputSave(true); },1200);
+  }
+  function outputFlushSoon(){ if(Object.keys(dirty).length){ clearTimeout(ovAutoT); outputSave(true); } }
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden') outputFlushSoon(); });
+  window.addEventListener('pagehide',outputFlushSoon);
+  window.addEventListener('beforeunload',function(e){ if(Object.keys(dirty).length){ outputFlushSoon(); e.preventDefault(); e.returnValue=''; } });
+  window.outputSave=async function(auto){
+    auto=auto===true;
+    clearTimeout(ovAutoT);
+    while(ovSaving) await new Promise(function(r){ setTimeout(r,100); });   // 前一次還在存 → 等它存完再存剩下的
     var pending=rows.filter(function(r){ return dirty[r.zid]; });
-    if(!pending.length){ setSaved('沒有變更需要儲存','var(--text3)'); return; }
-    var btn=document.getElementById('output-save-btn'); var old=btn.textContent; btn.disabled=true; btn.textContent='儲存中...';
+    if(!pending.length){ if(!auto) setSaved('沒有變更需要儲存','var(--text3)'); return; }
+    ovSaving=true;
+    var ver={}; pending.forEach(function(r){ ver[r.zid]=dirty[r.zid]; });
+    var btn=document.getElementById('output-save-btn'); var old=btn?btn.textContent:''; if(btn){ btn.disabled=true; btn.textContent='儲存中...'; }
     var ok=0, fail=0;
     for(var i=0;i<pending.length;i++){
       var row=pending[i];
@@ -43930,12 +43947,17 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
                     util_weight_kg: row.util_weight_kg,
                     util_proc_code: ((row.util_proc_code||'').trim()||null) };
       var r=await sbFetch('/rest/v1/zones?id=eq.'+row.zid, {method:'PATCH', headers:{'Prefer':'return=minimal'}, body:JSON.stringify(payload)});
-      if(r.ok){ ok++; delete dirty[row.zid]; } else { fail++; }
+      if(r.ok){ ok++; if(dirty[row.zid]===ver[row.zid]) delete dirty[row.zid]; } else { fail++; }
     }
-    btn.disabled=false; btn.textContent=old;
+    if(btn){ btn.disabled=false; btn.textContent=old; }
+    ovSaving=false;
+    var t=new Date(), hhmm=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
     if(fail) setSaved('已儲存 '+ok+' 筆,'+fail+' 筆失敗(請確認資料庫欄位已新增)','var(--danger)');
-    else     setSaved('已全部儲存('+ok+' 筆) ✓','var(--success)');
-    outputRenderPrice();
+    else     setSaved('✓ 已自動儲存 '+hhmm,'var(--success)');
+    // 自動存檔時使用者可能正在打下一格,不重畫表格以免游標跳掉
+    var ae=document.activeElement, typing=ae&&ae.closest&&ae.closest('#page-output')&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName);
+    if(!(auto&&typing)) outputRenderPrice();
+    if(!fail&&Object.keys(dirty).length){ clearTimeout(ovAutoT); ovAutoT=setTimeout(function(){ outputSave(true); },600); }   // 存檔途中又改的
   };
 })();
 </script>
