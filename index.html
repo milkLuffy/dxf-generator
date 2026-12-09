@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.09.2"/>
+<meta name="sc-version" content="2026.12.09.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -41578,11 +41578,11 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
         });
         if(!PR_VIEW_ONLY){ ensureImportedRows(g,saved.items,true); fillImportedQty(g,saved.items); }
       }
-      if(!PR_VIEW_ONLY) syncHeaderFromComponents(g,saved);
+      if(!PR_VIEW_ONLY){ syncHeaderFromComponents(g,saved); if(piSyncSheet(g,saved)) setTimeout(scheduleSync,400); }
       return saved;
     }
     var inherited=inheritFromSingles(g);
-    if(inherited && !PR_VIEW_ONLY) syncHeaderFromComponents(g,inherited);
+    if(inherited && !PR_VIEW_ONLY){ syncHeaderFromComponents(g,inherited); piSyncSheet(g,inherited); }
     return inherited || blankSheet(g);
   }
   // ── 雲端讀寫 ────────────────────────────────────────────────
@@ -42478,10 +42478,45 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
       });
       if(edit) rows+='<tr><td colspan="5"><button class="pr-addbtn" onclick="pricingItemAdd(\''+cat+'\',\''+escAttr(sec)+'\')">＋ 新增列（'+esc(sec)+'）</button></td></tr>';
     });
-    body.innerHTML='<div class="pi-note">改這裡只影響之後：新工程、「恢復表定項目」、新增列挑項目。已存過的工程計價表不會自動改價，不同的單價會標黃，可在該工程按「套用單價表價格」。'+(isCol?'':'雜項沿用小樑單價；小樑單價空白＝小樑不適用。')+(edit?'':'<br><b>目前帳號只能檢視。</b>')+'</div>'+
+    body.innerHTML='<div class="pi-note">新增項目、原本空白（不適用）的單價補上價格，未議價工程的計價表會自動帶入，數量就能輸入。已填的單價不會自動改，不同的會標黃，可在該工程按「套用單價表價格」。'+(isCol?'':'雜項沿用小樑單價；小樑單價空白＝小樑不適用。')+(edit?'':'<br><b>目前帳號只能檢視。</b>')+'</div>'+
       '<div class="pi-scroll"><table class="pi-tbl"><thead>'+head+'</thead><tbody>'+rows+'</tbody></table></div>';
   };
-  async function piAfterChange(){ piApply(); if(PROJ&&S()) pricingRender(); }
+  async function piAfterChange(){
+    piApply();
+    var g=curGroup(), st=S();
+    if(PROJ&&st){ if(!PR_VIEW_ONLY&&piSyncSheet(g,st)) scheduleSync(); pricingRender(); }
+  }
+  // 單價表改了之後,讓未議價的計價表跟上(數量、已填的單價都不動):
+  // 1) 表定項目某側原本「不適用」(單價空白→數量不能填),單價表現在有價格 → 補上單價,數量就能輸入
+  // 2) 單價表新增的項目,計價表還沒有 → 補到對應段落最後(數量 0)。柱子段落結構不同,只做第 1 項
+  function piSyncSheet(g,st){
+    if(!g||!st||!Array.isArray(st.items)) return 0;
+    var n=0, sides=g.sides||[];
+    st.items.forEach(function(it){
+      if(it.cat||it.custom||!it.name) return;
+      sides.forEach(function(side){
+        if(it[side.priceF]!=null&&it[side.priceF]!=='') return;
+        var ref=piRefPrice(g,side,it.name); if(ref==null) return;
+        it[side.priceF]=ref; if(it[side.qtyF]==null||it[side.qtyF]==='') it[side.qtyF]=0; n++;
+      });
+    });
+    if(PI_ITEMS && piCatOf(g)==='beam'){
+      var have={}; st.items.forEach(function(it){ if(!it.cat&&it.name) have[String(it.name).trim()]=1; });
+      var sec=null;
+      RAW.forEach(function(r){
+        if(r.cat){ sec=r.cat; return; }
+        var nm=String(r.name||'').trim(); if(!nm||have[nm]) return;
+        var row={name:r.name}, any=false;
+        sides.forEach(function(side){ var ref=piRefPrice(g,side,r.name); if(ref!=null){ row[side.priceF]=ref; row[side.qtyF]=0; any=true; } });
+        if(!any) return;
+        var hi=-1; for(var i=0;i<st.items.length;i++){ if(st.items[i].cat===sec){ hi=i; break; } }
+        if(hi<0){ st.items.push({cat:sec}, row); }
+        else { var at=hi+1; while(at<st.items.length&&!st.items[at].cat) at++; st.items.splice(at,0,row); }
+        have[nm]=1; n++;
+      });
+    }
+    return n;
+  }
   window.pricingItemSet=async function(id,field,val){
     var x=(PI_ITEMS||[]).find(function(r){ return r.id===id; }); if(!x) return;
     var v=val;
