@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.09.3"/>
+<meta name="sc-version" content="2026.12.09.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -41111,6 +41111,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
   function zIsSub(z){ return String(z&&z.status||'').trim()==='轉包'; }
   // ── 雲端儲存(pricing_sheets)。localStorage 仍然照寫,當作離線備援。 ──
   var REMOTE={};              // sheet_key -> data(本次載入時從 DB 抓下來的)
+  var REMOTE_AT={};          // sheet_key -> 雲端 updated_at(毫秒),舊資料沒有 _at 時用來比新舊
   var REMOTE_TABLE_OK=true;   // 尚未執行 migration 時關掉,免得每次輸入都打一次注定失敗的請求
   var SYNC_TIMER=null;        // 自動儲存(debounce)
   var SYNC_ERR=null;          // 最近一次雲端儲存失敗的原因
@@ -41374,7 +41375,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     MISC_GROUP=g;
     MISC_GROUPS[key]=g;
     PICK.misc=key;
-    if(!SHEETS[key]) SHEETS[key]=loadSheet(g);
+    if(!SHEETS[key] || sheetStale(g,SHEETS[key])) SHEETS[key]=loadSheet(g);
     if(!REMOTE[key]) scheduleSync();   // 舊資料只存在本機 → 補上傳到雲端
     return g;
   }
@@ -41401,7 +41402,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     var g={key:key,cat:'beam',label:sides.map(function(s){return s.code;}).join('.')+'大小樑',
       multi:true,dual:false,picked:picked,sides:sides,zones:zones,auto:auto,util:util};
     BEAM_GROUP=g;BEAM_GROUPS[key]=g;PICK.beam=key;
-    if(!SHEETS[key]) SHEETS[key]=loadSheet(g);
+    if(!SHEETS[key] || sheetStale(g,SHEETS[key])) SHEETS[key]=loadSheet(g);
     if(!REMOTE[key]) scheduleSync();   // 舊資料只存在本機 → 補上傳到雲端
     return g;
   }
@@ -41422,7 +41423,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     var g={key:key,cat:'col',label:sides.map(function(s){return s.code;}).join('.')+'柱',
       multi:true,dual:false,picked:picked,sides:sides,zones:zones,auto:auto,util:null};
     COL_GROUP=g;COL_GROUPS[key]=g;PICK.col=key;
-    if(!SHEETS[key]) SHEETS[key]=loadSheet(g);
+    if(!SHEETS[key] || sheetStale(g,SHEETS[key])) SHEETS[key]=loadSheet(g);
     if(!REMOTE[key]) scheduleSync();   // 舊資料只存在本機 → 補上傳到雲端
     return g;
   }
@@ -41493,6 +41494,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
       g.picked.forEach(function(pg){
         var sub=subSheetFor(g,st,pg);
         if(!sub) return;
+        sub._at=st._at;
         try{ localStorage.setItem(keyOf(singlePickKey(g.cat,pg)), JSON.stringify(sub)); }catch(e){}
       });
     }catch(e){}
@@ -41502,11 +41504,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     if(!g||!g.multi||!(g.picked&&g.picked.length>1)) return null;
     var sheet=blankSheet(g), got=false;
     g.picked.forEach(function(pg){
-      var sk=singlePickKey(g.cat,pg), raw=null;
-      if(REMOTE[sk] && Array.isArray(REMOTE[sk].items)){
-        try{ raw=JSON.parse(JSON.stringify(REMOTE[sk])); }catch(e){ raw=null; }
-      }
-      if(!raw){ try{ var t=localStorage.getItem(keyOf(sk)); if(t) raw=JSON.parse(t); }catch(e){} }
+      var sk=singlePickKey(g.cat,pg), raw=storedSheet(sk);
       if(!raw||!Array.isArray(raw.items)) return;
       got=true;
       var own=(g.sides||[]).filter(function(sd){ return sd.owner===pg.key; });
@@ -41550,14 +41548,43 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     }
     return changed;
   }
+  // ── 哪一份比較新 ──
+  // 每次存檔在計價表裡記 _at(毫秒);雲端舊資料沒有 _at 就用 updated_at。
+  // 1) 雲端/本機取較新的:打字後 1 秒內按重新整理,雲端還是舊的,本機已經存了 → 用本機並補上傳
+  // 2) 多區合算:各區單獨那份比合算那份新(例如之後只選一區改過),就用各區的拼回來,不拿舊的合算表蓋掉
+  function sheetStamp(key,obj){ return (obj&&num(obj._at)) || (obj&&obj===REMOTE[key]?num(REMOTE_AT[key]):0); }
+  function storedSheet(key){
+    var r=REMOTE[key], l=null;
+    try{ var t=localStorage.getItem(keyOf(key)); if(t) l=JSON.parse(t); }catch(e){ l=null; }
+    var rOk=r&&Array.isArray(r.items), lOk=l&&Array.isArray(l.items);
+    var rs=rOk?sheetStamp(key,r):0, ls=lOk?num(l._at):0;
+    var pick=null, fromLocal=false;
+    if(rOk&&lOk){ if(ls>rs){ pick=l; fromLocal=true; } else pick=r; }
+    else if(rOk) pick=r; else if(lOk){ pick=l; fromLocal=true; }
+    if(!pick) return null;
+    var out; try{ out=JSON.parse(JSON.stringify(pick)); }catch(e){ return null; }
+    if(!out._at) out._at=rOk&&pick===r?rs:ls;
+    if(fromLocal&&rOk) setTimeout(scheduleSync,400);   // 本機比較新 → 補上傳
+    return out;
+  }
+  function storedStamp(key){
+    var rs=(REMOTE[key]&&Array.isArray(REMOTE[key].items))?sheetStamp(key,REMOTE[key]):0, ls=0;
+    try{ var t=localStorage.getItem(keyOf(key)); if(t){ var l=JSON.parse(t); ls=num(l&&l._at); } }catch(e){}
+    return Math.max(rs,ls);
+  }
+  function newestSingleStamp(g){
+    if(!g||!g.multi||!(g.picked&&g.picked.length>1)) return 0;
+    return g.picked.reduce(function(m,pg){ return Math.max(m,storedStamp(singlePickKey(g.cat,pg))); },0);
+  }
+  // 記憶體裡這張表是不是已經被別的組合(或別台)存了更新的版本
+  function sheetStale(g,st){
+    var at=num(st&&st._at);
+    return storedStamp(g.key)>at || newestSingleStamp(g)>at;
+  }
   function loadSheet(g){
-    var saved=null;
-    // 雲端那份是唯一的正本(換電腦、換瀏覽器都讀得到);本機只在雲端沒有時當備援,
-    // 並在載入後由 scheduleSync() 自動補上傳,把舊資料搬到雲端。
-    if(REMOTE[g.key] && Array.isArray(REMOTE[g.key].items)){
-      try{ saved=JSON.parse(JSON.stringify(REMOTE[g.key])); }catch(e){ saved=null; }
-    }
-    if(!saved){ try{ var raw=localStorage.getItem(keyOf(g.key)); if(raw) saved=JSON.parse(raw); }catch(e){} }
+    var saved=storedSheet(g.key);
+    // 各區單獨那份比合算表新 → 用各區的拼回來(下面 inheritFromSingles)
+    if(saved && newestSingleStamp(g)>num(saved._at)) saved=null;
     if(saved && saved.items){
       if(g.cat==='col') saved.items=colNormalizeItems(saved.items);
       if(!saved.summary) saved.summary = g.cat==='col'?{mgmtRate:'0.1',inspRate:'',supAdd:'100'}:{admin:'1.1',cdong:'200',che:'0'};
@@ -41604,6 +41631,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     if(g&&g.multi&&g.picked&&g.picked.length>1){
       g.picked.forEach(function(pg){
         var sub=subSheetFor(g,st,pg);
+        if(sub) sub._at=st._at;
         if(sub) rows.push({project_id:pid, sheet_key:singlePickKey(g.cat,pg), data:sub, updated_at:now});
       });
     }
@@ -41674,6 +41702,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     if(PR_VIEW_ONLY) return false;                                        // 已議價唯讀檢視:連本機都不覆蓋
     if(!(PROJ&&k&&SHEETS[k])) return false;
     var storeKey=keyOf(k), json;
+    SHEETS[k]._at=Date.now();
     try{ json=JSON.stringify(SHEETS[k]); }
     catch(e){ PERSIST_ERR='計價資料無法轉成可儲存的格式（'+((e&&e.message)||e)+'）'; return false; }
     try{
@@ -41799,9 +41828,10 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
     }
     // 計價表本體(雲端正本)。表尚未建立時不擋流程,退回本機 localStorage。
     REMOTE={}; REMOTE_TABLE_OK=true; SYNC_ERR=null;
-    var shr=await sbFetch('/rest/v1/pricing_sheets?select=sheet_key,data&project_id=eq.'+pid);
+    REMOTE_AT={};
+    var shr=await sbFetch('/rest/v1/pricing_sheets?select=sheet_key,data,updated_at&project_id=eq.'+pid);
     if(shr.ok && Array.isArray(shr.data)){
-      shr.data.forEach(function(row){ if(row&&row.sheet_key) REMOTE[row.sheet_key]=row.data||null; });
+      shr.data.forEach(function(row){ if(row&&row.sheet_key){ REMOTE[row.sheet_key]=row.data||null; REMOTE_AT[row.sheet_key]=Date.parse(row.updated_at)||0; } });
     } else if(shr.status===404){
       REMOTE_TABLE_OK=false;
       SYNC_ERR='雲端的 pricing_sheets 資料表尚未建立，請先在 Supabase SQL Editor 執行 pricing_sheets_migration.sql；在那之前計價表只會存在這台電腦。';
