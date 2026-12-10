@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.09.5"/>
+<meta name="sc-version" content="2026.12.10.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -51538,12 +51538,13 @@ function cprBomZoneMap(projectNo){ return prodMemo('bomZoneMap:'+String(projectN
 function cprSpStartedProjects(){ return prodMemo('spStarted',()=>new Set((prodTrack||[]).filter(r=>['清點中','OK','送工地'].includes(String(r.status||'').trim())).map(r=>String(r.proj_no||'').trim().toUpperCase()))); }
 
 // 收圖項目：圖面類型保留，需追蹤的項目與 SP 狀態表使用相同名稱。
-const CPR_CATEGORIES=['通圖','製造圖','平面圖','水電通圖','SP','成品材 Z','X','水電 H','RCP(RH & BH)','削翼','扁鐵 FB','角鐵 L','圓管 P','方管 Q','槽鐵 U','BT(T-BAR)','板組托樑','板組BT'];
-const CPR_CATEGORY_ALIASES=Object.freeze({'水電':'水電通圖','H':'水電 H','S/P':'SP','成品材':'成品材 Z','Z':'成品材 Z','RCP':'RCP(RH & BH)','RH & BH':'RCP(RH & BH)','RH&BH':'RCP(RH & BH)'});
+const CPR_CATEGORIES=['通圖','製造圖','平面圖','水電通圖','SP','成品材','X','水電','RCP(RH & BH)','削翼','扁鐵','角鐵','圓管','方管 Q','槽鐵','BT(T-BAR)','板組托樑','板組BT'];
+// 2026-12-10 拿掉英文代號：舊名（成品材 Z、水電 H…）一律轉成新名
+const CPR_CATEGORY_ALIASES=Object.freeze({'H':'水電','水電 H':'水電','S/P':'SP','Z':'成品材','成品材 Z':'成品材','扁鐵 FB':'扁鐵','角鐵 L':'角鐵','圓管 P':'圓管','槽鐵 U':'槽鐵','RCP':'RCP(RH & BH)','RH & BH':'RCP(RH & BH)','RH&BH':'RCP(RH & BH)'});
 // 收圖與 SP 共用的顯示名稱一律取同一色號；SP 原有配色保持不變。
 const PROD_ITEM_COLOR_INDEX=Object.freeze({
-  '扁鐵 FB':0,'角鐵 L':1,'圓管 P':2,'方管 Q':3,'成品材 Z':4,'槽鐵 U':5,
-  '水電 H':0,'BT(T-BAR)':1,'RH & BH':2,'板組托樑':3,'板組BT':4,'SP':5,
+  '扁鐵':0,'角鐵':1,'圓管':2,'方管 Q':3,'成品材':4,'槽鐵':5,
+  '水電':0,'BT(T-BAR)':1,'RH & BH':2,'板組托樑':3,'板組BT':4,'SP':5,
   '通圖':0,'製造圖':1,'平面圖':2,'水電通圖':3,'X':4,'RCP(RH & BH)':2,'削翼':1
 });
 function prodItemColorClass(displayName){const idx=PROD_ITEM_COLOR_INDEX[String(displayName||'').trim()];return'it-'+(Number.isInteger(idx)?idx:5);}
@@ -52048,8 +52049,8 @@ async function cprMobileDelete(id){const before=prodReceipts.length;await cprDel
 // 項目:DB 存的仍是既有代碼(SP/L/FB/P/Q/Z 不可更動,舊資料與 sp_progress view 依賴),
 // 畫面一律顯示中文全名;後四項沒有現成代碼,直接以名稱本身當值。
 const PROD_ITEMS=['FB','L','P','Q','Z','U','H','BT','RH&BH','板組托樑','板組BT','SP'];
-const PROD_ITEM_LABEL={FB:'扁鐵 FB',L:'角鐵 L',P:'圓管 P',Q:'方管 Q',Z:'成品材 Z',U:'槽鐵 U',H:'水電 H',BT:'BT(T-BAR)','RH&BH':'RH & BH'};
-const CPR_TO_SP_ITEM=Object.freeze({'SP':'SP','成品材 Z':'Z','水電 H':'H','RCP(RH & BH)':'RH&BH','扁鐵 FB':'FB','角鐵 L':'L','圓管 P':'P','方管 Q':'Q','槽鐵 U':'U','BT(T-BAR)':'BT','板組托樑':'板組托樑','板組BT':'板組BT'});
+const PROD_ITEM_LABEL={FB:'扁鐵',L:'角鐵',P:'圓管',Q:'方管 Q',Z:'成品材',U:'槽鐵',H:'水電',BT:'BT(T-BAR)','RH&BH':'RH & BH'};
+const CPR_TO_SP_ITEM=Object.freeze({'SP':'SP','成品材':'Z','水電':'H','RCP(RH & BH)':'RH&BH','扁鐵':'FB','角鐵':'L','圓管':'P','方管 Q':'Q','槽鐵':'U','BT(T-BAR)':'BT','板組托樑':'板組托樑','板組BT':'板組BT'});
 function prodItemLabel(code){ return PROD_ITEM_LABEL[code]||code; }
 function prodItemTag(code,done){
   const raw=String(code||'').trim(); if(!raw||raw==='-')return '';
@@ -52515,7 +52516,7 @@ function pmChkPill(cls,txt,attrs){ return '<span class="pmc-pill pmc-'+cls+'"'+(
 // 看板小卡徽章:點了直接打開工程區詳情頁的核對表
 function pmChkBadge(proj,zone){
   const c=pmChkZone(proj,zone); if(!c||!c.lines.length) return '';
-  const tip=c.zState==='done'?'SP 成品材 Z 已完成':c.zState==='sub'?'成品材 Z 轉包':'SP 成品材 Z 未完成,還在領料中';
+  const tip=c.zState==='done'?'SP 成品材已完成':c.zState==='sub'?'成品材轉包':'SP 成品材未完成,還在領料中';
   return ' '+pmChkPill(c.level,c.text,' title="與多階資料核對:'+esc(tip)+'(點擊看核對表)" data-proj="'+esc(proj)+'" data-zone="'+esc(zone)+'" onclick="event.stopPropagation();pmChkOpenZone(this.dataset.proj,this.dataset.zone)" style="cursor:pointer"');
 }
 function pmChkOpenZone(proj,zone){
@@ -52577,7 +52578,7 @@ function pmChkTableHtml(c,here){
 }
 function pmChkSourceHtml(c,proj,zone){
   const d=String(c.analysis.created_at||'').slice(0,10);
-  const zt={done:'SP 成品材 Z 已完成',open:'SP 成品材 Z 未完成',sub:'成品材 Z 轉包',none:'SP狀態表沒有成品材 Z 項目'}[c.zState];
+  const zt={done:'SP 成品材已完成',open:'SP 成品材未完成',sub:'成品材轉包',none:'SP狀態表沒有成品材項目'}[c.zState];
   return '<div class="pmc-note">多階 '+esc(proj)+'-'+esc(zone)+' #'+esc(c.analysis.id)+'('+esc(d)+')・領料單 '+c.notices+' 張・'+esc(zt)+'</div>'+
     '<details class="pmc-rules"><summary>比對規則</summary>應領=該工程區最新一版多階的成品材;已排除工地用 E、業主供料、灌漿管、分類「一次」(BOX *** 階)。規格比對忽略空白、「-」與「-聚亨」這類廠商尾巴;瓷罩需求=同直徑附瓷罩剪力釘數量。同一類(同直徑剪力釘、同尺寸螺栓)一缺一多且數量相同會列為疑似替代,確認後全部工程區套用。</details>';
 }
