@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.10.3"/>
+<meta name="sc-version" content="2026.12.10.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -17020,6 +17020,34 @@ const HW_COLDEFS={
 };
 const hwColFilter={stock:{},purchase:{},repair:{},usage:{},party:{},equip:{}};
 let hwFiltersReady=false;
+// 點表頭排序(目前只開設備清單):由小到大 → 由大到小 → 回到原本順序
+const HW_SORTABLE=['equip'];
+const hwColSort={};   // tab → {ci,asc}
+function hwApplySort(tab,rows){
+  const st=hwColSort[tab]; if(!st) return rows;
+  const def=HW_COLDEFS[tab][st.ci]; if(!def) return rows;
+  const dir=st.asc?1:-1;
+  return rows.slice().sort((a,b)=>{
+    const va=hwColValue(tab,def,a), vb=hwColValue(tab,def,b);
+    if(va===''&&vb==='') return 0;
+    if(va==='') return 1;            // 空白一律排最後
+    if(vb==='') return -1;
+    if(def.num) return (Number(va)-Number(vb))*dir;
+    return String(va).localeCompare(String(vb),'zh-Hant',{numeric:true})*dir;
+  });
+}
+function hwSortCol(tab,ci){
+  const st=hwColSort[tab];
+  if(!st||st.ci!==ci) hwColSort[tab]={ci,asc:true};
+  else if(st.asc) st.asc=false;
+  else delete hwColSort[tab];
+  hwUpdateSortIcons(tab); hwRender();
+}
+function hwUpdateSortIcons(tab){
+  const tbl=document.getElementById(HW_TABLES[tab]); if(!tbl) return;
+  const st=hwColSort[tab];
+  tbl.querySelectorAll('.hw-sind').forEach(el=>{ const on=st&&String(st.ci)===el.dataset.ci; el.textContent=on?(st.asc?'▲':'▼'):''; });
+}
 function hwTabSource(tab){ return ({stock:hwItems,purchase:hwPurchases.filter(p=>p.category!=='修理品'),repair:hwPurchases.filter(p=>p.category==='修理品'),usage:hwUsage,party:hwVendors,equip:hwEquip})[tab]||[]; }
 function hwColValue(tab,def,row){
   if(!def) return '';
@@ -17063,6 +17091,13 @@ function hwInitColFilters(){
       b.onclick=(e)=>{ e.stopPropagation(); e.preventDefault(); hwOpenFilter(tab,ci,b); };
       b.onmousedown=(e)=>e.stopPropagation();
       th.appendChild(b);
+      if(HW_SORTABLE.includes(tab)){
+        const si=document.createElement('span'); si.className='hw-sind'; si.dataset.ci=ci;
+        si.style.cssText='margin-left:3px;font-size:10px;color:var(--accent)';
+        th.insertBefore(si,b);
+        th.style.cursor='pointer'; th.title='點一下排序(再點反向,第三次回原本順序)';
+        th.onclick=()=>hwSortCol(tab,ci);
+      }
     });
   });
   if(ok) hwFiltersReady=true;
@@ -17078,7 +17113,7 @@ function hwUpdateFilterIcons(tab){
 }
 function hwCloseFilter(){ const d=document.getElementById('hw-fdrop'); if(d)d.remove(); document.removeEventListener('mousedown',hwFilterOutside,true); }
 // 清除某個五金分頁的所有表頭欄位篩選,供工具列「清除篩選」按鈕使用
-function hwClearFilters(tab){ if(!hwColFilter[tab])return; hwColFilter[tab]={}; hwCloseFilter(); hwRender(); }
+function hwClearFilters(tab){ if(!hwColFilter[tab])return; hwColFilter[tab]={}; delete hwColSort[tab]; hwUpdateSortIcons(tab); hwCloseFilter(); hwRender(); }
 function hwFilterOutside(e){ const d=document.getElementById('hw-fdrop'); if(d&&!d.contains(e.target)) hwCloseFilter(); }
 function hwOpenFilter(tab,ci,anchor){
   const existing=document.getElementById('hw-fdrop');
@@ -17818,7 +17853,7 @@ function hwEditVendor(id){
 const HW_EQ_AUTO=['CO2焊機變頻','CO2焊機傳統','AC電焊機變頻','AC電焊機傳統'];   // 數量由焊機清單自動計算(hw_welders trigger,依種類＋變頻/傳統)
 function hwRenderEquip(){
   const q=hwSearch();
-  const rows=hwApplyColFilters('equip',hwEquip.filter(e=>!q|| String(e.name||'').toLowerCase().includes(q)||String(e.owner||'').toLowerCase().includes(q)||String(e.note||'').toLowerCase().includes(q)));
+  const rows=hwApplySort('equip',hwApplyColFilters('equip',hwEquip.filter(e=>!q|| String(e.name||'').toLowerCase().includes(q)||String(e.owner||'').toLowerCase().includes(q)||String(e.note||'').toLowerCase().includes(q))));
   const tb=document.getElementById('hw-equip-body');
   if(hwMobile()){ hwCardsRender('equip',rows,e=>hwCard({cls:e.owner==='長榮'?'hw-eq-eg':'',edit:'hwEditEquip('+e.id+')',del:'hwDeleteEquip('+e.id+')',title:e.name,num:e.amount==null?'':'$'+hwMoney(e.amount),
     meta:[e.owner,hwFmt(e.qty)+' '+(e.unit||''),e.note]})); return; }
