@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.11.1"/>
+<meta name="sc-version" content="2026.12.11.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2436,6 +2436,13 @@ body.lc-dragging *{cursor:grabbing!important}
 .ship-hist-edit .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
 .ship-hist-edit .row>label{flex:1 1 170px}
 .ship-hist-edit .row>label.narrow{flex:0 1 120px}
+/* iPhone 的日期時間欄有內建最小寬度,兩欄並排會超出視窗 → 取消原生外觀、手機上各占一行 */
+.ship-hist-edit input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-width:0;min-height:36px;text-align:left}
+.ship-hist-edit input[type=datetime-local]::-webkit-date-and-time-value{text-align:left}
+@media(max-width:600px){.ship-hist-edit .row>label.dt{flex-basis:100%}}
+/* 「這車不用了」:勾選框和文字同一行,勾選框不要被撐成整行寬 */
+.ship-hist-edit label.ship-trip-rest{flex-direction:row;align-items:center;color:var(--text)}
+.ship-hist-edit input[type=checkbox]{width:auto;flex:none;padding:0;margin:0}
 .ship-wait-t.late{color:var(--danger,#e0555b);font-weight:700}
 .ship-wait-box{border:1px solid var(--yellow,#f5b83d);background:rgba(245,184,61,.08);border-radius:10px;padding:8px 12px}
 .ship-wait-h{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;margin-bottom:4px}
@@ -37011,8 +37018,8 @@ window.shipHistEdit=function(id,fillNow){
   const qtyLabel=col?'柱子支數':'車數', qtyVal=col?d.col_qty:d.cars;
   m.innerHTML='<div class="modal" style="max-width:520px"><div class="modal-title">編輯派車紀錄 — '+esc(mat?'進料':'出貨')+'</div>'
     +'<div class="ship-hist-edit">'
-      +'<div class="row"><label><span>派車時間</span><input type="datetime-local" id="she-disp" value="'+esc(shipDtLocal(d.dispatched_at))+'"></label>'
-        +'<label><span>到達時間（留空＝還在等車）</span><input type="datetime-local" id="she-arr" value="'+esc(shipDtLocal(fillNow?new Date().toISOString():d.arrived_at))+'"></label></div>'
+      +'<div class="row"><label class="dt"><span>派車時間</span><input type="datetime-local" id="she-disp" value="'+esc(shipDtLocal(d.dispatched_at))+'"></label>'
+        +'<label class="dt"><span>到達時間（留空＝還在等車）</span><input type="datetime-local" id="she-arr" value="'+esc(shipDtLocal(fillNow?new Date().toISOString():d.arrived_at))+'"></label></div>'
       +'<div class="row"><button type="button" class="btn-sm" onclick="shipHistFillNow()">到達填現在</button>'
         +'<button type="button" class="btn-sm" onclick="shipHistClearArr()">改回還在等車</button></div>'
       +'<div class="row"><label><span>柱位（多個用 . 分隔）</span><input id="she-beds" value="'+esc((d.beds||[]).join('.'))+'"></label>'
