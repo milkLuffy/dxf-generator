@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.11.2"/>
+<meta name="sc-version" content="2026.12.11.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2419,7 +2419,7 @@ body.lc-dragging *{cursor:grabbing!important}
 .shc-ops{display:flex;gap:6px;margin-top:8px;justify-content:flex-end}
 .shc-ops .ship-hist-op{min-height:34px;padding:4px 12px;font-size:13px;margin:0}
 @media(max-width:768px),(pointer:coarse) and (max-width:1100px){
-  .ship-hist-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .ship-hist-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}   /* 3 欄時月份/日期只剩 100px,iPhone 會截成「2026年1…」 */
   .ship-hist-bar input[type=month],.ship-hist-bar input[type=date]{-webkit-appearance:none;appearance:none;display:block;max-width:100%;box-sizing:border-box;text-align:left}
   .ship-hist-bar input:not([type=checkbox]),.ship-hist-bar select{min-width:0;width:100%;min-height:38px;font-size:15px}
   .ship-hist-bar input[type=checkbox]{width:18px;height:18px;margin:0}
@@ -2440,6 +2440,8 @@ body.lc-dragging *{cursor:grabbing!important}
 .ship-hist-edit input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-width:0;min-height:36px;text-align:left}
 .ship-hist-edit input[type=datetime-local]::-webkit-date-and-time-value{text-align:left}
 @media(max-width:600px){.ship-hist-edit .row>label.dt{flex-basis:100%}}
+/* 車到了:三顆按鈕在手機擠成一排,主要按鈕被壓成三行 → 主要按鈕自己一整行 */
+@media(max-width:600px){#ship-arrive-modal .modal-actions{flex-wrap:wrap}#ship-arrive-modal .modal-actions>button{flex:1 1 0}#ship-arrive-modal .modal-actions>.btn-modal-ok{flex:1 1 100%;order:-1}}
 /* 「這車不用了」:勾選框和文字同一行,勾選框不要被撐成整行寬 */
 .ship-hist-edit label.ship-trip-rest{flex-direction:row;align-items:center;color:var(--text)}
 .ship-hist-edit input[type=checkbox]{width:auto;flex:none;padding:0;margin:0}
@@ -31529,7 +31531,7 @@ async function inspGetDefaultCover() {
   return null;
 }
 
-// 防呆:報驗只能選「線上進度表→明細輸入」中狀態為「上線中」的 工程編號/工程區/構件編號
+// 防呆:報驗只能選「線上進度表→明細輸入」中狀態為「上線中」或「HOLD」的 工程編號/工程區/構件編號
 let inspLayoutPool = null;
 async function inspLoadLayoutPool() {
   const r = await sbFetchAll('/rest/v1/layout_items?select=proj_num,zone_code,part_no,status');
@@ -31551,7 +31553,7 @@ async function inspLoadLayoutPool() {
   rows.forEach(x => {
     let st = String(x.status||'').trim() || '上線中';   // 未填狀態視為上線中,與明細輸入頁一致
     if ((st === '待出貨' || st === '預報') && !dailyKeys.has(waitKey(x))) st = '上線中';
-    if (st !== '上線中') return;   // 只計入「上線中」的構件
+    if (st !== '上線中' && st !== 'HOLD') return;   // 只計入「上線中」的構件;HOLD 的也能報驗(報驗後資料庫 trigger 自動轉待出貨、位置 D22~)
     const p = String(x.proj_num||'').trim().toUpperCase();
     if (!p) return;
     projs.add(p);
