@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.11.3"/>
+<meta name="sc-version" content="2026.12.11.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2440,6 +2440,9 @@ body.lc-dragging *{cursor:grabbing!important}
 .ship-hist-edit input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-width:0;min-height:36px;text-align:left}
 .ship-hist-edit input[type=datetime-local]::-webkit-date-and-time-value{text-align:left}
 @media(max-width:600px){.ship-hist-edit .row>label.dt{flex-basis:100%}}
+/* 線上進度表工具列:視窗不夠寬時按鈕換行,按鈕裡的字不要被擠成兩行 */
+.layout-input-toolbar>div{flex-wrap:wrap;justify-content:flex-end}
+.layout-input-toolbar>div>button{white-space:nowrap}
 /* 車到了:三顆按鈕在手機擠成一排,主要按鈕被壓成三行 → 主要按鈕自己一整行 */
 @media(max-width:600px){#ship-arrive-modal .modal-actions{flex-wrap:wrap}#ship-arrive-modal .modal-actions>button{flex:1 1 0}#ship-arrive-modal .modal-actions>.btn-modal-ok{flex:1 1 100%;order:-1}}
 /* 「這車不用了」:勾選框和文字同一行,勾選框不要被撐成整行寬 */
@@ -4966,7 +4969,7 @@ window.normalizeFullWidth=function(value){
 
         <!-- 明細輸入 -->
         <div id="layout-input-panel">
-          <div class="layout-toolbar">
+          <div class="layout-toolbar layout-input-toolbar">
             <span class="layout-hint">在最上方那一列輸入,完成後該列往下沉;資料列比照 Excel:方向鍵移動、Enter/雙擊 編輯、Delete 清除、Ctrl+C/V 複製貼上</span>
             <div style="display:flex;gap:8px">
               <button class="btn-sm btn-export" onclick="layoutUndo()" title="復原 (Ctrl+Z)">↶ 復原</button>
@@ -29985,7 +29988,9 @@ function layoutOpenMobileSheet(i, refresh) {
   const row = layoutRows[i]; if (!row) return;
   const old = document.getElementById('layoutMobileSheet'), keepTop = refresh && old ? old.querySelector('.sp-sheet-panel').scrollTop : 0; if (old) old.remove();
   const again = 'setTimeout(()=>layoutOpenMobileSheet(' + i + ',true),0)';
-  const bedOpts = '<option value=""></option>' + BEDS.map(b => '<option value="' + b + '"' + (row.bed === b ? ' selected' : '') + '>' + b + '</option>').join('');
+  // 床位不在清單裡(舊資料、手打的)也要顯示出來,不然看起來像空白、一動就被清掉
+  const bedList = (row.bed && BEDS.indexOf(row.bed) < 0) ? BEDS.concat([row.bed]) : BEDS;
+  const bedOpts = '<option value=""></option>' + bedList.map(b => '<option value="' + esc(b) + '"' + (row.bed === b ? ' selected' : '') + '>' + esc(b) + '</option>').join('');
   const statusList = (row.status && STATUSES.indexOf(row.status) < 0) ? STATUSES.concat([row.status]) : STATUSES;
   const statusOpts = statusList.map(s => '<option value="' + s + '"' + (row.status === s ? ' selected' : '') + '>' + s + '</option>').join('');
   const info = [['工程編號', row.proj_num], ['工程區', row.zone_code], ['圖號', row.drawing_no], ['尺寸', row.spec], ['單重', row.net_weight]]
