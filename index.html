@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.10.4"/>
+<meta name="sc-version" content="2026.12.11.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -36755,8 +36755,11 @@ function shipArriveRender(d){
   const inBeds=r=>(d.beds||[]).includes(r.bed);
   // shipBoardRows 本身就是「已報驗(每日產量有、非預報)且未出貨」的待出貨構件;
   // 上半:派車時勾的那幾支,舊紀錄沒記(ids 空)才退回依樑/柱整個柱位列。
-  const main=shipBoardRows.filter(r=>inBeds(r)&&(pre?ids.has(String(r.id)):(d.kind==='col'?r.col:!r.col)));
+  // 派車時勾的構件一律帶進來,不看柱位:派車後在線上進度表改了柱位(例 D13~D14 → D11~D12),
+  // 以前會因為不在派車柱位裡整支消失,看起來像「沒勾」、按鈕也不能按。
+  const main=shipBoardRows.filter(r=>ids.has(String(r.id))||(!pre&&inBeds(r)&&(d.kind==='col'?r.col:!r.col)));
   const mainIds=new Set(main.map(r=>String(r.id)));
+  const goneN=[...ids].filter(id=>!shipBoardRows.some(r=>String(r.id)===id)).length;   // 派車時勾的、已經被標記出貨(或不在待出貨)的
   shipArriveMainIds=[...mainIds];
   // 下半:派車時沒勾到卻也一起載走的,在這裡補勾。預設只列同柱位的,跨柱位要自己打開。
   const extra=shipBoardRows.filter(r=>!mainIds.has(String(r.id))&&(shipArriveAllBeds||inBeds(r)));
@@ -36779,6 +36782,7 @@ function shipArriveRender(d){
         :(multi&&ids.size?'這批派車的構件 — <b>勾這一車載走的</b>':'這車實際載走的構件(要順便標記已出貨才勾)'))+'</span>'
         +(main.length?'<label><input type="checkbox"'+(allOn?' checked':'')+' onchange="shipArriveAll(this.checked)"> 全選</label>':'')+'</div>'
       +(main.length?grp(main):'<div class="empty-state">這些柱位目前沒有待出貨的構件(可能已標記出貨)</div>')
+      +(goneN?'<div class="ship-wait-note">派車時勾的有 '+goneN+' 支已經不在待出貨(可能已在線上進度表標記出貨),這裡不會再列</div>':'')
       +'<div class="ship-arrive-h" style="margin-top:6px;border-top:1px dashed var(--border);padding-top:8px"><span>還多載了別的?<b>在這裡補勾</b></span>'
         +'<label><input type="checkbox"'+(shipArriveAllBeds?' checked':'')+' onchange="shipArriveOtherBeds(this.checked)"> 連其他柱位一起列</label></div>'
       +(extra.length?grp(extra):'<div class="ship-wait-note">'+(shipArriveAllBeds?'沒有其他待出貨的構件了':'這幾個柱位沒有其他待出貨的構件;要補勾別的柱位,打開上面那個')+'</div>')
@@ -36807,7 +36811,7 @@ window.shipArriveOtherBeds=function(on){
   shipArriveAllBeds=!!on;
   if(!on&&shipArrivePick) [...shipArrivePick].forEach(id=>{
     const r=shipBoardRows.find(x=>String(x.id)===String(id));
-    if(r&&!(d.beds||[]).includes(r.bed)) shipArrivePick.delete(id);
+    if(r&&!(d.beds||[]).includes(r.bed)&&!shipArriveMainIds.includes(String(id))) shipArrivePick.delete(id);   // 派車時勾的(柱位後來改了)不清
   });
   shipArriveRender(d);
 };
