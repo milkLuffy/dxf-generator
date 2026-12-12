@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.12.1"/>
+<meta name="sc-version" content="2026.12.12.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -5252,6 +5252,7 @@ window.normalizeFullWidth=function(value){
         <div class="ma-stat q"><div class="ma-stat-label">帷幕 Q</div><div class="ma-stat-value" id="ma-stat-q">0</div></div>
         <div class="ma-stat h"><div class="ma-stat-label">水電 H</div><div class="ma-stat-value" id="ma-stat-h">0</div></div>
       </div>
+      <div id="ma-shift-warn" class="ma-no-print" style="display:none;margin:8px 0;padding:8px 12px;border:1px solid #e0b100;background:#fff8db;color:#7a5a00;border-radius:8px;font-size:13px;line-height:1.6"></div>
 
       <div id="ma-workspace" style="display:none">
         <div class="ma-results-nav ma-no-print" id="ma-results-nav">
@@ -60490,11 +60491,14 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
       item.parentNo=parent.partNo;item.parentRef=parent;
       var pq=Number(parent.quantity),q=Number(item.quantity);
       if(item.quantity!==''&&parent.quantity!==''&&!isNaN(pq)&&!isNaN(q))item.quantity=maQtyFmt(q*pq);
-      if(parent.primary||(depth===3&&maPartCategory(parent)==='BOX'))item.primary=true;
+      // 母件是不是 BOX/BH/RH/BT 一律看規格,不用 maPartCategory:BOX 本體編號可能是 E 開頭(例 B823-A15C 的 E601-1),
+      // 會先被判成工地用 E,底下的剪力釘、螺帽就沒歸「一次」,跑去成品材領料核對
+      var pShape=String(parent.specification||'').trim().toUpperCase().match(/^(BOX|BH|RH|BT)/);pShape=pShape?pShape[1]:'';
+      if(parent.primary||(depth===3&&pShape==='BOX'))item.primary=true;
       if(parent.code==='Q'||parent.code==='H')item.code=parent.code;
       else{
         var pn=String(parent.partNo||'').trim().toUpperCase(),cn=String(item.partNo||'').trim().toUpperCase();
-        if(['BH','RH','BT','BOX'].indexOf(maPartCategory(parent))>=0&&(cn===pn+'F'||cn===pn+'W'))item.fw=true;
+        if(pShape&&(cn===pn+'F'||cn===pn+'W'))item.fw=true;
       }
     }
     current.items.push(item);
@@ -60828,10 +60832,20 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
     if(!parsed){alert('找不到單星號構件列，請確認資料格式');return;}
     maProject=parsed.project;maMerged=false;
     maApplyComponents(parsed.components);
+    maShowShiftWarn(parsed.warnings);
   };
   // 純解析(不動畫面):回傳 {components,project};合併開啟多個工程區時逐筆呼叫
+  // 剖析完檢查可疑列:報表欄位偏格太多(maSnapCol 救不回來)時,通常會留下這些痕跡
+  function maShiftSuspect(i){
+    var d=String(i.description||''),s=String(i.specification||'').trim(),m=String(i.material||'').trim(),r=[];
+    if(/\s{2,}\S{1,2}$/.test(d))r.push('品名尾巴多出字');
+    if(/^\d/.test(s)&&!/^\d+(\/\d+)?["”]/.test(s))r.push('規格是數字開頭');   // 3/4"、7/8" 這類英制尺寸不算
+    if(/\s{2,}\S{1,2}$/.test(s))r.push('規格尾巴多出字');
+    if(/^\d+$/.test(m))r.push('材質只有數字');
+    return r;
+  }
   function maParseRaw(raw){
-    var components=[],current=null,stack=[];
+    var components=[],current=null,stack=[],warnings=[];
     var tabular=maParseTabular(raw);
     var mdbTab=tabular?null:maParseMdbTab(raw);
     if(tabular){components=tabular.components;}
@@ -60867,6 +60881,8 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
           unitNet:maPerUnit(tw4[3],qtyText),
           code:codeMatch?codeMatch[1]:''
         });
+        var last=current.items[current.items.length-1],why=maShiftSuspect(last);
+        if(why.length)warnings.push({componentNo:current.componentNo,partNo:last.partNo,why:why});
       });
     }
     if(!components.length)return null;
@@ -60876,7 +60892,16 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
     var mMother=raw.match(/母件編號\s*[:：]\s*(\S+)/);
     if(mMother){maProject.母件編號=mMother[1];maProject.工程區=mMother[1];}
     if(tabular){maProject.工程編號=tabular.projectNo||'';maProject.工程區=tabular.zoneCode||'';}
-    return {components:components,project:maProject};
+    return {components:components,project:maProject,warnings:warnings};
+  }
+  function maShowShiftWarn(list){
+    var el=document.getElementById('ma-shift-warn');if(!el)return;
+    if(!list||!list.length){el.style.display='none';el.innerHTML='';return;}
+    var seen={},rows=[];
+    list.forEach(function(w){var k=w.partNo+'|'+w.why.join('、');if(seen[k]){seen[k].n++;return;}seen[k]={w:w,n:1};rows.push(seen[k]);});
+    el.innerHTML='<b>這幾行欄位可能偏了，請對照原始報表確認品名／規格／材質：</b><br>'+rows.map(function(r){
+      return maEsc(r.w.partNo)+'（'+maEsc(r.w.componentNo)+(r.n>1?' 等 '+r.n+' 處':'')+'）：'+maEsc(r.w.why.join('、'));}).join('<br>');
+    el.style.display='block';
   }
   function maApplyComponents(components){
     maComponents=components;
@@ -61368,7 +61393,7 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
     if(!all.length){alert('選取的紀錄沒有可解析的資料');return;}
     maProject={工程編號:proj,工程區:zones.join('+'),母件編號:''};
     document.getElementById('ma-raw-input').value='';
-    maApplyComponents(all);
+    maApplyComponents(all);maShowShiftWarn(null);
     maMerged=true;maSetSaveDisabled(true);maSetSaveStatus('合併檢視：'+zones.join('、')+'（不能儲存）');
     maMergeSel=[];maHistoryRender();
     maApplyResultQuery(query);
