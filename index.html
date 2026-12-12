@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.11.4"/>
+<meta name="sc-version" content="2026.12.12.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -60398,6 +60398,17 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
     }
     return out.trim();
   }
+  // 欄位分界往前對齊:ERP 報表有些列整段往左偏 1~2 格(例 B824-2KC 防爆拉桿、ZSH22105),
+  // 照固定欄位切會把規格開頭的「D」切進品名、材質的「A」切進規格。分界若剛好切在字中間,
+  // 往前 3 格內找「兩個以上空白之後的第一個字」當新分界(欄與欄之間至少隔兩格空白,欄內只會有單一空白)。
+  function maSnapCol(line,col){
+    var cells=[];
+    for(var ch of String(line||'')){cells.push(ch);if(maCharWidth(ch)===2)cells.push('');if(cells.length>col+1)break;}
+    var sp=function(c){return c<0||c>=cells.length||cells[c]===' '||cells[c]==='\t';};
+    if(sp(col)||sp(col-1))return col;
+    for(var p=col-1;p>=col-3;p--){if(cells[p]!==''&&!sp(p)&&sp(p-1)&&sp(p-2))return p;}
+    return col;
+  }
   function maPartCategory(item){
     // 一次:BOX 底下 *** 階(含更下層)的零件都是一次加工做好的,跟我們無關(板、FB、剪力釘、灌漿螺帽…全部)
     if(item.primary||item.category==='一次')return '一次';
@@ -60831,7 +60842,7 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
         if(root){
           var tail=line.trim().match(/(\S+)$/);
           var rw=maTailWeights(line);
-          current={componentNo:root[1],drawingNo:tail?tail[1]:'',componentSpec:maFixedField(line,68,98),items:[],weight:rw?rw[1]:'',netWeight:rw?rw[3]:''};
+          current={componentNo:root[1],drawingNo:tail?tail[1]:'',componentSpec:maFixedField(line,maSnapCol(line,68),maSnapCol(line,98)),items:[],weight:rw?rw[1]:'',netWeight:rw?rw[3]:''};
           components.push(current);stack.length=0;
           return;
         }
@@ -60840,15 +60851,16 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
         var codeMatch=line.trimEnd().match(/\s([QHE])$/);   // 行尾代碼:Q 帷幕、H 水電、E 工地用
         // 材質/單位/數量不照固定欄切:數量是靠右對齊,三位數以上會伸進單位欄;有些列(例 防爆拉桿)整列還會偏一格,
         // 兩位數就被切成「ST 1」+1。改成從材質欄起整段由右往左認:數量 → 單位 → 材質,後面接 4 個重量
-        var mu=maFixedField(line,98,999).match(/^(?:(.*?)\s+)?([^\s\d.][^\s]*)\s+(\d+(?:\.\d+)?)\s+(-?[\d,]*\.?\d+)\s+(-?[\d,]*\.?\d+)\s+(-?[\d,]*\.?\d+)\s+(-?[\d,]*\.?\d+)(?:\s|$)/);
+        var b1=maSnapCol(line,68),b2=maSnapCol(line,98);   // 品名|規格、規格|材質 的分界(偏格的列往前對齊)
+        var mu=maFixedField(line,b2,999).match(/^(?:(.*?)\s+)?([^\s\d.][^\s]*)\s+(\d+(?:\.\d+)?)\s+(-?[\d,]*\.?\d+)\s+(-?[\d,]*\.?\d+)\s+(-?[\d,]*\.?\d+)\s+(-?[\d,]*\.?\d+)(?:\s|$)/);
         var qtyText=mu?mu[3]:maFixedField(line,116,122);
         var tw4=mu?[mu[4],mu[5],mu[6],mu[7]].map(maNumOrEmpty):(maTailWeights(line)||['','','','']);
         maPushItem(current,stack,lv[1].length,{
           sequence:Number(lv[2])||0,
           partNo:maFixedField(line,18,37),
-          description:maFixedField(line,37,68),
-          specification:maFixedField(line,68,98),
-          material:mu?(mu[1]||'').trim():maFixedField(line,98,109),
+          description:maFixedField(line,37,b1),
+          specification:maFixedField(line,b1,b2),
+          material:mu?(mu[1]||'').trim():maFixedField(line,b2,109),
           unit:mu?mu[2]:maFixedField(line,109,116),
           quantity:qtyText===''?'':Number(qtyText),
           unitWeight:tw4[0],
