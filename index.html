@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.12.2"/>
+<meta name="sc-version" content="2026.12.13.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -4911,7 +4911,15 @@ window.normalizeFullWidth=function(value){
       <div class="zone-qty-sum" id="zone-qty-sum"></div>
       <div class="detail-grid" id="zone-detail-grid"></div>
 
-      <div class="bom-result-bar" style="margin-top:32px">
+      <!-- 構件總表 / 成品材與材料 / 托樑 三個分頁(zdTab*) -->
+      <div class="ma-tabs zd-tabs" id="zd-tabs" role="tablist">
+        <button type="button" class="ma-tab active" data-zd-tab="comp" onclick="zdTabSet('comp')">構件總表</button>
+        <button type="button" class="ma-tab" data-zd-tab="mat" onclick="zdTabSet('mat')">成品材與材料 <span class="ma-tab-count" id="zd-tab-mat-count"></span></button>
+        <button type="button" class="ma-tab" data-zd-tab="beam" onclick="zdTabSet('beam')">托樑 <span class="ma-tab-count" id="zd-tab-beam-count"></span></button>
+      </div>
+
+      <div class="zd-pane active" id="zd-pane-comp">
+      <div class="bom-result-bar">
         <div class="section-label" style="margin:0">構件總表</div>
         <div style="display:flex;gap:10px;align-items:center">
           <input class="search-input" id="comp-search" placeholder="搜尋構件總表..." oninput="compSearchInput(this.value)" style="width:200px"/>
@@ -4928,9 +4936,16 @@ window.normalizeFullWidth=function(value){
         <div class="section-label" style="margin:0">非本公司製作構件（不列入統計）</div>
       </div>
       <div id="zone-excluded"></div>
+      </div>
+
+      <!-- 成品材與材料:最新一版多階的成品材/角鐵/槽鐵/圓管/方管 + 成品材領料核對 -->
+      <div class="zd-pane" id="zd-pane-mat">
+        <div id="zone-mat"></div>
+      </div>
 
       <!-- 托樑零件表 -->
-      <div class="bom-result-bar" style="margin-top:40px">
+      <div class="zd-pane" id="zd-pane-beam">
+      <div class="bom-result-bar">
         <div class="section-label" style="margin:0">托樑零件表</div>
         <div class="bom-result-actions">
           <button class="btn-sm btn-export" id="beam-undo-btn" onclick="beamUndo()" title="復原 (Ctrl+Z)" disabled>↶ 復原</button>
@@ -4945,6 +4960,7 @@ window.normalizeFullWidth=function(value){
       </div>
       <div class="beam-batch-bar" id="beam-batch-bar" hidden></div>
       <div id="zone-beam"></div>
+      </div>
     </div>
 
     <!-- 床位配置圖 -->
@@ -5058,6 +5074,57 @@ window.normalizeFullWidth=function(value){
 .ma-tab{padding:8px 15px;border:1px solid var(--border);border-radius:var(--rad);background:var(--bg3);color:var(--text2);font-family:var(--mono);font-size:12px;cursor:pointer}
 .ma-tab:hover{border-color:var(--border-hi);color:var(--text)}
 .ma-tab.active{background:var(--accent2);border-color:var(--accent2);color:#fff}
+/* 工程區詳情頁分頁:構件總表 / 成品材與材料 / 托樑 */
+.zd-tabs{margin:28px 0 14px;position:sticky;top:var(--appbar-h,0px);z-index:6;background:var(--bg);padding:6px 0}
+.zd-tabs .ma-tab{font-size:13px;padding:8px 16px}
+.zd-tabs .ma-tab-count:empty{display:none}
+.zd-tabs .ma-tab-count.zd-cnt-red{background:var(--red);color:#fff}
+.zd-pane{display:none}.zd-pane.active{display:block}
+.zd-mat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.zd-mat-src,.zd-mat-note{font-family:var(--mono);font-size:12px;color:var(--text3)}
+.zd-mat-chk{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;margin-bottom:8px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-lg)}
+.zd-mat-chk .btn-sm{margin-left:auto}
+.zd-mat-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0 10px}
+.zd-mat-tools-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.zd-mat-tools-r .search-input{width:230px}
+.zd-chips{display:flex;gap:6px;flex-wrap:wrap}
+.zd-chip{padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-size:12px;cursor:pointer}
+.zd-chip b{font-family:var(--mono);font-weight:600;margin-left:2px}
+.zd-chip.on{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.zd-seg{display:flex;gap:4px}.zd-seg .ma-tab{padding:6px 12px}
+.zd-mat-tbl{min-width:640px}
+.zd-mat-tbl .zd-n{text-align:right;font-family:var(--mono);white-space:nowrap}
+.zd-mat-tbl th.zd-n{text-align:right}
+.zd-spec{font-family:var(--mono);color:var(--text);font-size:13px}
+.zd-desc{font-size:11px;color:var(--text3);margin-top:2px}
+.zd-dim{color:var(--text3);font-size:11px}
+.zd-kind{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;white-space:nowrap;background:var(--bg4);color:var(--text2)}
+.zd-k-Z{background:color-mix(in srgb,var(--accent2) 16%,transparent);color:var(--accent2)}
+.zd-k-L{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.zd-k-U{background:color-mix(in srgb,var(--yellow) 18%,transparent);color:var(--yellow)}
+.zd-k-P{background:color-mix(in srgb,var(--purple) 16%,transparent);color:var(--purple)}
+.zd-k-Q{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.zd-d-red{color:var(--red);font-weight:700}.zd-d-green{color:var(--green)}.zd-d-amber{color:var(--yellow)}.zd-d-violet{color:var(--purple)}
+.zd-mat-tbl tr.zd-r-red td{background:color-mix(in srgb,var(--red) 8%,transparent)}
+.zd-mat-tbl tr.zd-r-red td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+.zd-mat-tbl tr.zd-r-violet td{background:color-mix(in srgb,var(--purple) 8%,transparent)}
+.zd-comp-btn{border:1px solid var(--border);background:var(--bg3);color:var(--accent2);border-radius:7px;padding:2px 9px;font-family:var(--mono);font-size:12px;cursor:pointer;white-space:nowrap}
+.zd-comp-row td{background:var(--bg2)}
+.zd-cchips{display:flex;flex-wrap:wrap;gap:5px}
+.zd-cchip{font-family:var(--mono);font-size:12px;padding:2px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg3);color:var(--text2)}
+.zd-cchip b{color:var(--text);font-weight:600}
+.zd-cmats{display:flex;flex-direction:column;gap:4px}
+.zd-q{font-family:var(--mono);color:var(--text)}
+.zd-mat-empty{border:1px dashed var(--border);border-radius:var(--rad-lg);padding:28px 18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
+.zd-mat-empty-t{font-size:14px;color:var(--text)}
+.zd-mat-empty-s{font-size:12px;color:var(--text3);max-width:520px;line-height:1.6}
+@media(max-width:768px){
+  .zd-tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.zd-tabs::-webkit-scrollbar{display:none}
+  .zd-tabs .ma-tab{flex:none}
+  .zd-mat-tools-r,.zd-mat-tools-r .search-input{width:100%}
+  .zd-mat-tools-r .search-input{flex:1}
+  .zd-mat-chk .btn-sm{margin-left:0}
+}
 .ma-tab-pane{display:none;scroll-margin-top:calc(var(--appbar-h) + 132px)}.ma-tab-pane.active{display:block}
 .ma-detail-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-lg)}
 .ma-detail-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -22242,7 +22309,221 @@ async function showZoneDetail(id) {
   document.querySelectorAll('.page').forEach(pg=>pg.classList.remove('active'));
   document.getElementById('page-zone-detail').classList.add('active');
   document.getElementById('zone-back-btn').onclick=()=>showProjectDetail(currentProjectId);
+  zdMatZoneOpened(p?.proj_num||'', z.zone_code||'');
   await loadComponents(id);
+  zdTabCounts();
+}
+
+// ══ 工程區詳情頁分頁:構件總表 / 成品材與材料 / 托樑 ══
+// 成品材與材料:讀這個工程區「最新一版」已儲存的多階資料分析(multilevel_analysis_items),
+// 列出成品材、角鐵、槽鐵、圓管、方管:①整區有哪些(依規格加總) ②用在哪幾支構件 ③成品材領料核對。
+// 核對完全沿用線上進度的 pmChkZone / pmChkTableHtml(同一套比對鍵、替代、免補規則),不另寫一份。
+let zdTab = 'comp';
+function zdTabSet(t) {
+  zdTab = t;
+  document.querySelectorAll('#zd-tabs .ma-tab').forEach(b => b.classList.toggle('active', b.dataset.zdTab === t));
+  ['comp', 'mat', 'beam'].forEach(k => { const p = document.getElementById('zd-pane-' + k); if (p) p.classList.toggle('active', k === t); });
+  if (t === 'mat') zdMatEnsure();
+  // 隱藏時量不到欄寬/固定欄位置:切回來重算一次
+  const host = document.getElementById(t === 'beam' ? 'zone-beam' : t === 'comp' ? 'zone-components' : '');
+  const tb = host && host.querySelector('.layout-table');
+  if (tb) requestAnimationFrame(() => zoneTblFit(tb));
+}
+function zdTabCounts() {
+  const b = document.getElementById('zd-tab-beam-count');
+  if (b) b.textContent = zoneBeamRows.length ? zoneBeamRows.length + ' 種' : '';
+  const m = document.getElementById('zd-tab-mat-count');
+  if (m) {
+    const s = zdMat.analysis ? zdMatRows().length : 0, c = zdMatChk();
+    m.textContent = zdMat.analysis ? s + ' 項' + (c && c.short ? ' · 漏單 ' + c.short : '') : '';
+    m.classList.toggle('zd-cnt-red', !!(c && c.short));
+  }
+}
+
+const ZD_MAT_KINDS = [
+  { k: 'Z', l: '成品材' }, { k: 'L', l: '角鐵' }, { k: 'U', l: '槽鐵' }, { k: 'P', l: '圓管' }, { k: 'Q', l: '方管' }
+];
+const ZD_MAT_LABEL = Object.fromEntries(ZD_MAT_KINDS.map(x => [x.k, x.l]));
+let zdMat = { key: '', proj: '', zone: '', loading: false, err: '', analysis: null, items: [], kind: 'ALL', view: 'mat', q: '', open: new Set(), chkOpen: false, seq: 0 };
+
+function zdMatZoneOpened(proj, zone) {
+  const key = pmChkUp(proj) + '|' + pmChkUp(zone);
+  if (key !== zdMat.key) {
+    zdMat = Object.assign(zdMat, { key, proj, zone, loading: false, err: '', analysis: null, items: [], open: new Set(), chkOpen: false, q: '', seq: zdMat.seq + 1, loaded: false });
+    const box = document.getElementById('zone-mat'); if (box) box.innerHTML = '';
+    zdTabCounts();
+  }
+  if (zdTab === 'mat') zdMatEnsure();
+  else zdMatLoad();   // 背景先抓(只抓這一區最新一版),分頁上的項數/漏單數才有東西顯示
+}
+// 多階分類 → 這一頁的材料別。圓管/方管看規格開頭(多階沒有專屬分類,圓管多半被歸在 SP);
+// 一次(BOX *** 階)、工地用 E、水電 H、帷幕 Q、F/W板 不是我們要領的材料,不列。
+function zdMatKind(i) {
+  const cat = String(i.category || '').trim();
+  if (['一次', 'E', 'H', 'Q', 'FW'].includes(cat)) return '';
+  const s = String(i.specification || '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim().toUpperCase();
+  if (/^(P{1,2}\d|PIPE|STK(?!R))/.test(s)) return 'P';
+  if (/^(□|口|SHS|RHS|TUBE|STKR|SQ\d)/.test(s)) return 'Q';
+  if (cat === '成品材') return 'Z';
+  if (cat === 'L') return 'L';
+  if (cat === 'U') return 'U';
+  return '';
+}
+async function zdMatLoad() {
+  if (zdMat.loading || zdMat.loaded || !zdMat.proj || !zdMat.zone) return;
+  const seq = zdMat.seq; zdMat.loading = true; zdMat.err = '';
+  try {
+    const like = v => encodeURIComponent(String(v).trim());
+    const ra = await sbFetch('/rest/v1/multilevel_analyses?select=id,project_no,zone_code,created_at,created_by_name&project_no=ilike.' + like(zdMat.proj) + '&zone_code=ilike.' + like(zdMat.zone) + '&order=id.desc&limit=1');
+    if (seq !== zdMat.seq) return;
+    if (!ra.ok) throw new Error('無法讀取多階資料分析紀錄');
+    const a = Array.isArray(ra.data) && ra.data[0] || null;
+    let items = [];
+    if (a) {
+      const ri = await sbFetchAll('/rest/v1/multilevel_analysis_items?select=*&analysis_id=eq.' + a.id + '&order=id');
+      if (seq !== zdMat.seq) return;
+      if (!ri.ok) throw new Error('無法讀取多階明細');
+      items = (ri.data || []).map(i => Object.assign(i, { _k: zdMatKind(i) })).filter(i => i._k);
+    }
+    zdMat.analysis = a; zdMat.items = items; zdMat.loaded = true;
+  } catch (e) { if (seq === zdMat.seq) zdMat.err = e.message || '載入失敗'; }
+  if (seq !== zdMat.seq) return;
+  zdMat.loading = false;
+  zdTabCounts();
+  if (zdTab === 'mat') zdMatRender();
+}
+function zdMatChkAllowed() { try { return typeof pagePerm !== 'function' || pagePerm('prod') !== 'hide'; } catch (e) { return true; } }
+// 核對要用線上進度的資料(成品材領料單)與全部多階成品材;沒載過就載,載好由 zdMatChkChanged 重畫
+function zdMatEnsureChk() {
+  if (!zdMatChkAllowed()) return;
+  if (typeof prodDataLoaded !== 'undefined' && !prodDataLoaded && !prodBusy && typeof prodInit === 'function') { prodInit(); return; }
+  if (!pmMaBusy && (!pmMaLoaded || (zdMat.analysis && (pmMaLatest(zdMat.proj, zdMat.zone) || {}).id !== zdMat.analysis.id))) pmMaFetch();
+}
+function zdMatChk() {
+  if (!zdMat.analysis || !zdMatChkAllowed() || !pmMaLoaded || typeof prodDataLoaded === 'undefined' || !prodDataLoaded) return null;
+  const c = pmChkZone(zdMat.proj, zdMat.zone);
+  return c && c.analysis && c.analysis.id === zdMat.analysis.id ? c : null;
+}
+function zdMatChkChanged() {
+  zdTabCounts();
+  if (zdTab === 'mat' && document.getElementById('page-zone-detail')?.classList.contains('active')) zdMatRender();
+}
+async function zdMatEnsure() {
+  if (!zdMat.loaded && !zdMat.loading) { zdMatRender(); await zdMatLoad(); }
+  zdMatEnsureChk();
+  zdMatRender();
+}
+// 依規格加總(成品材用核對同一把比對鍵,才對得上領料單);comps = 構件編號 → 數量
+function zdMatRows() {
+  const map = new Map();
+  zdMat.items.forEach(i => {
+    const spec = String(i.specification || '').trim(), k = i._k + '|' + (i._k === 'Z' ? pmChkSpecKey(spec) : spec.toUpperCase().replace(/\s+/g, ''));
+    let r = map.get(k);
+    if (!r) map.set(k, r = { key: k, kind: i._k, ck: i._k === 'Z' ? pmChkSpecKey(spec) : '', spec, desc: String(i.description || '').trim(), unit: i.unit || '', qty: 0, comps: new Map(), owner: false });
+    const q = Number(i.quantity) || 0;
+    r.qty += q;
+    if (!r.desc && i.description) r.desc = String(i.description).trim();
+    if (!r.unit && i.unit) r.unit = i.unit;
+    if (i._k === 'Z' && PM_CHK_OWNER_RE.test(r.desc)) r.owner = true;
+    const cn = String(i.component_no || '').trim() || '—', c = r.comps.get(cn) || { qty: 0, dwg: i.drawing_no || '', spec: i.component_spec || '' };
+    c.qty += q; r.comps.set(cn, c);
+  });
+  const rows = [...map.values()];
+  // 領料單有、這一頁沒有的成品材比對項(例 瓷罩依直徑另列、多階沒有但有領)也列出來,核對才完整
+  const c = zdMatChk();
+  if (c) c.lines.forEach(l => { if (!rows.some(r => r.kind === 'Z' && r.ck === l.key)) rows.push({ key: 'Z|' + l.key, kind: 'Z', ck: l.key, spec: l.spec, desc: l.desc || '', unit: l.unit || '', qty: l.need, comps: new Map(), virt: true }); });
+  const ord = Object.fromEntries(ZD_MAT_KINDS.map((x, n) => [x.k, n]));
+  return rows.sort((a, b) => ord[a.kind] - ord[b.kind] || a.spec.localeCompare(b.spec, 'zh-Hant', { numeric: true }));
+}
+function zdMatMatch(r) {
+  if (zdMat.kind !== 'ALL' && r.kind !== zdMat.kind) return false;
+  const q = zdMat.q.trim().toUpperCase(); if (!q) return true;
+  return (r.spec + ' ' + r.desc).toUpperCase().includes(q) || [...r.comps.keys()].some(cn => cn.toUpperCase().includes(q));
+}
+function zdMatSet(k, v) { zdMat[k] = v; zdMatRender(); }
+function zdMatToggle(key) { zdMat.open.has(key) ? zdMat.open.delete(key) : zdMat.open.add(key); zdMatRender(); }
+function zdMatSearch(v) { zdMat.q = v; clearTimeout(zdMat._st); zdMat._st = setTimeout(() => { zdMatRender(); const s = document.getElementById('zd-mat-q'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 200); }
+function zdMatChkToggle() { zdMat.chkOpen = !zdMat.chkOpen; zdMatRender(); }
+
+function zdMatRender() {
+  const box = document.getElementById('zone-mat'); if (!box) return;
+  const proj = zdMat.proj, zone = zdMat.zone;
+  const maBtn = '<button type="button" class="btn-sm btn-export" data-proj="' + esc(proj) + '" data-zone="' + esc(zone) + '" onclick="maOpenForZone(this.dataset.proj,this.dataset.zone,this)">' + (zdMat.analysis ? '🧩 開啟多階分析' : '🧩 匯入多階資料') + '</button>';
+  if (zdMat.loading || (!zdMat.loaded && !zdMat.err)) { box.innerHTML = '<div class="empty-state">載入多階資料中...</div>'; return; }
+  if (zdMat.err) { box.innerHTML = '<div class="empty-state">' + esc(zdMat.err) + ' <button class="btn-sm btn-export" onclick="zdMat.loaded=false;zdMatEnsure()">重新載入</button></div>'; return; }
+  if (!zdMat.analysis) {
+    box.innerHTML = '<div class="zd-mat-empty"><div class="zd-mat-empty-t">這個工程區還沒有儲存過多階資料分析</div><div class="zd-mat-empty-s">成品材與材料是從多階資料分析讀出來的;先到多階資料分析貼上這一區的多階資料並按「儲存」,這裡就會出現。</div>' + maBtn + '</div>';
+    return;
+  }
+  const rows = zdMatRows(), c = zdMatChk(), lineOf = new Map(c ? c.lines.map(l => [l.key, l]) : []);
+  const cnt = {}; rows.forEach(r => { cnt[r.kind] = (cnt[r.kind] || 0) + 1; });
+  const a = zdMat.analysis, d = String(a.created_at || '').slice(0, 10).replace(/-/g, '/');
+  const chip = (k, l, n) => '<button type="button" class="zd-chip' + (zdMat.kind === k ? ' on' : '') + '" onclick="zdMatSet(\'kind\',\'' + k + '\')">' + esc(l) + ' <b>' + n + '</b></button>';
+  const chips = chip('ALL', '全部', rows.length) + ZD_MAT_KINDS.filter(x => cnt[x.k]).map(x => chip(x.k, x.l, cnt[x.k])).join('');
+  const seg = (v, l) => '<button type="button" class="ma-tab ma-mode-btn' + (zdMat.view === v ? ' active' : '') + '" onclick="zdMatSet(\'view\',\'' + v + '\')">' + l + '</button>';
+  let chkBar;
+  if (!zdMatChkAllowed()) chkBar = '<span class="zd-mat-note">領料核對需要「線上進度」頁的檢視權限</span>';
+  else if (!c) chkBar = '<span class="zd-mat-note">領料核對資料載入中…</span>';
+  else chkBar = '<span class="zd-mat-note">成品材領料核對</span>' +
+    (c.lines.length ? (c.short ? pmChkPill('red', '漏單 ' + c.short) : '') + (c.cand ? pmChkPill('violet', '待確認替代 ' + c.cand) : '') + (c.extra ? pmChkPill('amber', '多領 ' + c.extra) : '') + (c.ok ? pmChkPill('green', '齊 ' + c.ok) : '') + (c.zState === 'sub' ? pmChkPill('gray', '轉包') : '') : pmChkPill('none', '多階無成品材')) +
+    (c.lines.length ? ' <button type="button" class="btn-sm btn-export" onclick="zdMatChkToggle()">核對明細與處理 ' + (zdMat.chkOpen ? '▴' : '▾') + '</button>' : '');
+  let html = '<div class="zd-mat-head"><div class="zd-mat-src">多階 #' + esc(a.id) + '(' + esc(d) + (a.created_by_name ? '・' + esc(a.created_by_name) : '') + ')・只列成品材、角鐵、槽鐵、圓管、方管</div>' + maBtn + '</div>' +
+    '<div class="zd-mat-chk">' + chkBar + '</div>' +
+    (c && zdMat.chkOpen && c.lines.length ? '<div class="pmc-box">' + pmChkSourceHtml(c, proj, zone) + pmChkTableHtml(c, null) + '</div>' : '') +
+    '<div class="zd-mat-tools"><div class="zd-chips">' + chips + '</div><div class="zd-mat-tools-r"><input class="search-input" id="zd-mat-q" placeholder="搜尋規格、品名、構件編號..." value="' + esc(zdMat.q) + '" oninput="zdMatSearch(this.value)"/><div class="zd-seg">' + seg('mat', '依材料') + seg('comp', '依構件') + '</div></div></div>';
+  const shown = rows.filter(zdMatMatch);
+  if (!rows.length) html += '<div class="empty-state">這一版多階資料沒有成品材、角鐵、槽鐵、圓管、方管</div>';
+  else if (!shown.length) html += '<div class="empty-state">沒有符合條件的項目</div>';
+  else if (zdMat.view === 'comp') html += zdMatCompHtml(shown);
+  else html += zdMatTableHtml(shown, lineOf, !!c);
+  box.innerHTML = html;
+}
+const zdNum = n => (typeof pmChkQty === 'function' ? pmChkQty(n) : String(n));
+const zdCompSort = (a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true });
+// 依材料:每個規格一列;成品材多「已領/差額」(核對同一份結果),點「使用構件」展開構件清單
+function zdMatTableHtml(rows, lineOf, chkReady) {
+  const body = rows.map(r => {
+    let got = '<span class="zd-dim">—</span>', diff = got, cls = '';
+    if (r.kind === 'Z' && r.owner) { got = '<span class="zd-dim" title="業主供料、灌漿管不開成品材領料單">不需領料</span>'; diff = ''; }
+    else if (r.kind === 'Z' && chkReady) {
+      const l = lineOf.get(r.ck);
+      if (l) {
+        got = zdNum(l.got - (l.waived || 0));
+        diff = typeof pmChkSigned === 'function' ? pmChkSigned(l.diff) : zdNum(l.diff);
+        cls = l.cand ? 'violet' : l.diff < 0 ? 'red' : l.diff > 0 ? 'amber' : 'green';
+        if (l.waived) diff += ' <span class="zd-dim">(免補)</span>';
+        else if (l.subs) diff += ' <span class="zd-dim">(替代)</span>';
+        else if (l.cand) diff += ' <span class="zd-dim">(疑似替代)</span>';
+      }
+    }
+    const n = r.comps.size, open = zdMat.open.has(r.key);
+    const compCell = n ? '<button type="button" class="zd-comp-btn" onclick="zdMatToggle(' + esc(JSON.stringify(r.key)) + ')">' + n + ' 支 ' + (open ? '▴' : '▾') + '</button>' : '<span class="zd-dim">' + (r.virt ? (r.key.startsWith('Z|瓷罩|') ? '依附瓷罩剪力釘' : '多階沒有') : '—') + '</span>';
+    const tr = '<tr class="' + (cls ? 'zd-r-' + cls : '') + '"><td><span class="zd-kind zd-k-' + r.kind + '">' + esc(ZD_MAT_LABEL[r.kind]) + '</span></td>' +
+      '<td><div class="zd-spec">' + esc(r.spec || '—') + '</div>' + (r.desc ? '<div class="zd-desc">' + esc(r.desc) + '</div>' : '') + '</td>' +
+      '<td class="zd-n">' + (r.qty ? zdNum(r.qty) : '—') + ' <span class="zd-dim">' + esc(r.unit || '') + '</span></td>' +
+      '<td class="zd-n">' + got + '</td><td class="zd-n zd-d' + (cls ? ' zd-d-' + cls : '') + '">' + diff + '</td><td>' + compCell + '</td></tr>';
+    if (!open || !n) return tr;
+    const list = [...r.comps.entries()].sort((x, y) => zdCompSort(x[0], y[0]))
+      .map(([cn, v]) => '<span class="zd-cchip" title="' + esc([v.dwg && '圖號 ' + v.dwg, v.spec].filter(Boolean).join('・')) + '"><b>' + esc(cn) + '</b> ×' + zdNum(v.qty) + '</span>').join('');
+    return tr + '<tr class="zd-comp-row"><td></td><td colspan="5"><div class="zd-cchips">' + list + '</div></td></tr>';
+  }).join('');
+  return '<div class="pmc-wrap"><table class="pmc-tbl zd-mat-tbl mc-off"><colgroup><col style="width:76px"><col><col style="width:110px"><col style="width:90px"><col style="width:120px"><col style="width:96px"></colgroup>' +
+    '<thead><tr><th>類別</th><th>規格／品名</th><th class="zd-n">多階數量</th><th class="zd-n">已領</th><th class="zd-n">差額</th><th>使用構件</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+    '<div class="zd-mat-note" style="margin-top:6px">已領／差額只有成品材有(來自成品材領料單,規則同線上進度的「與多階核對」);角鐵、槽鐵、圓管、方管只列多階數量。</div>';
+}
+// 依構件:每支構件列出它用到的材料
+function zdMatCompHtml(rows) {
+  const byComp = new Map();
+  rows.forEach(r => r.comps.forEach((v, cn) => {
+    let g = byComp.get(cn); if (!g) byComp.set(cn, g = { dwg: v.dwg, spec: v.spec, list: [] });
+    g.list.push({ r, qty: v.qty });
+  }));
+  if (!byComp.size) return '<div class="empty-state">沒有可依構件列出的項目</div>';
+  const body = [...byComp.entries()].sort((x, y) => zdCompSort(x[0], y[0])).map(([cn, g]) =>
+    '<tr><td><div class="zd-spec">' + esc(cn) + '</div>' + (g.spec ? '<div class="zd-desc">' + esc(g.spec) + '</div>' : '') + '</td><td class="zd-desc">' + esc(g.dwg || '') + '</td><td><div class="zd-cmats">' +
+    g.list.map(x => '<div><span class="zd-kind zd-k-' + x.r.kind + '">' + esc(ZD_MAT_LABEL[x.r.kind]) + '</span> <span class="zd-spec">' + esc(x.r.spec) + '</span>' + (x.r.desc ? ' <span class="zd-desc">' + esc(x.r.desc) + '</span>' : '') + ' <b class="zd-q">×' + zdNum(x.qty) + '</b></div>').join('') +
+    '</div></td></tr>').join('');
+  return '<div class="pmc-wrap"><table class="pmc-tbl zd-mat-tbl mc-off"><colgroup><col style="width:190px"><col style="width:120px"><col></colgroup><thead><tr><th>構件編號</th><th>圖號</th><th>使用材料</th></tr></thead><tbody>' + body + '</tbody></table></div>';
 }
 
 // BOM 基本附加欄固定；版次欄至少 R0～R6，並依實際資料自動延伸且多保留下一欄。
@@ -23942,6 +24223,7 @@ function renderBeamTable() {
   el.innerHTML = html;
   const bt = el.querySelector('.layout-table');
   if (bt) { tblInitSelection(bt); zoneTblFit(bt); }
+  if (typeof zdTabCounts === 'function') zdTabCounts();
   beamHistoryButtons();
 }
 
@@ -52186,6 +52468,7 @@ function prodRenderAll(){
   prodRenderReserved();
   prodRenderProduct();
   spxRender('manual');
+  if(typeof zdMatChkChanged==='function') zdMatChkChanged();
 }
 // 重抓回來要整片重畫；若使用者正好在某個輸入格裡打字，先等他離開該欄位再畫，
 // 免得游標與還沒存完的字被洗掉（焦點若只是跳到隔壁格，會再等一次）。
@@ -52398,6 +52681,7 @@ async function pmMaFetch(){
   pmChkListRender();
   pmDetailRerender();
   if(document.getElementById('spxBody-product')&&typeof spxRender==='function') spxRender('product');
+  if(typeof zdMatChkChanged==='function') zdMatChkChanged();   // BOM 工程區「成品材與材料」分頁
 }
 // ── 規格替代(全部工程區套用):存 app_config.pm_spec_subs = [{need,got,needSpec,gotSpec,ok,by,at}]
 //   need/got 是 pmChkSpecKey 比對鍵;ok=true 確認可替代、ok=false 判定不是(不再問)
@@ -52410,6 +52694,7 @@ function pmChkRefresh(){
   pmChkListRender();
   pmDetailRerender();
   if(document.getElementById('spxBody-product')&&typeof spxRender==='function') spxRender('product');
+  if(typeof zdMatChkChanged==='function') zdMatChkChanged();   // BOM 工程區「成品材與材料」分頁
 }
 async function pmChkSubsRead(){
   const r=await sbFetch('/rest/v1/app_config?select=value&key=eq.'+PM_SUBS_KEY);
