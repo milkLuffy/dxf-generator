@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.13.2"/>
+<meta name="sc-version" content="2026.12.13.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -8447,6 +8447,25 @@ window.normalizeFullWidth=function(value){
     .pmc-rules{font-size:11px;color:var(--text3);margin:-2px 0 8px;line-height:1.6}.pmc-rules summary{cursor:pointer;width:max-content}
     .pmc-in{padding:10px 12px}
     .pmc-tbl .pmc-n{text-align:right;font-variant-numeric:tabular-nums}
+    /* 核對表手機版:卡片(≤768px 表格隱藏、卡片顯示) */
+    .pmc-cards{display:none}
+    .pmc-cgrp{display:flex;align-items:center;font-size:12px;font-weight:600;color:var(--text);padding:8px 2px 6px}
+    .pmc-cgrp .pmc-fold{margin-left:auto;float:none}
+    .pmc-card{border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--bg2)}
+    .pmc-card-red{border-color:color-mix(in srgb,var(--red) 55%,transparent);background:color-mix(in srgb,var(--red) 8%,var(--bg2))}
+    .pmc-card-violet{border-color:color-mix(in srgb,var(--purple) 55%,transparent);background:color-mix(in srgb,var(--purple) 8%,var(--bg2))}
+    .pmc-card .pmc-spec{font-family:var(--mono);color:var(--text);font-size:14px;font-weight:600;overflow-wrap:anywhere}
+    .pmc-card .pmc-alt{font-size:12px;color:var(--purple);margin-top:2px}
+    .pmc-cnums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;text-align:center}
+    .pmc-cnums.pmc-cnums4{grid-template-columns:repeat(4,1fr)}
+    .pmc-cnums>div{background:var(--bg3);border-radius:8px;padding:4px 2px}
+    .pmc-cnums span{display:block;font-size:11px;color:var(--text3)}
+    .pmc-cnums b{font-family:var(--mono);font-size:14px;color:var(--text);overflow-wrap:anywhere}
+    .pmc-cnums b.pmc-need{color:var(--accent2)}.pmc-cnums b.pmc-got{color:var(--accent3)}
+    .pmc-cnums b.pmc-d-red,.pmc-cnums b.pmc-d-amber,.pmc-cnums b.pmc-d-violet{color:var(--red)}
+    .pmc-cact{margin-top:8px}.pmc-cact .pmc-actsel{width:100%;padding:7px 8px;font-size:13px}
+    .pmc-cact .pmc-acts .btn{flex:1;font-size:13px;padding:6px 8px}
+    @media(max-width:768px){ .pmc-wrap-c > .pmc-tbl{display:none} .pmc-wrap > .pmc-cards{display:block} }
     .pmc-link{cursor:pointer}.pmc-link:hover td{background:var(--bg3)}
     .btn.pmc-btn-red{border-color:var(--red);color:var(--red)}
     /* 詳情頁每一列右側的「領取狀態」就地編輯區(保留料/成品材/手工單共用) */
@@ -52777,7 +52796,7 @@ async function pmChkSubsLoad(){
 // 漏單列的「處理…」下拉:用某個多領的規格代用(全部工程區套用),或這一區免補(只算這一區)
 function pmChkAct(sel){
   const v=sel.value; sel.value='';
-  const d=sel.closest('tr').dataset;
+  const d=sel.closest('.pmc-row').dataset;
   if(v==='waive') return pmChkWaiveSet(d.proj,d.zone,d.need,d.ns,Number(d.q)||0);
   if(v.startsWith('sub:')){ const o=sel.selectedOptions&&sel.selectedOptions[0]; const opt=[...sel.options].find(x=>x.value===v); return pmChkSubSet(d.need,v.slice(4),true,d.ns,(opt&&opt.dataset.gs)||v.slice(4)); }
 }
@@ -52794,7 +52813,7 @@ async function pmChkWaiveSet(proj,zone,key,spec,qty){
     pmChkWaive=list; pmChkRefresh();
   }catch(e){ alert(e.message||'儲存失敗'); }
 }
-function pmChkWaiveUndo(el){ const d=el.closest('tr').dataset; pmChkWaiveSet(d.proj,d.zone,d.need,d.ns,null); }
+function pmChkWaiveUndo(el){ const d=el.closest('.pmc-row').dataset; pmChkWaiveSet(d.proj,d.zone,d.need,d.ns,null); }
 function pmChkSubCanEdit(){ try{ return typeof pagePerm==='function'?pagePerm('prod')==='edit':true; }catch(e){ return true; } }
 // 寫入前重讀一次,避免蓋掉別人剛存的
 async function pmChkSubSet(need,got,ok,needSpec,gotSpec){
@@ -52959,15 +52978,29 @@ function pmChkTableHtml(c,here){
           '<optgroup label="只算這個工程區"><option value="waive">這區不用補(少 '+pmChkQty(-l.diff)+')</option></optgroup></select>';
       }
     }else if(g.k==='extra'&&!l.need){ act='<span class="pmc-sub">多階沒有這個規格</span>'; }
-    return '<tr class="pmc-r-'+g.cls+'"'+attr+'><td>'+spec+'<div class="pmc-sub">'+esc(l.desc||'')+'</div></td><td class="pmc-n pmc-need">'+(l.need?pmChkQty(l.need):'—')+'</td><td class="pmc-n pmc-got">'+got+'</td><td class="pmc-n pmc-d pmc-d-'+g.cls+'">'+diff+'</td>'+(here?'<td class="pmc-n pmc-here">'+hk+'</td>':'')+'<td>'+act+'</td></tr>';
+    return {l,g,spec,got,diff,act,hk,attr};
+  };
+  const tr=({l,g,spec,got,diff,act,hk,attr})=>{
+    return '<tr class="pmc-row pmc-r-'+g.cls+'"'+attr+'><td>'+spec+'<div class="pmc-sub">'+esc(l.desc||'')+'</div></td><td class="pmc-n pmc-need">'+(l.need?pmChkQty(l.need):'—')+'</td><td class="pmc-n pmc-got">'+got+'</td><td class="pmc-n pmc-d pmc-d-'+g.cls+'">'+diff+'</td>'+(here?'<td class="pmc-n pmc-here">'+hk+'</td>':'')+'<td>'+act+'</td></tr>';
   };
   const body=groups.map(g=>{
     const fold=g.k==='ok'&&!pmChkShowOk;
     return '<tbody><tr class="pmc-grp pmc-grp-'+g.cls+(g.k==='ok'?' pmc-grp-fold':'')+'"'+(g.k==='ok'?' onclick="pmChkToggleOk()" title="'+(fold?'顯示':'隱藏')+'已齊的項目"':'')+'><td colspan="'+cols+'"><span class="pmc-dot"></span>'+esc(g.t)+'<span class="pmc-grp-n">'+g.rows.length+' 項</span>'+
       (g.k==='ok'?'<span class="pmc-fold'+(fold?'':' open')+'">'+(fold?'顯示':'隱藏')+'<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>':'')+'</td></tr>'+
-      (fold?'':g.rows.map(l=>row(l,g)).join(''))+'</tbody>';
+      (fold?'':g.rows.map(l=>tr(row(l,g))).join(''))+'</tbody>';
   }).join('');
-  return '<div class="pmc-wrap"><table class="pmc-tbl mc-off"><colgroup><col><col style="width:96px"><col style="width:104px"><col style="width:112px">'+(here?'<col style="width:72px">':'')+'<col style="width:240px"></colgroup><thead><tr><th>規格／品名</th><th class="pmc-n pmc-need">多階數量</th><th class="pmc-n pmc-got">領料單打單</th><th class="pmc-n">差額</th>'+(here?'<th class="pmc-n">本單</th>':'')+'<th>備註</th></tr></thead>'+body+'</table></div>';
+  // 手機(≤768px)改卡片:同一份內容,處理下拉/確認替代/撤銷照用(handler 都找最近的 .pmc-row)
+  const card=({l,g,spec,got,diff,act,hk,attr})=>
+    '<div class="pmc-row pmc-card pmc-card-'+g.cls+'"'+attr+'>'+spec+(l.desc?'<div class="pmc-sub">'+esc(l.desc)+'</div>':'')+
+    '<div class="pmc-cnums'+(here?' pmc-cnums4':'')+'"><div><span>多階</span><b class="pmc-need">'+(l.need?pmChkQty(l.need):'—')+'</b></div><div><span>領料單</span><b class="pmc-got">'+got+'</b></div><div><span>差額</span><b class="pmc-d-'+g.cls+'">'+diff+'</b></div>'+(here?'<div><span>本單</span><b>'+(hk||'—')+'</b></div>':'')+'</div>'+
+    (act?'<div class="pmc-cact">'+act+'</div>':'')+'</div>';
+  const cards=groups.map(g=>{
+    const fold=g.k==='ok'&&!pmChkShowOk;
+    return '<div class="pmc-cgrp pmc-grp-'+g.cls+(g.k==='ok'?' pmc-grp-fold':'')+'"'+(g.k==='ok'?' onclick="pmChkToggleOk()"':'')+'><span class="pmc-dot"></span>'+esc(g.t)+'<span class="pmc-grp-n">'+g.rows.length+' 項</span>'+
+      (g.k==='ok'?'<span class="pmc-fold'+(fold?'':' open')+'">'+(fold?'顯示':'隱藏')+' '+(fold?'▾':'▴')+'</span>':'')+'</div>'+
+      (fold?'':g.rows.map(l=>card(row(l,g))).join(''));
+  }).join('');
+  return '<div class="pmc-wrap pmc-wrap-c"><table class="pmc-tbl mc-off"><colgroup><col><col style="width:96px"><col style="width:104px"><col style="width:112px">'+(here?'<col style="width:72px">':'')+'<col style="width:240px"></colgroup><thead><tr><th>規格／品名</th><th class="pmc-n pmc-need">多階數量</th><th class="pmc-n pmc-got">領料單打單</th><th class="pmc-n">差額</th>'+(here?'<th class="pmc-n">本單</th>':'')+'<th>備註</th></tr></thead>'+body+'</table><div class="pmc-cards">'+cards+'</div></div>';
 }
 function pmChkSourceHtml(c,proj,zone){
   const d=String(c.analysis.created_at||'').slice(0,10);
