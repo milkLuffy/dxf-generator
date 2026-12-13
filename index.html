@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.13.4"/>
+<meta name="sc-version" content="2026.12.13.5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -5130,9 +5130,22 @@ window.normalizeFullWidth=function(value){
 .zd-mat-empty{border:1px dashed var(--border);border-radius:var(--rad-lg);padding:28px 18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
 .zd-mat-empty-t{font-size:14px;color:var(--text)}
 .zd-mat-empty-s{font-size:12px;color:var(--text3);max-width:520px;line-height:1.6}
-#zone-mat .zd-only-mob{display:none}
-.zd-cards{display:flex;flex-direction:column;gap:8px}
-.zd-card{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--bg2)}
+.zd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-items:start}
+.zd-cards .zd-csec{grid-column:1/-1;padding:10px 2px 0}
+.zd-cards .zd-csec:first-child{padding-top:0}
+.zd-card{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--bg2);transition:border-color .15s,background-color .15s,transform .15s,box-shadow .15s;min-width:0}
+.zd-card:hover{border-color:var(--border-hi);background:var(--bg3);transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.zd-card-red:hover{border-color:var(--red);background:color-mix(in srgb,var(--red) 12%,var(--bg3))}
+.zd-card-violet:hover{border-color:var(--purple);background:color-mix(in srgb,var(--purple) 12%,var(--bg3))}
+@media(hover:none){.zd-card:hover{transform:none;box-shadow:none}}
+.zp-tags{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 2px}
+.zp-tag{font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:6px;border:1px solid var(--border);white-space:nowrap;color:var(--text2);background:var(--bg3)}
+.zp-tag.zp-none{color:var(--text3);background:transparent;border-style:dashed}
+.zp-tag.zp-a201{color:var(--green);border-color:color-mix(in srgb,var(--green) 45%,transparent)}
+.zp-tag.zp-a202{color:var(--accent2);border-color:color-mix(in srgb,var(--accent2) 45%,transparent)}
+.zp-tag.zp-ship{color:var(--yellow);border-color:color-mix(in srgb,var(--yellow) 45%,transparent)}
+.ma-component summary .zp-tags{display:inline-flex;margin:0;flex:none}
+@media(max-width:768px){.ma-component summary{flex-wrap:wrap;row-gap:6px}}
 .zd-card-red{border-color:color-mix(in srgb,var(--red) 55%,transparent);background:color-mix(in srgb,var(--red) 8%,var(--bg2))}
 .zd-card-violet{border-color:color-mix(in srgb,var(--purple) 55%,transparent);background:color-mix(in srgb,var(--purple) 8%,var(--bg2))}
 .zd-chead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
@@ -5159,8 +5172,7 @@ window.normalizeFullWidth=function(value){
   .zd-tabs .ma-tab{flex:none}
   .zd-mat-tools-r,.zd-mat-tools-r .search-input{width:100%}
   .zd-mat-tools-r .search-input{flex:1}
-  #zone-mat .zd-only-desk{display:none}
-  #zone-mat .zd-only-mob{display:flex}
+  .zd-cards{grid-template-columns:minmax(0,1fr)}
 }
 .ma-tab-pane{display:none;scroll-margin-top:calc(var(--appbar-h) + 132px)}.ma-tab-pane.active{display:block}
 .ma-detail-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-lg)}
@@ -22567,7 +22579,7 @@ function zdMatSections(rows) {
     return ra - rb || a.spec.localeCompare(b.spec, 'zh-Hant', { numeric: true });
   }) })).filter(s => s.rows.length);
 }
-// 依材料:電腦版表格、手機(≤768px)卡片;只有有問題的列上色;「處理…」在那一列下面就地展開(用核對表同一份按鈕)
+// 依材料:電腦、手機都是卡片(電腦多欄排列,滑過有 hover);只有有問題的卡片上色;「處理…」在卡片裡就地展開(用核對表同一份按鈕)
 function zdMatTableHtml(rows, c) {
   const secs = zdMatSections(rows);
   const actKey = r => 'act:' + r.key;
@@ -22577,38 +22589,24 @@ function zdMatTableHtml(rows, c) {
   };
   const compLink = r => r.comps.size ? '<a href="javascript:void 0" class="zd-mlink" onclick="zdMatToggle(' + esc(JSON.stringify(r.key)) + ')">' + r.comps.size + ' 支 ' + (zdMat.open.has(r.key) ? '▴' : '▾') + '</a>' : '';
   const actLink = r => r.chk && r.chk.actLabel ? '<a href="javascript:void 0" class="zd-link' + (r.chk.actLabel === '已處理' ? ' zd-link-dim' : '') + '" onclick="zdMatToggle(' + esc(JSON.stringify(actKey(r))) + ')">' + r.chk.actLabel + '</a>' : '';
-  const actBox = r => '<div class="pmc-row zd-act"' + r.chk.attr + '>' + r.chk.act + '</div>';
   const stCls = r => r.chk && (r.chk.st === 'red' || r.chk.st === 'violet') ? r.chk.st : '';
-  const body = secs.map(s => '<tr class="zd-sec"><td colspan="5">' + esc(s.l) + ' · ' + s.rows.length + ' 項</td></tr>' + s.rows.map(r => {
-    const k = r.chk, st = stCls(r);
-    const got = k && !k.owner ? k.got : '<span class="zd-dim">—</span>';
-    const diff = k && !k.owner ? '<span class="zd-df zd-df-' + (k.st || 'ok') + '">' + esc(k.diff) + '</span>' : '<span class="zd-dim">—</span>';
-    const last = [actLink(r), compLink(r)].filter(Boolean).join('<span class="zd-dim"> · </span>');
-    let h = '<tr class="' + (st ? 'zd-r-' + st : '') + '"><td><div class="zd-spec">' + esc(r.spec || '—') + '</div>' + descHtml(r) + '</td>' +
-      '<td class="zd-n">' + (r.qty ? zdNum(r.qty) : '—') + ' <span class="zd-dim">' + esc(r.unit || '') + '</span></td><td class="zd-n">' + got + '</td><td class="zd-n">' + diff + '</td><td>' + last + '</td></tr>';
-    if (k && k.act && zdMat.open.has(actKey(r))) h += '<tr class="zd-sub-row"><td colspan="5">' + actBox(r) + '</td></tr>';
-    if (r.comps.size && zdMat.open.has(r.key)) h += '<tr class="zd-sub-row"><td colspan="5"><div class="zd-cchips">' + zdMatCompsHtml(r) + '</div></td></tr>';
-    return h;
-  }).join('')).join('');
   const cards = secs.map(s => '<div class="zd-csec">' + esc(s.l) + ' · ' + s.rows.length + ' 項</div>' + s.rows.map(r => {
     const k = r.chk, st = stCls(r), unit = r.unit ? ' <span class="zd-dim">' + esc(r.unit) + '</span>' : '';
     const badge = k && k.st === 'red' ? '<span class="zd-cbadge zd-cb-red">漏單 ' + esc(k.diff) + '</span>'
       : k && k.st === 'violet' ? '<span class="zd-cbadge zd-cb-violet">待確認替代</span>'
       : k && k.st === 'amber' ? '<span class="zd-cbadge zd-cb-amber">多領 ' + esc(k.diff) + '</span>'
-      : k && !k.owner ? '<span class="zd-df zd-df-ok">' + esc(k.diff) + '</span>'
+      : k && !k.owner ? '<span class="zd-cbadge zd-cb-green">' + (k.l.waived ? '免補 OK' : k.l.subs ? '替代 OK' : k.l.candOf ? '替代候選' : '齊') + '</span>'
       : '<span class="zd-cqty">' + (r.qty ? zdNum(r.qty) : '—') + unit + '</span>';
-    const nums = k && !k.owner ? '<div class="zd-cnums"><div><span>多階</span><b>' + (r.qty ? zdNum(r.qty) : '—') + '</b></div><div><span>已領</span><b>' + k.got + '</b></div><div><span>差額</span><b class="zd-df zd-df-' + (k.st || 'ok') + '">' + esc(k.diff) + '</b></div></div>' : '';
-    const foot = [compLink(r) ? '<span>使用構件 ' + compLink(r) + '</span>' : '', actLink(r)].filter(Boolean).join('');
+    const nums = k && !k.owner ? '<div class="zd-cnums"><div><span>多階</span><b>' + (r.qty ? zdNum(r.qty) : '—') + '</b></div><div><span>已領</span><b>' + k.got + '</b></div><div><span>差額</span><b class="zd-df zd-df-' + (k.st || 'ok') + '">' + esc(k.st === 'ok' || !k.st ? (k.l.waived ? '免補' : k.l.subs ? '替代' : k.l.candOf ? '—' : '0') : k.diff) + '</b></div></div>' : '';
+    const foot = [compLink(r) ? '<span>使用構件 ' + compLink(r) + '</span>' : '<span></span>', actLink(r)].filter(Boolean).join('');
     return '<div class="zd-card' + (st ? ' zd-card-' + st : '') + '"><div class="zd-chead"><div class="zd-spec">' + esc(r.spec || '—') + '</div>' + badge + '</div>' + descHtml(r) + nums +
-      (foot ? '<div class="zd-cfoot">' + foot + '</div>' : '') +
-      (k && k.act && zdMat.open.has(actKey(r)) ? actBox(r) : '') +
+      '<div class="zd-cfoot">' + foot + '</div>' +
+      (k && k.act && zdMat.open.has(actKey(r)) ? '<div class="pmc-row zd-act"' + k.attr + '>' + k.act + '</div>' : '') +
       (r.comps.size && zdMat.open.has(r.key) ? '<div class="zd-cchips" style="margin-top:6px">' + zdMatCompsHtml(r) + '</div>' : '') + '</div>';
   }).join('')).join('');
-  return '<div class="pmc-wrap zd-only-desk"><table class="pmc-tbl zd-mat-tbl mc-off"><colgroup><col><col style="width:110px"><col style="width:80px"><col style="width:100px"><col style="width:150px"></colgroup>' +
-    '<thead><tr><th>規格／品名</th><th class="zd-n">多階</th><th class="zd-n">已領</th><th class="zd-n">差額</th><th>使用構件</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
-    '<div class="zd-cards zd-only-mob">' + cards + '</div>';
+  return '<div class="zd-cards">' + cards + '</div>';
 }
-// 依構件:每支構件列出它用到的材料(電腦表格/手機卡片)
+// 依構件:一支構件一張卡片,標題旁顯示 A201 上線/A202 報驗/出貨日期(這一區構件總表已載入的資料)
 function zdMatCompHtml(rows) {
   const byComp = new Map();
   rows.forEach(r => r.comps.forEach((v, cn) => {
@@ -22616,18 +22614,52 @@ function zdMatCompHtml(rows) {
     g.list.push({ r, qty: v.qty });
   }));
   if (!byComp.size) return '<div class="empty-state">沒有可依構件列出的項目</div>';
+  const need = new Map((zoneComponents || []).map(x => [String(x.part_no || '').trim(), x.qty]));
   const comps = [...byComp.entries()].sort((x, y) => zdCompSort(x[0], y[0]));
-  const body = comps.map(([cn, g]) =>
-    '<tr><td><div class="zd-spec">' + esc(cn) + '</div>' + (g.spec ? '<div class="zd-desc">' + esc(g.spec) + '</div>' : '') + '</td><td class="zd-desc">' + esc(g.dwg || '') + '</td><td><div class="zd-cmats">' +
-    g.list.map(x => '<div><span class="zd-kind zd-k-' + x.r.kind + '">' + esc(ZD_MAT_LABEL[x.r.kind]) + '</span> <span class="zd-spec">' + esc(x.r.spec) + '</span>' + (x.r.desc ? ' <span class="zd-desc">' + esc(x.r.desc) + '</span>' : '') + ' <b class="zd-q">×' + zdNum(x.qty) + '</b></div>').join('') +
-    '</div></td></tr>').join('');
   const cards = comps.map(([cn, g]) =>
     '<div class="zd-card"><div class="zd-chead"><span class="zd-cno">' + esc(cn) + '</span><span class="zd-dim">' + esc(g.dwg || '') + '</span></div>' +
-    (g.spec ? '<div class="zd-desc">' + esc(g.spec) + '</div>' : '') +
+    (g.spec ? '<div class="zd-desc">' + esc(g.spec) + '</div>' : '') + zpTagsHtml(zpZoneEntry(cn), need.get(cn)) +
     '<div class="zd-clist">' + g.list.map(x => '<div class="zd-citem"><span class="zd-citem-l"><span class="zd-kind zd-k-' + x.r.kind + '">' + esc(ZD_MAT_LABEL[x.r.kind]) + '</span> <span class="zd-spec">' + esc(x.r.spec) + '</span>' + (x.r.desc ? '<span class="zd-desc">' + esc(x.r.desc) + '</span>' : '') + '</span><b class="zd-q">×' + zdNum(x.qty) + '</b></div>').join('') + '</div></div>').join('');
-  return '<div class="pmc-wrap zd-only-desk"><table class="pmc-tbl zd-mat-tbl mc-off"><colgroup><col style="width:190px"><col style="width:120px"><col></colgroup><thead><tr><th>構件編號</th><th>圖號</th><th>使用材料</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
-    '<div class="zd-cards zd-only-mob">' + cards + '</div>';
+  return '<div class="zd-cards">' + cards + '</div>';
 }
+
+// ── 構件的 A201 上線 / A202 報驗 / 出貨日期標籤(BOM「成品材與材料」依構件、多階資料分析構件標題共用)──
+// entry = {a201:{日期:支數}, a202:{日期:支數}, ship:'yyyy-mm-dd'};沒有的那格顯示灰色「—」
+function zpTagsHtml(e, need) {
+  e = e || {};
+  const t = (cls, label, val) => '<span class="zp-tag' + (val ? ' zp-' + cls : ' zp-none') + '">' + label + ' ' + esc(val || '—') + '</span>';
+  return '<span class="zp-tags">' + t('a201', 'A201', zoneDateQtyText(e.a201, need)) + t('a202', 'A202', zoneDateQtyText(e.a202, need)) + t('ship', '出貨', e.ship ? zoneDateShort(e.ship) : '') + '</span>';
+}
+// BOM 工程區詳情頁:直接用構件總表已載入的 zoneOnlineBatches / zoneDailyBatches / zoneShipMap
+function zpZoneEntry(pn) {
+  return { a201: zoneOnlineBatches[pn] || (zoneOnlineMap[pn] ? { [zoneOnlineMap[pn]]: 1 } : null), a202: zoneDailyBatches[pn] || null, ship: zoneShipMap[pn] || '' };
+}
+// 其他頁(多階資料分析):依工程編號+工程區抓 layout_items(A201、出貨)與 daily_output(A202),同一區只抓一次
+const zpCache = new Map();   // 'PROJ|ZONE' → Map(part_no → entry)
+async function zpLoad(proj, zones) {
+  proj = String(proj || '').trim();
+  const need = [...new Set((zones || []).map(z => String(z || '').trim()).filter(Boolean))].filter(z => !zpCache.has(pmChkUp(proj) + '|' + pmChkUp(z)));
+  if (!proj || !need.length) return false;
+  const inList = encodeURIComponent('(' + need.map(z => '"' + z.replace(/"/g, '') + '"').join(',') + ')');
+  const [lr, dr] = await Promise.all([
+    sbFetchAll('/rest/v1/layout_items?select=part_no,work_date,ship_date,qty,zone_code&proj_num=eq.' + encodeURIComponent(proj) + '&zone_code=in.' + inList),
+    sbFetchAll('/rest/v1/daily_output?select=part_no,date,zone_code&proj_num=eq.' + encodeURIComponent(proj) + '&zone_code=in.' + inList)
+  ]);
+  if (!lr.ok || !dr.ok) return false;
+  need.forEach(z => zpCache.set(pmChkUp(proj) + '|' + pmChkUp(z), new Map()));
+  const ent = (z, pn) => { const m = zpCache.get(pmChkUp(proj) + '|' + pmChkUp(z)); if (!m) return null; let e = m.get(pn); if (!e) m.set(pn, e = { a201: {}, a202: {}, ship: '' }); return e; };
+  (lr.data || []).forEach(it => {
+    const pn = String(it.part_no || '').trim(); if (!pn) return; const e = ent(it.zone_code, pn); if (!e) return;
+    if (it.work_date) e.a201[it.work_date] = (e.a201[it.work_date] || 0) + Math.max(1, parseInt(it.qty, 10) || 1);
+    if (it.ship_date && String(it.ship_date).trim() && it.ship_date > e.ship) e.ship = it.ship_date;
+  });
+  (dr.data || []).forEach(it => {
+    const pn = String(it.part_no || '').trim(); if (!pn || !it.date) return; const e = ent(it.zone_code, pn); if (!e) return;
+    e.a202[it.date] = (e.a202[it.date] || 0) + 1;
+  });
+  return true;
+}
+function zpGet(proj, zone, pn) { const m = zpCache.get(pmChkUp(proj) + '|' + pmChkUp(zone)); return m ? (m.get(String(pn || '').trim()) || {}) : null; }
 
 // BOM 基本附加欄固定；版次欄至少 R0～R6，並依實際資料自動延伸且多保留下一欄。
 const COMP_BASE_EXT_COLS = ['加工機','進料','A201','A202','出貨','流水編號'];
@@ -60995,15 +61027,17 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
     b.classList.toggle('on',custom);
     b.title=(n?'已隱藏 '+n+' 欄;':'')+'調整欄位順序、隱藏欄位('+(maColMobile()?'手機':'電腦')+'版,每台裝置各自記住)';
   }
+  // 展開狀態用「工程區+構件編號」記(標題裡的日期標籤載入後會變,不能用整段標題文字)
+  function maCompKey(d){var z=d.querySelector('summary .ma-zone-tag'),i=d.querySelector('summary .ma-component-id');return (z?z.textContent:'')+'|'+(i?i.textContent:'');}
   // 重畫三個分頁的表格,保留目前展開的構件
   function maRerenderTables(){
     var open={};
     ['ma-parts-body','ma-curtain-result','ma-mep-result'].forEach(function(id){
-      document.querySelectorAll('#'+id+' details.ma-component[open]').forEach(function(d){open[id+'|'+(d.querySelector('summary')||{}).textContent]=1;});
+      document.querySelectorAll('#'+id+' details.ma-component[open]').forEach(function(d){open[id+'|'+maCompKey(d)]=1;});
     });
     maRenderParts();maRenderCategory('Q','ma-curtain-result','帷幕');maRenderCategory('H','ma-mep-result','水電');
     ['ma-parts-body','ma-curtain-result','ma-mep-result'].forEach(function(id){
-      document.querySelectorAll('#'+id+' details.ma-component').forEach(function(d){if(open[id+'|'+(d.querySelector('summary')||{}).textContent])d.open=true;});
+      document.querySelectorAll('#'+id+' details.ma-component').forEach(function(d){if(open[id+'|'+maCompKey(d)])d.open=true;});
     });
     maColBtnState();
   }
@@ -61331,6 +61365,7 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
     maUpdateWordPrompt();
     window.maSwitchTab('parts',true);
     maShowResultsView();
+    maProgLoad();
   };
 
   // 子件列:零件編號前加「└」縮排,數量滑過顯示「每個母件幾個 × 母件數」
@@ -61342,8 +61377,20 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
     var rows=items.map(function(i){return {tr:i.level>2?' class="ma-sub-row"':'',i:i,seq:i.sequence,mark:maSubMark(i),spec:maSpecDisplay(i,c),qty:i.quantity,qtip:maQtyTip(i),w:maItemWeight(i),n:maItemNet(i)};});
     return maColTable(cols,rows,{qty:maSumQty(items),tw:maSumWeight(items),nw:maSumNet(items)},'');
   }
+  // 構件編號旁的 A201 上線 / A202 報驗 / 出貨日期(zpLoad 抓回來才顯示;沒有工程編號/工程區就不顯示)
+  function maProgTags(c){
+    var e=typeof zpGet==='function'?zpGet(maProject.工程編號,c.zone||maProject.工程區,c.componentNo):null;
+    return e?zpTagsHtml(e,0):'';
+  }
+  function maProgLoad(){
+    var proj=maProject.工程編號,zs={};
+    maComponents.forEach(function(c){var z=c.zone||maProject.工程區;if(z)zs[z]=1;});
+    if(!proj||typeof zpLoad!=='function')return;
+    Object.keys(zs).forEach(function(z){zpCache.delete(pmChkUp(proj)+'|'+pmChkUp(z));});   // 每次開啟都抓最新
+    zpLoad(proj,Object.keys(zs)).then(function(changed){if(changed)maRerenderTables();}).catch(function(e){console.warn('多階:上線/報驗/出貨日期載入失敗',e);});
+  }
   function maComponentBlock(c,items,showCategory,open){
-    return '<details class="ma-component" '+(open?'open':'')+'><summary>'+(c.zone?'<span class="ma-zone-tag">'+maEsc(c.zone)+'</span>':'')+'<span class="ma-component-id">'+maEsc(c.componentNo)+'</span><span class="ma-drawing-no">圖號 '+maEsc(c.drawingNo||'—')+'</span><span class="ma-component-meta">'+maEsc(c.componentSpec)+' · '+items.length+' 筆'+(c.weight!==''&&c.weight!=null?' · 總重 '+maWFmt(c.weight)+' kg':'')+(c.netWeight!==''&&c.netWeight!=null?' · 淨重 '+maWFmt(c.netWeight)+' kg':'')+'</span></summary>'+maRowsTable(items,showCategory,c)+'</details>';
+    return '<details class="ma-component" '+(open?'open':'')+'><summary>'+(c.zone?'<span class="ma-zone-tag">'+maEsc(c.zone)+'</span>':'')+'<span class="ma-component-id">'+maEsc(c.componentNo)+'</span><span class="ma-drawing-no">圖號 '+maEsc(c.drawingNo||'—')+'</span>'+maProgTags(c)+'<span class="ma-component-meta">'+maEsc(c.componentSpec)+' · '+items.length+' 筆'+(c.weight!==''&&c.weight!=null?' · 總重 '+maWFmt(c.weight)+' kg':'')+(c.netWeight!==''&&c.netWeight!=null?' · 淨重 '+maWFmt(c.netWeight)+' kg':'')+'</span></summary>'+maRowsTable(items,showCategory,c)+'</details>';
   }
   function maPartCatCount(key){
     var comps=0,rows=0;
