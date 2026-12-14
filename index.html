@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.13.5"/>
+<meta name="sc-version" content="2026.12.14.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -1762,6 +1762,16 @@ html.dtv-open,html.dtv-open body{overflow:hidden}
 /* 構件總表:加工機＝二次製作 → 整列淺紫底色(手機凍結欄要疊在不透明底上) */
 #zone-components .layout-table tr.comp-2nd td{background-color:rgba(175,82,222,.13)}
 #zone-components .layout-table tr.comp-2nd td.zt-stk{background:linear-gradient(rgba(175,82,222,.13),rgba(175,82,222,.13)),var(--bg2)}
+/* 取消構件:整列刪除線、變淡,不列入合計 */
+#zone-components .layout-table tr.comp-cancel td,#zone-components .layout-table tr.comp-cancel td input{text-decoration:line-through;color:var(--text3)!important}
+#zone-components .layout-table tr.comp-cancel td:not(.chk-col){opacity:.75}
+.comp-cancel-tag{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:var(--danger);color:#fff;font-size:10px;line-height:16px;text-decoration:none;vertical-align:1px}
+.btn-cancel-on{background:var(--danger);border-color:var(--danger);color:#fff}
+.zbc-list{max-height:46vh;overflow:auto;border:1px solid var(--border);border-radius:8px;margin:10px 0}
+.zbc-list table{width:100%;border-collapse:collapse;font-size:12px}
+.zbc-list th,.zbc-list td{padding:5px 8px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+.zbc-list th{position:sticky;top:0;background:var(--bg2);font-weight:600}
+.zbc-list td.zbc-warn{color:var(--danger)}
 /* 構件總表「欄位」設定視窗:勾選顯示、▲▼／拖曳排序(每台裝置各自記住) */
 #comp-col-modal .modal,#ma-lay-modal .modal{max-width:420px;width:calc(100vw - 32px)}
 #ma-lay-modal .modal{max-height:calc(100dvh - 32px);overflow-y:auto}
@@ -18589,7 +18599,7 @@ async function egGenerate(){
   ]);
   // 非本公司製作構件(__nonco='1')不列入 BOM 統計,只算本公司製作
   const egNonco=new Set();
-  (ce.data||[]).forEach(e=>{ const ex=e.extra||{}; if(ex[NONCO_KEY]==='1'||ex[NONCO_KEY]===true) egNonco.add(e.zone_id+'|'+e.part_no); });
+  (ce.data||[]).forEach(e=>{ const ex=e.extra||{}; if(compExtOff(ex)) egNonco.add(e.zone_id+'|'+e.part_no); });
   // 出工/加班 一律依當日出勤回報帶入;當日無資料則清空(避免切換日期殘留前一天數字)
   const att=egAttFromRecs(at.data||[]);
   egFillMP(att || {w:[0,0,0,0],t:[0,0,0],ow:[0,0,0,0],ot:[0,0,0]});
@@ -20722,7 +20732,7 @@ function dashRenderProgress() {
       bomParts.add(pn);
       // 非本公司製作構件不列入統計
       const cext = dashCompExt[c.zone_id + '|' + c.part_no] || {};
-      if (cext[NONCO_KEY] === '1' || cext[NONCO_KEY] === true) return;
+      if (compExtOff(cext)) return;   // 含取消構件
       const q = parseInt(c.qty) || 0;
       const tw = parseFloat(c.net_weight) || 0;
       const perW = q > 0 ? tw / q : tw;   // 每支重量
@@ -21134,7 +21144,7 @@ async function applyCurrentZoneStatus() {
   if (!zoneObj) return;
   if (!zoneStatusDataOk) { console.warn('applyCurrentZoneStatus: 工程區資料沒抓完整,略過狀態重算'); return; }
   // 非本公司製作構件不列入統計
-  const statComps = zoneComponents.filter(c => !((zoneCompExt[c.part_no]||{})[NONCO_KEY] === '1' || (zoneCompExt[c.part_no]||{})[NONCO_KEY] === true));
+  const statComps = zoneComponents.filter(c => !compExtOff(zoneCompExt[c.part_no]));   // 含取消構件
   const total = statComps.length;
   let online = 0, done = 0;
   statComps.forEach(c => {
@@ -21194,7 +21204,7 @@ async function refreshZoneStatusByCode(projNum, zoneCode) {
   // 任一份沒抓完整就不重算(否則會把已完成的區當成沒產量改回去並寫入資料庫)
   if ([cr, er, lr, dr].some(r => !r || !r.ok || !Array.isArray(r.data) || r.partial)) return;
   // 非本公司製作構件不列入統計
-  const statComps = comps.filter(c => { const e = ext[c.part_no] || {}; return !(e[NONCO_KEY] === '1' || e[NONCO_KEY] === true); });
+  const statComps = comps.filter(c => !compExtOff(ext[c.part_no]));   // 含取消構件
   const total = statComps.length;
   let on = 0, dn = 0;
   statComps.forEach(c => {
@@ -21276,7 +21286,7 @@ async function _syncBOMProjectStatusFromLayout() {
     const online = onlineKey[projNum + '||' + String(z.zone_code||'').trim()] || {};
     const done = doneKey[projNum + '||' + String(z.zone_code||'').trim()] || {};
     // 非本公司製作構件不列入統計
-    const statParts = parts.filter(pn => { const e = ext[pn] || {}; return !(e[NONCO_KEY] === '1' || e[NONCO_KEY] === true); });
+    const statParts = parts.filter(pn => !compExtOff(ext[pn]));   // 含取消構件
     let on = 0, dn = 0;
     statParts.forEach(pn => {
       const e = ext[pn] || {};
@@ -22226,7 +22236,18 @@ async function commitZoneSave(data, compMode){
   }
   if(!r.ok){btn.disabled=false;btn.textContent='儲存';alert('儲存失敗：'+(r.data?.message||'未知錯誤'));return;}
   if(compMode && compMode!=='skip' && zoneModalParsed.length && zoneId){
-    await applyZoneComponents(zoneId, compMode, zoneModalParsed);
+    // 「更新基本資料」前先記下舊構件,更新後比對新總表少了哪些 → 問要不要標記成取消構件
+    let oldComps=[];
+    if(editZoneId){ const oc=await sbFetchAll('/rest/v1/components?select=part_no,spec,qty,net_weight&zone_id=eq.'+zoneId); oldComps=Array.isArray(oc.data)?oc.data:[]; }
+    const res=await applyZoneComponents(zoneId, compMode, zoneModalParsed);
+    if(editZoneId && !(compMode==='weight'&&res&&!res.ok)){
+      const cx=await zoneBomCancelCheck(zoneId, compMode, oldComps, zoneModalParsed);
+      const msg=[];
+      if(cx.cancelled) msg.push('標記取消構件 '+cx.cancelled+' 種');
+      if(cx.revived) msg.push('新總表又出現、恢復成一般構件 '+cx.revived+' 種');
+      if(cx.failed) msg.push('取消標記寫入失敗 '+cx.failed+' 種,請到構件總表再勾選一次');
+      if(msg.length) alert(msg.join('\n'));
+    }
   }
   btn.disabled=false; btn.textContent='儲存';
   closeModal('zone-modal');
@@ -22327,17 +22348,24 @@ function confirmZoneBomUpdate(){
   if(!currentZone){ return; }
   const zoneId=currentZone.id;
   const parsed=zoneBomUpdateParsed;
+  const oldComps=(zoneComponents||[]).slice();   // 更新前的構件,用來找「新總表裡沒有」的取消構件
   const doApply=async (mode)=>{
     const btn=document.getElementById('btn-zone-bom-update');
     btn.disabled=true; btn.textContent='更新中...';
     const res=await applyZoneComponents(zoneId, mode, parsed);
     btn.disabled=false; btn.textContent='更新';
     closeModal('zone-bom-update-modal');
+    const cx=(mode==='weight'&&res&&!res.ok)?null:await zoneBomCancelCheck(zoneId, mode, oldComps, parsed);
     await loadComponents(zoneId);
+    const msg=[];
     if(mode==='weight'&&res){
-      if(!res.ok) alert('讀取現有構件失敗，這次沒有更新，請重新整理後再試一次。');
-      else alert('更新 '+res.updated+' 支、新增 '+res.added+' 支'+(res.failed?('，'+res.failed+' 支失敗'):''));
+      if(!res.ok){ alert('讀取現有構件失敗，這次沒有更新，請重新整理後再試一次。'); return; }
+      msg.push('更新 '+res.updated+' 支、新增 '+res.added+' 支'+(res.failed?('，'+res.failed+' 支失敗'):''));
     }
+    if(cx&&cx.cancelled) msg.push('標記取消構件 '+cx.cancelled+' 種');
+    if(cx&&cx.revived) msg.push('新總表又出現、恢復成一般構件 '+cx.revived+' 種');
+    if(cx&&cx.failed) msg.push('取消標記寫入失敗 '+cx.failed+' 種,請再勾選一次');
+    if(msg.length) alert(msg.join('\n'));
   };
   // 已有構件 → 三選一(與新增/編輯一致);取消則什麼都不動
   if(zoneComponents && zoneComponents.length){
@@ -22348,6 +22376,91 @@ function confirmZoneBomUpdate(){
   } else {
     doApply('overwrite');
   }
+}
+// ── 取消構件:貼上新的構件總表後,比對出「舊的有、新的沒有」的構件,讓使用者勾選標記成取消構件 ──
+// 只在「更新基本資料」時問(完全覆蓋會直接刪掉舊構件)。新總表又出現的取消構件 → 自動恢復。
+// 回傳 {cancelled, revived, failed}
+async function zoneBomCancelCheck(zoneId, mode, oldComps, parsed){
+  const out={cancelled:0, revived:0, failed:0};
+  const newSet=new Set((parsed||[]).map(c=>String(c.partNo||'').trim()).filter(Boolean));
+  if(!newSet.size) return out;
+  const er=await sbFetchAll('/rest/v1/component_ext?select=id,part_no,extra&zone_id=eq.'+zoneId);
+  if(!er.ok||!Array.isArray(er.data)) return out;
+  const cancelled=new Set(er.data.filter(e=>compExtCancel(e.extra)).map(e=>String(e.part_no||'').trim()));
+  const revive=[...cancelled].filter(pn=>newSet.has(pn));
+  if(revive.length){ const r=await zoneSetCancelFlags(zoneId, revive, false, er.data); out.revived=r.ok; out.failed+=r.fail; }
+  if(mode!=='weight') return out;
+  const seen=new Set();
+  const missing=(oldComps||[]).filter(c=>{
+    const pn=String(c.part_no||'').trim();
+    if(!pn||newSet.has(pn)||cancelled.has(pn)||seen.has(pn)) return false;
+    seen.add(pn); return true;
+  });
+  if(!missing.length) return out;
+  const pick=await zoneBomCancelDialog(zoneId, missing, newSet.size, new Set((oldComps||[]).map(c=>String(c.part_no||'').trim()).filter(Boolean)).size);
+  if(pick&&pick.length){ const r=await zoneSetCancelFlags(zoneId, pick, true, er.data); out.cancelled=r.ok; out.failed+=r.fail; }
+  return out;
+}
+// 寫入/清除取消標記:有 component_ext 列的用 PATCH 合併(不刪列,其他欄位不會掉),沒有的才新增
+async function zoneSetCancelFlags(zoneId, parts, on, extRows){
+  const res={ok:0, fail:0};
+  const byPart={};
+  (extRows||[]).forEach(e=>{ const pn=String(e.part_no||'').trim(); (byPart[pn]=byPart[pn]||[]).push(e); });
+  const adds=[];
+  for(const pn of parts){
+    const rows=byPart[pn]||[];
+    if(!rows.length){ if(on) adds.push({zone_id:parseInt(zoneId), part_no:pn, extra:{[CANCEL_KEY]:'1'}}); else res.ok++; continue; }
+    let good=true;
+    for(const e of rows){
+      const ex=Object.assign({}, e.extra||{});
+      if(on) ex[CANCEL_KEY]='1'; else delete ex[CANCEL_KEY];
+      const r=await sbFetch('/rest/v1/component_ext?id=eq.'+e.id,{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify({extra:ex})});
+      if(!r.ok) good=false;
+    }
+    if(good) res.ok++; else res.fail++;
+  }
+  if(adds.length){
+    const r=await sbFetch('/rest/v1/component_ext',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify(adds)});
+    if(r.ok) res.ok+=adds.length; else res.fail+=adds.length;
+  }
+  return res;
+}
+// 列出新總表裡缺少的構件,預設全部勾選;回傳勾選的 part_no(按「先不要」回傳 [])
+function zoneBomCancelDialog(zoneId, missing, newCount, oldCount){
+  return new Promise(resolve=>{
+    const isCur=String(zoneId)===String(currentZoneId);
+    let tq=0, tw=0;
+    const rowsHtml=missing.map((c,i)=>{
+      const pn=String(c.part_no||'').trim();
+      const ext=isCur?(zoneCompExt[pn]||{}):{};
+      const st=[];
+      if(isCur&&(zoneOnlineMap[pn]||String(ext.A201||'').trim())) st.push('已上線');
+      if(isCur&&(zoneDailyMap[pn]||String(ext.A202||'').trim())) st.push('已報驗');
+      tq+=parseInt(c.qty)||0; tw+=parseFloat(c.net_weight)||0;
+      return '<tr><td><input type="checkbox" class="nonco-chk zbc-chk" style="accent-color:var(--danger)" data-i="'+i+'" checked></td>'+
+        '<td>'+esc(pn)+'</td><td>'+esc(c.spec||'')+'</td><td>'+esc(c.qty==null?'':c.qty)+'</td><td>'+esc(c.net_weight==null?'':c.net_weight)+'</td>'+
+        '<td class="'+(st.length?'zbc-warn':'')+'">'+(st.join('、')||'—')+'</td></tr>';
+    }).join('');
+    const overlay=document.createElement('div');
+    overlay.className='input-modal-overlay';
+    overlay.innerHTML=
+      '<div class="input-modal" style="width:620px;max-width:94vw">'+
+      '<div class="input-modal-title">新總表少了 '+missing.length+' 種構件</div>'+
+      '<div style="font-family:var(--sans);font-size:13px;color:var(--text2);line-height:1.7">原本 '+oldCount+' 種、新總表 '+newCount+' 種。下面這些構件在新總表裡找不到，勾選的會標記成<b style="color:var(--danger)">取消構件</b>：畫刪除線、不列入總數量/總重量，線上進度表也選不到。之後新總表又有它，會自動恢復。</div>'+
+      '<div class="zbc-list"><table><thead><tr><th><input type="checkbox" class="nonco-chk zbc-all" style="accent-color:var(--danger)" checked title="全選"></th><th>構件編號</th><th>規格</th><th>數量</th><th>總重</th><th>狀態</th></tr></thead><tbody>'+rowsHtml+'</tbody>'+
+      '<tfoot><tr><th></th><th>合計</th><th></th><th>'+tq+'</th><th>'+(Math.round(tw*100)/100)+'</th><th></th></tr></tfoot></table></div>'+
+      '<div class="input-modal-actions"><button class="input-modal-btn cancel">先不要</button><button class="input-modal-btn ok" style="background:var(--danger);border-color:var(--danger)">標記為取消構件</button></div>'+
+      '</div>';
+    document.body.appendChild(overlay);
+    const chks=[...overlay.querySelectorAll('.zbc-chk')];
+    const okBtn=overlay.querySelector('.ok');
+    const sync=()=>{ const n=chks.filter(x=>x.checked).length; okBtn.textContent='標記為取消構件（'+n+'）'; okBtn.disabled=!n; };
+    overlay.querySelector('.zbc-all').onchange=e=>{ chks.forEach(x=>x.checked=e.target.checked); sync(); };
+    chks.forEach(x=>x.onchange=sync); sync();
+    const done=v=>{ overlay.remove(); resolve(v); };
+    overlay.querySelector('.cancel').onclick=()=>done([]);
+    okBtn.onclick=()=>done(chks.filter(x=>x.checked).map(x=>String(missing[+x.dataset.i].part_no||'').trim()));
+  });
 }
 async function deleteZone(id) {
   if(!await uiConfirm('確定要刪除這個工程區？')) return;
@@ -22736,6 +22849,23 @@ let zoneBeamCustomCols = [];
 let currentZoneId = null;
 // 非本公司製作構件: 標記存在 component_ext.extra 的隱藏鍵 __nonco='1'
 const NONCO_KEY = '__nonco';
+// 取消構件(BOM 改版拿掉的構件):標記存在 component_ext.extra 的隱藏鍵 __cancel='1'。
+// 仍留在構件總表(畫刪除線),但不列入任何支數/重量統計,線上進度表也選不到。
+const CANCEL_KEY = '__cancel';
+function compFlagOn(v) { return v === '1' || v === true; }
+function compExtCancel(ex) { return !!ex && compFlagOn(ex[CANCEL_KEY]); }
+// 不列入統計:非本公司製作 或 已取消
+function compExtOff(ex) { return !!ex && (compFlagOn(ex[NONCO_KEY]) || compFlagOn(ex[CANCEL_KEY])); }
+let zoneCancelledParts = new Set();   // 本工程區被標記為取消的 part_no
+let zoneCancelMode = false;
+function zoneRebuildFlagSets() {
+  zoneExcludedParts = new Set(); zoneCancelledParts = new Set();
+  Object.keys(zoneCompExt || {}).forEach(pn => {
+    const e = zoneCompExt[pn] || {};
+    if (compFlagOn(e[NONCO_KEY])) zoneExcludedParts.add(pn);
+    if (compFlagOn(e[CANCEL_KEY])) zoneCancelledParts.add(pn);
+  });
+}
 let zoneExcludeMode = false;         // 是否顯示勾選欄
 let zoneExcludedParts = new Set();   // 被標記為非本公司製作的 part_no
 let zoneMatMode = false;             // 批次輸入進料日期模式(顯示勾選欄)
@@ -22760,14 +22890,11 @@ async function loadComponents(zoneId) {
   // 重建「非本公司製作構件」標記
   zoneExcludeMode = false;
   zoneMatMode = false;
+  zoneCancelMode = false;
   zoneMatChecked = new Set();
-  zoneExcludedParts = new Set();
   zoneExtUndoStack = [];   // 切換工程區時清空復原/重做,避免把別區的狀態還原到本區
   zoneExtRedoStack = [];
-  Object.keys(zoneCompExt).forEach(pn => {
-    const v = zoneCompExt[pn][NONCO_KEY];
-    if (v === '1' || v === true) zoneExcludedParts.add(pn);
-  });
+  zoneRebuildFlagSets();   // 非本公司製作 / 取消構件
   // load 進料批次紀錄
   const mr = await sbFetch(`/rest/v1/material_receipts?select=*&zone_id=eq.${zoneId}&order=date`);
   zoneReceipts = {};
@@ -22846,7 +22973,10 @@ function renderCompActions() {
   }
   const onCls = zoneExcludeMode ? 'btn-nonco-on' : 'btn-export';
   const onLabel = zoneExcludeMode ? '✓ 完成勾選' : '☑ 勾選非本公司製作構件';
+  const cnCls = zoneCancelMode ? 'btn-cancel-on' : 'btn-export';
+  const cnLabel = zoneCancelMode ? '✓ 完成勾選取消構件' : '⊘ 勾選取消構件' + (zoneCancelledParts.size ? '（' + zoneCancelledParts.size + '）' : '');
   actions.innerHTML='<button class="btn-sm '+onCls+'" onclick="toggleExcludeMode()">'+onLabel+'</button>'+
+    '<button class="btn-sm '+cnCls+'" onclick="toggleCancelMode()" title="BOM 改版拿掉的構件:畫刪除線、不列入總數量/總重量,線上進度表也選不到">'+cnLabel+'</button>'+
     '<button class="btn-sm btn-export" onclick="openZoneBomUpdateModal()">🔄 更新BOM</button>'+
     '<button class="btn-sm btn-export" onclick="toggleMatMode()">🚚 輸入進料日期</button>'+
     '<button class="btn-sm btn-export" onclick="compAddCol()">＋ 新增欄位</button>'+
@@ -22858,9 +22988,34 @@ function renderCompActions() {
 
 function toggleExcludeMode() {
   zoneExcludeMode = !zoneExcludeMode;
-  if (zoneExcludeMode) zoneMatMode = false;
+  if (zoneExcludeMode) { zoneMatMode = false; zoneCancelMode = false; }
   renderCompActions();
   renderCompTable();
+}
+function toggleCancelMode() {
+  zoneCancelMode = !zoneCancelMode;
+  if (zoneCancelMode) { zoneMatMode = false; zoneExcludeMode = false; }
+  renderCompActions();
+  renderCompTable();
+}
+// 勾選/取消勾選單一構件為「取消構件」,即時寫入資料庫
+async function toggleCancelPart(part, on, chk) {
+  if (!part) return;
+  if (on) {
+    const ext = zoneCompExt[part] || {};
+    const used = [];
+    if (zoneOnlineMap[part] || String(ext.A201 || '').trim()) used.push('已上線');
+    if (zoneDailyMap[part] || String(ext.A202 || '').trim()) used.push('已報驗');
+    if (used.length && !await uiConfirm(part + ' ' + used.join('、') + ',確定要標記成取消構件?')) { if (chk) chk.checked = false; return; }
+  }
+  zonePushUndo();
+  if (!zoneCompExt[part]) zoneCompExt[part] = {};
+  if (on) zoneCompExt[part][CANCEL_KEY] = '1'; else delete zoneCompExt[part][CANCEL_KEY];
+  zoneRebuildFlagSets();
+  renderCompTable();
+  renderCompActions();
+  await saveOnePartExt(part);
+  await applyCurrentZoneStatus();
 }
 
 // ── 收合表格 / 展開全部列(預設展開全部列,不用內部滾動)──
@@ -22932,8 +23087,7 @@ async function zoneRestoreSnapshot(snapStr) {
   // 1) 還原自訂欄位
   const beforeExt = zoneCompExt || {};
   zoneCompExt = targetExt || {};
-  zoneExcludedParts = new Set();
-  Object.keys(zoneCompExt).forEach(pn => { const v = zoneCompExt[pn][NONCO_KEY]; if (v === '1' || v === true) zoneExcludedParts.add(pn); });
+  zoneRebuildFlagSets();
   const parts = new Set([...Object.keys(beforeExt), ...Object.keys(zoneCompExt)]);
   for (const p of parts) {
     if (JSON.stringify(beforeExt[p] || {}) !== JSON.stringify(zoneCompExt[p] || {})) await saveOnePartExt(p);
@@ -22989,7 +23143,7 @@ async function reconcileReceipts(target) {
 // ── 批次輸入進料日期 ──
 function toggleMatMode() {
   zoneMatMode = !zoneMatMode;
-  if (zoneMatMode) { zoneExcludeMode = false; zoneMatChecked = new Set(); zoneMatQty = {}; }
+  if (zoneMatMode) { zoneExcludeMode = false; zoneCancelMode = false; zoneMatChecked = new Set(); zoneMatQty = {}; }
   renderCompActions();
   renderCompTable();
 }
@@ -23324,7 +23478,7 @@ function renderZoneQtySummary() {
   const sumQ = obj => Object.values(obj || {}).reduce((s, q) => s + (parseInt(q) || 0), 0);
   let bom = 0, mat = 0, on = 0, done = 0;
   zoneComponents.forEach(c => {
-    if (zoneExcludedParts.has(c.part_no)) return;
+    if (zoneExcludedParts.has(c.part_no) || zoneCancelledParts.has(c.part_no)) return;
     const need = parseInt(c.qty) || 0;
     if (need <= 0) return;
     const ext = zoneCompExt[c.part_no] || {};
@@ -23342,7 +23496,7 @@ function renderZoneQtySummary() {
     '<div class="zqs-l">' + label + '</div><div class="zqs-n">' + n + '</div>' +
     '<div class="zqs-bar"><i style="width:' + pct(n) + '%;background:' + color + '"></i></div></div>';
   el.innerHTML = cell('進料', mat, 'var(--accent2)') + cell('上線', on, 'var(--accent)') + cell('完成', done, 'var(--green)') +
-    '<div class="zqs-c bom" title="BOM 總支數(不含非本公司製作)"><div class="zqs-l">BOM 總支數</div><div class="zqs-n">' + bom +
+    '<div class="zqs-c bom" title="BOM 總支數(不含非本公司製作、取消構件)"><div class="zqs-l">BOM 總支數</div><div class="zqs-n">' + bom +
     '<small> 支</small></div><div class="zqs-sub">完成 ' + pct(done) + '%</div></div>';
 }
 function renderCompTable() {
@@ -23364,7 +23518,8 @@ function renderCompTable() {
   // 分離「本公司製作」與「非本公司製作」— 統計只計入本公司製作
   const included = zoneComponents.filter(r => !zoneExcludedParts.has(r.part_no));
   const excluded = zoneComponents.filter(r => zoneExcludedParts.has(r.part_no));
-  const showChk = zoneExcludeMode || zoneMatMode;
+  const showChk = zoneExcludeMode || zoneMatMode || zoneCancelMode;
+  const cancelN = included.filter(r => zoneCancelledParts.has(r.part_no)).length;
 
   let rows = included;
   if (compSearchText) {
@@ -23385,7 +23540,7 @@ function renderCompTable() {
     });
   });
   let totalQty = 0, totalW = 0;
-  included.forEach(r => { totalQty += parseInt(r.qty)||0; totalW += parseFloat(r.net_weight)||0; });
+  included.forEach(r => { if (zoneCancelledParts.has(r.part_no)) return; totalQty += parseInt(r.qty)||0; totalW += parseFloat(r.net_weight)||0; });
 
   // build distinct values per column for filter dropdowns (僅本公司製作)
   // 多重篩選:每欄下拉選單只列出「符合其他已選欄位篩選條件」的資料,達到連動篩選效果
@@ -23402,7 +23557,8 @@ function renderCompTable() {
   const compColspan = vcols.length + (showChk?1:0);
   const pgComp = pagerSlice('comp', rows);
   let html = '<div class="layout-table-wrap" style="max-height:'+(zoneCompExpanded?'none':'')+'"><table class="layout-table'+(showChk?' has-chk':'')+'" onkeydown="compTableKey(event)"><thead><tr>';
-  if (showChk) html += '<th class="chk-col"><input type="checkbox" class="nonco-chk" title="'+(zoneMatMode?'全選顯示中的構件':'全選(將顯示中的構件全部標記為非本公司)')+'" onchange="'+(zoneMatMode?'matSelectAllVisible(this.checked)':'excludeAllVisible(this.checked)')+'"></th>';
+  if (zoneCancelMode) html += '<th class="chk-col" title="勾選=取消構件">取消</th>';
+  else if (showChk) html += '<th class="chk-col"><input type="checkbox" class="nonco-chk" title="'+(zoneMatMode?'全選顯示中的構件':'全選(將顯示中的構件全部標記為非本公司)')+'" onchange="'+(zoneMatMode?'matSelectAllVisible(this.checked)':'excludeAllVisible(this.checked)')+'"></th>';
   vcols.forEach(col => {
     const active = colFilterActive('comp', col.key) ? ' active' : '';
     // 自訂欄位:標題附上「重新命名 / 刪除」小按鈕
@@ -23415,14 +23571,17 @@ function renderCompTable() {
   html += '</tr></thead><tbody>';
   pgComp.slice.forEach(r => {
     const ext = zoneCompExt[r.part_no] || {};
-    html += '<tr'+(compIs2nd(ext['加工機'])?' class="comp-2nd"':'')+'>';   // 加工機＝二次製作 → 整列淺底色
+    const isCancel = zoneCancelledParts.has(r.part_no);
+    const trCls = [compIs2nd(ext['加工機']) ? 'comp-2nd' : '', isCancel ? 'comp-cancel' : ''].filter(Boolean).join(' ');
+    html += '<tr'+(trCls?' class="'+trCls+'"':'')+(isCancel?' title="取消構件:不列入總數量/總重量"':'')+'>';   // 加工機＝二次製作 → 整列淺底色;取消構件 → 刪除線
     if (showChk) {
       const dp = String(r.part_no||'').replace(/"/g,'&quot;');
-      if (zoneMatMode) html += '<td class="chk-col"><input type="checkbox" class="nonco-chk" data-part="'+dp+'"'+(compIsBox(r)?' disabled title="BOX 不登記進料"':(zoneMatChecked.has(r.part_no)?' checked':''))+' onchange="toggleMatPart(this.dataset.part, this.checked)"></td>';
+      if (zoneCancelMode) html += '<td class="chk-col"><input type="checkbox" class="nonco-chk" style="accent-color:var(--danger)" data-part="'+dp+'"'+(isCancel?' checked':'')+' onchange="toggleCancelPart(this.dataset.part, this.checked, this)"></td>';
+      else if (zoneMatMode) html += '<td class="chk-col"><input type="checkbox" class="nonco-chk" data-part="'+dp+'"'+(compIsBox(r)?' disabled title="BOX 不登記進料"':(zoneMatChecked.has(r.part_no)?' checked':''))+' onchange="toggleMatPart(this.dataset.part, this.checked)"></td>';
       else html += '<td class="chk-col"><input type="checkbox" class="nonco-chk" data-part="'+dp+'" onchange="toggleExcludePart(this.dataset.part, this.checked)"></td>';
     }
     vcols.forEach(col => {
-      if (!col.ext) { html += '<td'+(col.key==='part_no'?' class="partno"':'')+'>'+(r[col.key]||'')+'</td>'; return; }
+      if (!col.ext) { html += '<td'+(col.key==='part_no'?' class="partno"':'')+'>'+(r[col.key]||'')+(col.key==='part_no'&&isCancel?'<span class="comp-cancel-tag">取消</span>':'')+'</td>'; return; }
       const c = col.label;
       if (c === '進料' && compIsBox(r)) {
         html += '<td><span style="color:var(--text3)" title="BOX 不登記進料(統計當作已進料)">—</span></td>';
@@ -23483,7 +23642,7 @@ function renderCompTable() {
   // total row (統計只含本公司製作)
   const totalWFixed = totalW.toFixed(2);
   const totalT = (totalW/1000).toFixed(2);
-  const totalLabel = excluded.length ? '合計（本公司製作）' : '合計';
+  const totalLabel = '合計' + ((excluded.length || cancelN) ? '（' + [excluded.length ? '本公司製作' : '', cancelN ? '不含取消 ' + cancelN + ' 種' : ''].filter(Boolean).join('，') + '）' : '');
   // 合計列依目前欄位順序:數量/總重前面的欄合併放「合計」字樣
   const totIdx = vcols.findIndex(c => c.key==='qty' || c.key==='net_weight');
   const lead = totIdx < 0 ? vcols.length : totIdx;
@@ -23947,6 +24106,7 @@ async function compDedupApply(delRows) {
     delete zoneCompExt[pn];
     delete zoneReceipts[pn];
     zoneExcludedParts.delete(pn);
+    zoneCancelledParts.delete(pn);
     await sbFetch('/rest/v1/component_ext?zone_id=eq.' + currentZoneId + '&part_no=eq.' + encodeURIComponent(pn), { method: 'DELETE' });
     await sbFetch('/rest/v1/material_receipts?zone_id=eq.' + currentZoneId + '&part_no=eq.' + encodeURIComponent(pn), { method: 'DELETE' });
   }
@@ -29389,8 +29549,10 @@ function exportZoneExcel() {
     });
     return base.concat(extVals);
   };
-  const included = zoneComponents.filter(r => !isExcluded(r));
-  const excluded = zoneComponents.filter(r => isExcluded(r));
+  const isCancelled = r => zoneCancelledParts.has(r.part_no);
+  const included = zoneComponents.filter(r => !isExcluded(r) && !isCancelled(r));
+  const excluded = zoneComponents.filter(r => isExcluded(r) && !isCancelled(r));
+  const cancelled = zoneComponents.filter(r => isCancelled(r));
   let totalQty = 0, totalW = 0;
   included.forEach(r => { data.push(buildRow(r)); totalQty += parseInt(r.qty)||0; totalW += parseFloat(r.net_weight)||0; });
   const totalLabel = excluded.length ? '合計（本公司製作）' : '合計';
@@ -29402,6 +29564,14 @@ function exportZoneExcel() {
     data.push(['非本公司製作構件（不列入統計）'].concat(header.slice(1).map(()=>'')));
     excluded.forEach(r => { data.push(buildRow(r)); eQty += parseInt(r.qty)||0; eW += parseFloat(r.net_weight)||0; });
     data.push(['合計（不列入統計）','','','', eQty, parseFloat(eW.toFixed(2)), ''].concat(extCols.map(()=>'')));
+  }
+  // 取消構件另列於最下方,不計入合計
+  if (cancelled.length) {
+    let cQty = 0, cW = 0;
+    data.push([]);
+    data.push(['取消構件（不列入統計）'].concat(header.slice(1).map(()=>'')));
+    cancelled.forEach(r => { data.push(buildRow(r)); cQty += parseInt(r.qty)||0; cW += parseFloat(r.net_weight)||0; });
+    data.push(['合計（取消構件）','','','', cQty, parseFloat(cW.toFixed(2)), ''].concat(extCols.map(()=>'')));
   }
   const latestRev = compLatestRevisionLabel(zoneComponents);
   const revisionRow = data.length + 2; // 與表格隔一空白列
@@ -29465,8 +29635,8 @@ function printZoneComp() {
   ];
   extCols.forEach(c => cols.push({ key:'ext:'+c, label:c, ext:true }));
 
-  // 只計入本公司製作 + 套用搜尋字 + 套用欄位篩選(與畫面顯示的列完全一致)
-  let rows = zoneComponents.filter(r => !zoneExcludedParts.has(r.part_no));
+  // 只計入本公司製作 + 套用搜尋字 + 套用欄位篩選(與畫面顯示的列完全一致);取消構件不印
+  let rows = zoneComponents.filter(r => !zoneExcludedParts.has(r.part_no) && !zoneCancelledParts.has(r.part_no));
   if (compSearchText) {
     rows = rows.filter(r => {
       const ext = zoneCompExt[r.part_no] || {};
@@ -30100,9 +30270,14 @@ async function layoutLoadBOM() {
   layoutBOMCache = [];
   const projById = {};
   (allBOM||[]).forEach(p => { projById[p.id] = p; });   // 先建索引,避免每個構件都 find 一次整份工程清單
-  const cr = await sbFetchAll('/rest/v1/components?select=id,zone_id,part_no,spec,qty,net_weight,drawing_no');
+  const [cr, cxr] = await Promise.all([
+    sbFetchAll('/rest/v1/components?select=id,zone_id,part_no,spec,qty,net_weight,drawing_no'),
+    sbFetchAll('/rest/v1/component_ext?select=zone_id,part_no&extra->>' + CANCEL_KEY + '=in.(1,true)')
+  ]);
+  // 取消構件(BOM 改版拿掉)不出現在上線的構件建議清單,也不算 BOM 支數
+  const cancelled = new Set((Array.isArray(cxr.data) ? cxr.data : []).map(e => e.zone_id + '|' + e.part_no));
   if (Array.isArray(cr.data)) {
-    layoutBOMCache = cr.data.map(c => {
+    layoutBOMCache = cr.data.filter(c => !cancelled.has(c.zone_id + '|' + c.part_no)).map(c => {
       const zinfo = layoutZoneMap[c.zone_id] || {};
       const proj = projById[zinfo.pid];
       return {...c, _zone_code: zinfo.code || '', _proj_num: proj ? proj.proj_num : '', _zone_status: zinfo.status || ''};
@@ -36865,7 +37040,7 @@ async function shipMatAllOnlineZones(cand){
     let total=0, on=0;
     parts.forEach(pn=>{
       const e=extBy.get(z.id+'|'+pn)||{};
-      if(e[NONCO_KEY]==='1'||e[NONCO_KEY]===true) return;   // 非本公司製作,不列入
+      if(compExtOff(e)) return;   // 非本公司製作 / 取消構件,不列入
       total++;
       if(online.has(String(pn||'').trim().toUpperCase())||(e.A201&&String(e.A201).trim())) on++;
     });
@@ -42274,7 +42449,7 @@ var HAZARD_TPL_B64="UEsDBBQABgAIAAAAIQBGCMizqgEAAGUIAAATAAgCW0NvbnRlbnRfVHlwZXNd
       var nonco={};
       var er=await sbFetchAll('/rest/v1/component_ext?select=zone_id,part_no,extra&zone_id=in.('+ids+')');
       (Array.isArray(er.data)?er.data:[]).forEach(function(e){
-        var ex=e.extra||{}; if(ex[NONCO_KEY]==='1'||ex[NONCO_KEY]===true) nonco[e.zone_id+'|'+String(e.part_no||'').trim().toUpperCase()]=1;
+        var ex=e.extra||{}; if(compExtOff(ex)) nonco[e.zone_id+'|'+String(e.part_no||'').trim().toUpperCase()]=1;
       });
       var cr=await sbFetchAll('/rest/v1/components?select=zone_id,part_no,net_weight,qty&zone_id=in.('+ids+')');
       (Array.isArray(cr.data)?cr.data:[]).forEach(function(c){
@@ -45278,7 +45453,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       sbFetchAll('/rest/v1/labor_orders?select=id,proj_num,doc_no,work_date,content,bill_date,actual_amount,retention,has_retention'),
       sbFetchAll('/rest/v1/billing_records?select=zone_id,ym,round,util_bill_price,bill_date'),
       sbFetchAll('/rest/v1/billing_archive?select=zone_id,ym,round,util_bill_price,bill_date'),
-      sbFetchAll('/rest/v1/component_ext?select=zone_id,part_no&extra->>'+NONCO_KEY+'=in.(1,true)')
+      sbFetchAll('/rest/v1/component_ext?select=zone_id,part_no&or=(extra->>'+NONCO_KEY+'.in.(1,true),extra->>'+CANCEL_KEY+'.in.(1,true))')
     ]);
     if(silent && !res.every(function(x){ return x&&x.ok; })) throw new Error('refresh failed');   // 背景重讀失敗:保留舊資料
     blUtilPaid={};
@@ -51314,7 +51489,8 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       sbFetchAll('/rest/v1/projects?select=id,proj_num,proj_name,company,status,client'),
       sbFetchAll('/rest/v1/zones?select=id,project_id,zone_code,unit_price,util_price,util_weight_kg,price_note,status'),
       sbFetchAll('/rest/v1/daily_output?select=date,proj_num,zone_code,net_weight'),
-      sbFetchAll('/rest/v1/components?select=zone_id,qty')
+      sbFetchAll('/rest/v1/components?select=zone_id,part_no,qty'),
+      sbFetchAll('/rest/v1/component_ext?select=zone_id,part_no&extra->>'+CANCEL_KEY+'=in.(1,true)')
     ]);
     var arr=function(i){ return Array.isArray(res[i].data)?res[i].data:[]; };
     var projects=arr(0), zones=arr(1), daily=arr(2), comps=arr(3);
@@ -51326,7 +51502,8 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     });
     var projNumById={}; projects.forEach(function(p){ projNumById[String(p.id)]=up(p.proj_num); });
     var zoneByKey={}; zones.forEach(function(z){ z._pn=projNumById[String(z.project_id)]||''; zoneByKey[zk(z._pn,z.zone_code)]=z; });
-    var bomQty={}; comps.forEach(function(c){ var id=String(c.zone_id); bomQty[id]=(bomQty[id]||0)+(parseInt(c.qty)||0); });
+    var cancelled={}; arr(4).forEach(function(e){ cancelled[e.zone_id+'|'+e.part_no]=1; });   // 取消構件不算 BOM 支數
+    var bomQty={}; comps.forEach(function(c){ if(cancelled[c.zone_id+'|'+c.part_no]) return; var id=String(c.zone_id); bomQty[id]=(bomQty[id]||0)+(parseInt(c.qty)||0); });
     var tonsByMonth={}, firstDate={}, lastDate={};
     daily.forEach(function(d){
       if(!d.date) return;
@@ -63405,7 +63582,7 @@ async function ldLoadFacts(){
   const nonco=new Set();
   (Array.isArray(re.data)?re.data:[]).forEach(e=>{
     const x=e.extra||{};
-    if(x[NONCO_KEY]==='1'||x[NONCO_KEY]===true) nonco.add(e.zone_id+'|'+String(e.part_no||'').trim().toUpperCase());
+    if(compExtOff(x)) nonco.add(e.zone_id+'|'+String(e.part_no||'').trim().toUpperCase());
   });
   (Array.isArray(rc.data)?rc.data:[]).forEach(c=>{
     if(nonco.has(c.zone_id+'|'+String(c.part_no||'').trim().toUpperCase())) return;
@@ -63672,7 +63849,7 @@ async function ldFetchBom(ids){
   const nonco=new Set();
   (Array.isArray(re.data)?re.data:[]).forEach(e=>{
     const x=e.extra||{};
-    if(x[NONCO_KEY]==='1'||x[NONCO_KEY]===true) nonco.add(e.zone_id+'|'+String(e.part_no||'').trim().toUpperCase());
+    if(compExtOff(x)) nonco.add(e.zone_id+'|'+String(e.part_no||'').trim().toUpperCase());
   });
   (Array.isArray(rc.data)?rc.data:[]).forEach(c=>{
     if(!needSet.has(String(c.zone_id))) return;   // 只吃這次要補的
@@ -64324,7 +64501,7 @@ async function rdyFeedFetch(ids){
     ids.forEach(id=>{ rdyFeedById[id]=Object.assign({feed:0,need:0,parts:0,err:true},rdyFeedById[id]||{},{at:now}); });
     return rdyFeedById;
   }
-  const nonco=new Set(arr(re).filter(e=>{ const x=e.extra||{}; return x[NONCO_KEY]==='1'||x[NONCO_KEY]===true; }).map(e=>e.zone_id+'|'+e.part_no));
+  const nonco=new Set(arr(re).filter(e=>compExtOff(e.extra)).map(e=>e.zone_id+'|'+e.part_no));
   const got={}; arr(rm).forEach(m=>{ const k=m.zone_id+'|'+m.part_no; got[k]=(got[k]||0)+(parseInt(m.qty)||0); });
   const out={}; ids.forEach(id=>{ out[id]={feed:0,need:0,parts:0,at:now}; });
   arr(rc).forEach(c=>{
