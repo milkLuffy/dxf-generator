@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.15.7"/>
+<meta name="sc-version" content="2026.12.15.8"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -3861,7 +3861,7 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
       <div class="lf"><label>職稱</label>
         <select id="staff-role"></select>
       </div>
-      <div class="lf"><label>Email</label><input type="email" id="staff-email" placeholder="wang@company.com"/></div>
+      <div class="lf"><label>Email</label><input type="email" id="staff-email" placeholder="wang@company.com"/><small id="staff-email-hint" style="display:none;font-size:11px;color:var(--text3)">已綁定登入帳號，跟著帳號管理的登入信箱連動，這裡不能改</small></div>
       <div class="lf"><label>電話</label><input type="text" id="staff-phone" placeholder="0912-345-678"/></div>
       <div class="lf"><label>到職日</label><input type="date" id="staff-hire"/></div>
       <div class="lf"><label>離職日（空=在職）</label><input type="date" id="staff-resign" oninput="staffSyncStatusFromResign()"/></div>
@@ -25856,6 +25856,7 @@ function openStaffModal(s=null) {
   const _r=(s?.role||'').trim(); const _rSel=document.getElementById('staff-role');
   if(_r && [..._rSel.options].some(o=>o.value===_r)) _rSel.value=_r; else _rSel.selectedIndex=0;
   document.getElementById('staff-email').value=s?.email||'';
+  staffEmailLockSync(s);   // 已綁帳號 -> 信箱跟著登入信箱，唯讀
   document.getElementById('staff-phone').value=s?.phone||'';
   document.getElementById('staff-hire').value=s?.hire_date||'';
   document.getElementById('staff-resign').value=s?.resign_date||'';
@@ -25869,6 +25870,16 @@ function openStaffModal(s=null) {
 function staffSyncStatusFromResign(){
   const resign=document.getElementById('staff-resign').value;
   document.getElementById('staff-status').value=resign?'離職':'在職';
+}
+// 名冊信箱連動:有帳號綁到這位員工時，信箱以登入信箱為準（資料庫觸發器也會強制）
+async function staffEmailLockSync(s){
+  const inp=document.getElementById('staff-email'), hint=document.getElementById('staff-email-hint');
+  inp.readOnly=false; inp.style.opacity=''; if(hint) hint.style.display='none';
+  if(!s||!s.id) return;
+  const r=await sbFetch('/rest/v1/profiles?staff_id=eq.'+s.id+'&select=account&order=created_at.desc&limit=1');
+  const acc=r.ok&&Array.isArray(r.data)&&r.data[0]&&r.data[0].account;
+  if(!acc||editStaffId!==s.id) return;
+  inp.value=acc; inp.readOnly=true; inp.style.opacity='.7'; if(hint) hint.style.display='block';
 }
 function editStaff(id){openStaffModal(allStaff.find(s=>s.id===id));}
 // staff 表有沒有 name_en 欄(select=* 會帶回所有欄位,看任一筆有沒有這個 key)
