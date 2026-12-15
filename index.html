@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.15.2"/>
+<meta name="sc-version" content="2026.12.15.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -53263,21 +53263,22 @@ function pmChkLineParts(c,l,gk,here){
       spec='<div class="pmc-spec">'+esc(l.spec)+'</div><div class="pmc-alt">實領 <b>'+esc(B.spec)+'</b>'+(B.desc&&B.desc!==l.desc?'('+esc(B.desc)+')':'')+'</div>';
       got=pmChkQty(B.got); diff='−'+pmChkQty(-l.diff)+' / +'+pmChkQty(B.diff); hk=hq(B.key)||hk;
       act=ed?'<div class="pmc-acts"><button class="btn" onclick="pmChkSubBtn(this,true)">確認可替代</button><button class="btn" onclick="pmChkSubBtn(this,false)">不是，算缺</button></div>':'<span class="pmc-sub">需成品材頁編輯權限才能確認</span>';
-    }else if(l.subs){
-      act=pmChkPill('green','替代 OK')+l.subs.map(x=>'<div class="pmc-sub"'+subAttr(x.rule.need,x.rule.got,x.rule.needSpec||l.spec,x.rule.gotSpec||x.gotSpec)+'>'+pmChkQty(x.qty)+' 用 '+esc(x.gotSpec)+'・'+esc(x.rule.by||'')+' '+esc(String(x.rule.at||'').slice(5,10).replace('-','/'))+(ed?'・<a href="javascript:void 0" onclick="pmChkSubUndo(this)">撤銷</a>':'')+'</div>').join('');
-    }else if(l.waived){
-      attr=zAttr(l);
-      act=pmChkPill('green','免補 OK')+'<div class="pmc-sub">少 '+pmChkQty(l.waived)+' 不用補・'+esc(l.waive.by||'')+' '+esc(String(l.waive.at||'').slice(5,10).replace('-','/'))+(ed?'・<a href="javascript:void 0" onclick="pmChkWaiveUndo(this)">撤銷</a>':'')+'</div>';
+    }else if(l.subs||l.waived){
+      // 已部分替代/免補但還有缺:徽章照列,下面再給「處理…」把剩下的補掉
+      if(l.subs) act=pmChkPill('green','替代 OK')+l.subs.map(x=>'<div class="pmc-sub"'+subAttr(x.rule.need,x.rule.got,x.rule.needSpec||l.spec,x.rule.gotSpec||x.gotSpec)+'>'+pmChkQty(x.qty)+' 用 '+esc(x.gotSpec)+'・'+esc(x.rule.by||'')+' '+esc(String(x.rule.at||'').slice(5,10).replace('-','/'))+(ed?'・<a href="javascript:void 0" onclick="pmChkSubUndo(this)">撤銷</a>':'')+'</div>').join('');
+      if(l.waived){ attr=zAttr(l); act+=pmChkPill('green','免補 OK')+'<div class="pmc-sub">少 '+pmChkQty(l.waived)+' 不用補・'+esc(l.waive.by||'')+' '+esc(String(l.waive.at||'').slice(5,10).replace('-','/'))+(ed?'・<a href="javascript:void 0" onclick="pmChkWaiveUndo(this)">撤銷</a>':'')+'</div>'; }
+      if(gk==='short'){ attr=zAttr(l)+' data-q="'+esc(-l.diff)+'"'; if(ed) act+=pmChkShortSel(c,l); }
     }else if(gk==='short'){
       attr=zAttr(l)+' data-q="'+esc(-l.diff)+'"';
-      if(ed){
-        const ex=c.lines.filter(x=>x.diff>0&&!x.candOf);
-        act='<select class="pmc-actsel" onchange="pmChkAct(this)"><option value="">處理…</option>'+
-          (ex.length?'<optgroup label="用多領的規格代用(全部工程區套用)">'+ex.map(x=>'<option value="sub:'+esc(x.key)+'" data-gs="'+esc(x.spec)+'">'+esc(x.spec)+'(多 '+pmChkQty(x.diff)+')</option>').join('')+'</optgroup>':'')+
-          '<optgroup label="只算這個工程區"><option value="waive">這區不用補(少 '+pmChkQty(-l.diff)+')</option></optgroup></select>';
-      }
+      if(ed) act=pmChkShortSel(c,l);
     }else if(gk==='extra'&&!l.need){ act='<span class="pmc-sub">多階沒有這個規格</span>'; }
     return {spec,got,diff,act,hk,attr};
+}
+function pmChkShortSel(c,l){
+  const ex=c.lines.filter(x=>x.diff>0&&!x.candOf);
+  return '<select class="pmc-actsel" onchange="pmChkAct(this)"><option value="">處理…</option>'+
+    (ex.length?'<optgroup label="用多領的規格代用(全部工程區套用)">'+ex.map(x=>'<option value="sub:'+esc(x.key)+'" data-gs="'+esc(x.spec)+'">'+esc(x.spec)+'(多 '+pmChkQty(x.diff)+')</option>').join('')+'</optgroup>':'')+
+    '<optgroup label="只算這個工程區"><option value="waive">這區不用補(少 '+pmChkQty(-l.diff)+')</option></optgroup></select>';
 }
 function pmChkTableHtml(c,here){
   const groups=[
