@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.15.4"/>
+<meta name="sc-version" content="2026.12.15.5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -8981,6 +8981,21 @@ window.normalizeFullWidth=function(value){
     .cpr-zone-picker .sp-item-tag.it-3{background:rgba(50,215,75,.14);color:var(--green)}
     .cpr-zone-picker .sp-item-tag.it-4{background:rgba(255,69,58,.13);color:#ef6a61}
     .cpr-zone-picker .sp-item-tag.it-5{background:var(--bg4);color:var(--text2)}
+    :is(.cpr-zone-picker,#page-prod) .sp-item-tag.it-6{background:rgba(236,72,153,.15);color:#db2777}
+    :is(.cpr-zone-picker,#page-prod) .sp-item-tag.it-7{background:rgba(146,64,14,.14);color:#92400e}
+    :is(.cpr-zone-picker,#page-prod) .sp-item-tag.it-8{background:rgba(234,179,8,.2);color:#a16207}
+    :is(.cpr-zone-picker,#page-prod) .sp-item-tag.it-9{background:rgba(20,184,166,.16);color:#0d9488}
+    .cpr-zone-picker .cpr-zone-option:has(.cpr-item-more){grid-template-columns:minmax(0,1fr) auto 24px}
+    .cpr-item-more{display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--text3);cursor:pointer;opacity:0}
+    .cpr-zone-option:hover .cpr-item-more,.cpr-item-more:focus{opacity:1}.cpr-item-more:hover{background:var(--bg4);color:var(--text)}
+    @media(hover:none){.cpr-item-more{opacity:1}}
+    .cpr-item-more .ic,.cpr-item-back .ic,.cpr-item-del .ic{width:15px;height:15px}
+    .cpr-item-edit-head{display:flex;align-items:center;gap:6px;padding:2px 2px 8px;font:12px var(--mono);color:var(--text2)}
+    .cpr-item-back{display:inline-grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--text2);cursor:pointer;transform:scaleX(-1)}.cpr-item-back:hover{background:var(--bg4)}
+    .cpr-item-edit-note{padding:6px 4px 2px;color:var(--text3);font:11px var(--mono)}
+    .cpr-item-del{display:flex;align-items:center;gap:6px;width:100%;margin-top:6px;padding:8px 7px;border:0;border-radius:6px;background:transparent;color:var(--red);text-align:left;cursor:pointer;font:12px var(--mono)}.cpr-item-del:hover{background:rgba(255,69,58,.1)}
+    .cpr-item-edit-label{margin:10px 4px 4px;color:var(--text3);font:11px var(--mono)}
+    .cpr-item-edit .cpr-zone-search:disabled{opacity:.7;cursor:not-allowed}
     .cpr-zone-picker .chip.st-sub{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:10px;font:11px/1.5 var(--mono);white-space:nowrap;background:rgba(191,90,242,.16);color:var(--purple)}
     #page-prod .sp-notion-cell{box-sizing:border-box;width:100%;min-height:38px;padding:7px 9px;border:1px solid var(--border)!important;border-radius:7px;background:var(--bg3)!important;color:var(--text)!important;text-align:left;box-shadow:none!important}
     #page-prod .sp-notion-cell:hover{border-color:var(--border-hi)!important;background:var(--bg3)!important}
@@ -52286,7 +52301,24 @@ const PROD_ITEM_COLOR_INDEX=Object.freeze({
   '水電':0,'BT(T-BAR)':1,'RH & BH':2,'板組托樑':3,'板組BT':4,'SP':5,
   '通圖':0,'製造圖':1,'平面圖':2,'水電通圖':3,'X':4,'RCP(RH & BH)':2,'削翼':1
 });
-function prodItemColorClass(displayName){const idx=PROD_ITEM_COLOR_INDEX[String(displayName||'').trim()];return'it-'+(Number.isInteger(idx)?idx:5);}
+// 項目選單可在下拉裡新增/改名/改色/刪除（像 Notion）：存 app_config.cpr_item_options = {custom:[{name,color}],colors:{名稱:色號}}
+// 內建項目有連動功能（製造圖、削翼、SP 追蹤、成品材計價…），只能改顏色；自訂項目可改名、刪除。
+const CPR_ITEM_OPTS_KEY='cpr_item_options';
+const CPR_ITEM_COLORS=[['藍色',0],['橘色',1],['紫色',2],['綠色',3],['紅色',4],['灰色',5],['粉紅',6],['棕色',7],['黃色',8],['青色',9]];
+let CPR_ITEM_OPTS={custom:[],colors:{}};
+function cprItemCustomNames(){return(CPR_ITEM_OPTS.custom||[]).map(o=>o.name);}
+function cprItemOptionList(){return[...CPR_CATEGORIES,...cprItemCustomNames().filter(n=>!CPR_CATEGORIES.includes(n))];}
+function cprItemIsBuiltin(name){return CPR_CATEGORIES.includes(name);}
+async function cprLoadItemOptions(){
+  try{const r=await sbFetch('/rest/v1/app_config?select=value&key=eq.'+encodeURIComponent(CPR_ITEM_OPTS_KEY));const row=r.ok&&Array.isArray(r.data)?r.data[0]:null;if(!row)return;const v=typeof row.value==='string'?JSON.parse(row.value):row.value;
+    CPR_ITEM_OPTS={custom:Array.isArray(v?.custom)?v.custom.filter(o=>o&&String(o.name||'').trim()).map(o=>({name:String(o.name).trim(),color:Number.isInteger(o.color)?o.color:5})):[],colors:(v&&typeof v.colors==='object'&&v.colors)||{}};
+  }catch(e){console.warn('cprLoadItemOptions',e);}
+}
+async function cprSaveItemOptions(next){
+  const r=await sbFetch('/rest/v1/app_config?on_conflict=key',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key:CPR_ITEM_OPTS_KEY,value:JSON.stringify(next)})});
+  if(!r.ok){alert('項目設定儲存失敗，請稍後再試。');return false;}CPR_ITEM_OPTS=next;return true;
+}
+function prodItemColorClass(displayName){const name=String(displayName||'').trim(),saved=CPR_ITEM_OPTS.colors?.[name],custom=(CPR_ITEM_OPTS.custom||[]).find(o=>o.name===name),idx=Number.isInteger(saved)?saved:custom?custom.color:PROD_ITEM_COLOR_INDEX[name];return'it-'+(Number.isInteger(idx)?idx:5);}
 function cprNormalizeCategories(values){
   const source=Array.isArray(values)?values:[];
   return [...new Set(source.map(v=>{const item=String(v||'').trim();return CPR_CATEGORY_ALIASES[item]||item;}).filter(Boolean))];
@@ -52544,7 +52576,7 @@ function cprInlineRowHtml(kind,d){
     '<td class="prod-act del-col">'+(edit?'<button type="button" class="a-save" title="儲存" onclick="event.stopPropagation();cprCommitInline(\'edit\')">✓</button><button type="button" class="a-cancel" title="刪除這筆收圖" onclick="event.stopPropagation();cprDelete('+Number(d.id)+')">✕</button>':'<button type="button" class="a-save" title="新增" onclick="event.stopPropagation();cprCommitInline(\''+kind+'\')">✓</button><button type="button" class="a-cancel" title="清除新增列" onclick="event.stopPropagation();cprCancelInline(\''+kind+'\')">✕</button>')+'</td></tr>';
 }
 function cprInlineFocusOut(kind){if(kind!=='edit')return;setTimeout(()=>{const row=document.querySelector('tr[data-cpr-inline="edit"]'),drop=document.getElementById('cprInlineDrop');if(!cprEditDraft||drop||(row&&row.contains(document.activeElement)))return;cprCommitInline('edit');},0);}
-function cprCloseInlinePicker(){const d=document.getElementById('cprInlineDrop');if(d)d.remove();document.removeEventListener('mousedown',cprInlinePickerOutside,true);if(d)setTimeout(cprRefreshZoneDetail,0);}
+function cprCloseInlinePicker(){const d=document.getElementById('cprInlineDrop');if(d)d.remove();document.removeEventListener('mousedown',cprInlinePickerOutside,true);if(d)setTimeout(()=>{cprRefreshZoneDetail();cprItemFlushRepaint();},0);}
 function cprInlinePickerOutside(e){const d=document.getElementById('cprInlineDrop');if(!d||d.contains(e.target))return;const kind=d.dataset.kind;cprCloseInlinePicker();if(kind==='edit')cprCommitInline('edit');}
 function cprBomZoneCodes(projectNo){return prodMemo('bomZoneCodes:'+String(projectNo||'').trim(),()=>[...new Set(cprProjectBomZones(projectNo).map(z=>String(z.zone_code||'').trim().toUpperCase()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'})));}
 function cprCustomZoneCodes(projectNo){const p=cprProjectByNo(projectNo),raw=Array.isArray(p?.cp_receipt_zone_options)?p.cp_receipt_zone_options:[];return[...new Set(raw.map(cprNormalizeZone).flatMap(z=>z.split('.')).filter(z=>z&&z!=='全區'))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'}));}
@@ -52583,11 +52615,67 @@ async function cprDeleteCustomZoneOption(event,context,zone){
 }
 function cprItemContext(context){const x=cprZoneContext(context);if(x.row)return{x,...x,selected:[...(x.row.categories||[]),...(x.row.is_subcontract?['__subcontract__']:[])]};return{x,...x,selected:[...(x.draft?.items||[]),...(x.draft?.is_subcontract?['__subcontract__']:[])]};}
 function cprItemPickerHTML(context){
-  const x=cprItemContext(context),selected=x.selected||[],pills=selected.map(v=>{const label=v==='__subcontract__'?'轉包登記':String(v||'');return '<span class="'+(v==='__subcontract__'?'chip st-sub':'sp-item-tag '+prodItemColorClass(label))+'">'+esc(label)+'<button type="button" class="cpr-zone-pill-remove" title="取消選取" data-value="'+esc(v)+'" onclick="cprItemPickerRemove(event,this.closest(\'.cpr-zone-picker\').dataset.context,this.dataset.value)">×</button></span>';}).join(''),options=['__subcontract__',...CPR_CATEGORIES];
-  const rows=options.map(v=>{const label=v==='__subcontract__'?'轉包登記':v,tag=v==='__subcontract__'?'<span class="chip st-sub">轉包登記</span>':cprItemTag(v);return '<div class="cpr-zone-option" data-zone-search="'+esc(String(label).toLowerCase())+'" data-value="'+esc(v)+'" onclick="cprItemPickerToggle(this.closest(\'.cpr-zone-picker\').dataset.context,this.dataset.value)"><span>'+tag+'</span><span class="cpr-zone-option-check">'+(selected.includes(v)?'✓':'')+'</span></div>';}).join('');
-  return '<div class="cpr-zone-picker-head"><div class="cpr-zone-picker-selected">'+pills+'</div><input class="cpr-zone-search" autocomplete="off" placeholder="輸入項目後按 Enter 選取" onkeydown="cprItemSearchKeydown(event)" oninput="cprZonePickerSearch(this.value)"></div><div class="cpr-zone-options">'+rows+'</div>';
+  const editing=cprEl('cprInlineDrop')?.dataset.editItem;if(editing)return cprItemEditHTML(editing);
+  const x=cprItemContext(context),selected=x.selected||[],pills=selected.map(v=>{const label=v==='__subcontract__'?'轉包登記':String(v||'');return '<span class="'+(v==='__subcontract__'?'chip st-sub':'sp-item-tag '+prodItemColorClass(label))+'">'+esc(label)+'<button type="button" class="cpr-zone-pill-remove" title="取消選取" data-value="'+esc(v)+'" onclick="cprItemPickerRemove(event,this.closest(\'.cpr-zone-picker\').dataset.context,this.dataset.value)">×</button></span>';}).join(''),options=['__subcontract__',...cprItemOptionList()];
+  const rows=options.map(v=>{const label=v==='__subcontract__'?'轉包登記':v,tag=v==='__subcontract__'?'<span class="chip st-sub">轉包登記</span>':cprItemTag(v);const more=v==='__subcontract__'?'<span></span>':'<button type="button" class="cpr-item-more" title="編輯項目" data-value="'+esc(v)+'" onclick="cprItemOpenEdit(event,this.dataset.value)">'+icSvg('more')+'</button>';return '<div class="cpr-zone-option" data-zone-search="'+esc(String(label).toLowerCase())+'" data-zone="'+esc(String(label).toUpperCase())+'" data-value="'+esc(v)+'" onclick="cprItemPickerToggle(this.closest(\'.cpr-zone-picker\').dataset.context,this.dataset.value)"><span>'+tag+'</span><span class="cpr-zone-option-check">'+(selected.includes(v)?'✓':'')+'</span>'+more+'</div>';}).join('');
+  return '<div class="cpr-zone-picker-head"><div class="cpr-zone-picker-selected">'+pills+'</div><input class="cpr-zone-search" autocomplete="off" placeholder="搜尋或新增項目，按 Enter" onkeydown="cprItemSearchKeydown(event)" oninput="cprItemPickerSearch(this.value)"></div><div class="cpr-zone-options">'+rows+'</div><button type="button" class="cpr-zone-create" onclick="cprItemCreate(this.closest(\'.cpr-zone-picker\').dataset.context,this.dataset.value)"></button>';
 }
-function cprItemSearchKeydown(event){event.stopPropagation();if(event.key==='Escape'){event.preventDefault();cprCloseInlinePicker();return;}if(event.key!=='Enter')return;event.preventDefault();const d=cprEl('cprInlineDrop');if(!d)return;const q=String(event.currentTarget.value||'').trim().toLowerCase(),visible=[...d.querySelectorAll('.cpr-zone-option')].filter(row=>row.style.display!=='none'),match=visible.find(row=>String(row.dataset.zoneSearch||'')===q)||visible[0];if(match)cprItemPickerToggle(d.dataset.context,match.dataset.value);}
+function cprItemSearchKeydown(event){event.stopPropagation();if(event.key==='Escape'){event.preventDefault();cprCloseInlinePicker();return;}if(event.key!=='Enter')return;event.preventDefault();const d=cprEl('cprInlineDrop');if(!d)return;const create=d.querySelector('.cpr-zone-create');if(create&&create.style.display!=='none'&&create.dataset.value){cprItemCreate(d.dataset.context,create.dataset.value);return;}const q=String(event.currentTarget.value||'').trim().toLowerCase(),visible=[...d.querySelectorAll('.cpr-zone-option')].filter(row=>row.style.display!=='none'),match=visible.find(row=>String(row.dataset.zoneSearch||'')===q)||visible[0];if(match)cprItemPickerToggle(d.dataset.context,match.dataset.value);}
+function cprItemNormName(v){const s=String(v||'').trim().replace(/\s+/g,' ');return CPR_CATEGORY_ALIASES[s]||s;}
+function cprItemExists(name){const n=String(name||'').toLowerCase();return name==='轉包登記'||cprItemOptionList().some(o=>o.toLowerCase()===n);}
+function cprItemPickerSearch(value){
+  const d=cprEl('cprInlineDrop');if(!d)return;const q=String(value||'').trim().toLowerCase(),name=cprItemNormName(value);d.querySelectorAll('.cpr-zone-option').forEach(row=>{row.style.display=!q||String(row.dataset.zoneSearch||'').includes(q)?'':'none';});
+  const create=d.querySelector('.cpr-zone-create');if(create){const show=!!name&&!cprItemExists(name);create.style.display=show?'block':'none';create.textContent=show?'＋ 新增項目「'+name+'」':'';create.dataset.value=show?name:'';}
+}
+async function cprItemCreate(context,value){
+  const name=cprItemNormName(value);if(!name)return;if(name.length>30){alert('項目名稱太長（最多 30 字）。');return;}
+  if(!cprItemExists(name)){const used=new Set(cprItemOptionList().map(n=>prodItemColorClass(n))),free=CPR_ITEM_COLORS.map(c=>c[1]).find(i=>!used.has('it-'+i)),color=Number.isInteger(free)?free:(cprItemCustomNames().length+6)%10;
+    if(!await cprSaveItemOptions({...CPR_ITEM_OPTS,custom:[...(CPR_ITEM_OPTS.custom||[]),{name,color}]}))return;spxHint('✓ 已新增項目 '+name);}
+  const x=cprItemContext(context);if(!x.selected.includes(name))cprItemPickerToggle(context,name);else cprRefreshItemPicker(context,true);
+}
+function cprItemOpenEdit(event,name){event.preventDefault();event.stopPropagation();const d=cprEl('cprInlineDrop');if(!d)return;d.dataset.editItem=name;d.innerHTML=cprItemEditHTML(name);if(!cprItemIsBuiltin(name)&&!spTrackIsMobile())setTimeout(()=>{const i=cprEl('cprItemEditName');if(i){i.focus();i.select();}},0);}
+function cprItemCloseEdit(event){if(event){event.preventDefault();event.stopPropagation();}const d=cprEl('cprInlineDrop');if(!d)return;delete d.dataset.editItem;cprRefreshItemPicker(d.dataset.context,true);}
+function cprItemEditHTML(name){
+  const builtin=cprItemIsBuiltin(name),cur=prodItemColorClass(name),used=prodReceipts.filter(r=>(r.categories||[]).includes(name)).length;
+  const colors=CPR_ITEM_COLORS.map(([label,i])=>'<div class="cpr-zone-option" data-color="'+i+'" onclick="cprItemSetColor(event,'+i+')"><span><span class="sp-item-tag it-'+i+'">'+label+'</span></span><span class="cpr-zone-option-check">'+(cur==='it-'+i?'✓':'')+'</span></div>').join('');
+  return '<div class="cpr-item-edit" data-name="'+esc(name)+'"><div class="cpr-item-edit-head"><button type="button" class="cpr-item-back" title="返回" onclick="cprItemCloseEdit(event)">'+icSvg('chevRight')+'</button><b>編輯項目</b></div>'
+    +'<input id="cprItemEditName" class="cpr-zone-search" autocomplete="off" maxlength="30" value="'+esc(name)+'"'+(builtin?' disabled':'')+' onkeydown="cprItemEditKeydown(event)" onblur="cprItemRename(this.value)">'
+    +(builtin?'<div class="cpr-item-edit-note">內建項目有連動功能，只能改顏色</div>':'<button type="button" class="cpr-item-del" onclick="cprItemDelete(event)">'+icSvg('trash')+'刪除項目'+(used?'（'+used+' 筆收圖使用中）':'')+'</button>')
+    +'<div class="cpr-item-edit-label">顏色</div><div class="cpr-zone-options">'+colors+'</div></div>';
+}
+function cprItemEditKeydown(event){event.stopPropagation();if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}else if(event.key==='Escape'){event.preventDefault();event.currentTarget.value=cprEl('cprInlineDrop')?.dataset.editItem||'';cprItemCloseEdit();}}
+async function cprItemSetColor(event,idx){
+  event.preventDefault();event.stopPropagation();const d=cprEl('cprInlineDrop'),name=d?.dataset.editItem;if(!name)return;
+  const next=cprItemIsBuiltin(name)?{...CPR_ITEM_OPTS,colors:{...(CPR_ITEM_OPTS.colors||{}),[name]:idx}}:{...CPR_ITEM_OPTS,custom:(CPR_ITEM_OPTS.custom||[]).map(o=>o.name===name?{...o,color:idx}:o)};
+  if(!await cprSaveItemOptions(next))return;d.innerHTML=cprItemEditHTML(name);cprItemRepaint();
+}
+// 自訂項目改名/刪除時，已登記的收圖一起換掉（逐筆 PATCH categories）
+async function cprItemRewriteReceipts(oldName,newName){
+  const rows=prodReceipts.filter(r=>(r.categories||[]).includes(oldName));let fail=0;
+  for(const r of rows){const cats=[...new Set((r.categories||[]).map(c=>c===oldName?newName:c).filter(Boolean))];const res=await sbFetch('/rest/v1/cp_receipts?id=eq.'+encodeURIComponent(r.id),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({categories:cats})});if(res.ok)r.categories=cats;else fail++;}
+  if(fail)alert(fail+' 筆收圖沒有更新成功，請重新整理後再試。');return rows.length;
+}
+async function cprItemRename(value){
+  const d=cprEl('cprInlineDrop'),oldName=d?.dataset.editItem;if(!oldName||cprItemIsBuiltin(oldName))return;const name=cprItemNormName(value);
+  if(!name||name===oldName){const i=cprEl('cprItemEditName');if(i)i.value=oldName;return;}
+  if(name.length>30||(cprItemExists(name)&&name.toLowerCase()!==oldName.toLowerCase())){alert('「'+name+'」已經有這個項目了。');const i=cprEl('cprItemEditName');if(i)i.value=oldName;return;}
+  const c=CPR_ITEM_OPTS.colors||{},colors={...c};delete colors[oldName];
+  if(!await cprSaveItemOptions({custom:(CPR_ITEM_OPTS.custom||[]).map(o=>o.name===oldName?{...o,name}:o),colors}))return;
+  const x=cprItemContext(d.dataset.context);if(x.draft?.items?.includes(oldName))x.draft.items=x.draft.items.map(v=>v===oldName?name:v);
+  const n=await cprItemRewriteReceipts(oldName,name);if(cprEl('cprInlineDrop')===d){d.dataset.editItem=name;d.innerHTML=cprItemEditHTML(name);}cprItemRepaint();spxHint('✓ 已改名為 '+name+(n?'（'+n+' 筆收圖一起更新）':''));
+}
+async function cprItemDelete(event){
+  event.preventDefault();event.stopPropagation();const d=cprEl('cprInlineDrop'),name=d?.dataset.editItem;if(!name||cprItemIsBuiltin(name))return;
+  const used=prodReceipts.filter(r=>(r.categories||[]).includes(name)).length;if(!confirm('刪除項目「'+name+'」？'+(used?'\n有 '+used+' 筆收圖用到這個項目，會一起拿掉。':'')))return;
+  const colors={...(CPR_ITEM_OPTS.colors||{})};delete colors[name];
+  if(!await cprSaveItemOptions({custom:(CPR_ITEM_OPTS.custom||[]).filter(o=>o.name!==name),colors}))return;
+  const x=cprItemContext(d.dataset.context);if(x.draft?.items?.includes(name))x.draft.items=x.draft.items.filter(v=>v!==name);
+  const n=await cprItemRewriteReceipts(name,'');if(cprEl('cprInlineDrop')===d)cprItemCloseEdit();cprItemRepaint();spxHint('✓ 已刪除項目 '+name+(n?'（'+n+' 筆收圖已拿掉）':''));
+}
+// 改名/改色/刪除後重畫：草稿按鈕＋收圖列表（下拉選單開著時，列表等關掉再畫）
+function cprItemRepaint(){['new','edit','detail'].forEach(k=>{try{if(cprEl('cpr-'+k+'-item-btn'))cprRefreshInlineDraft(k);}catch(e){}});cprItemRepaintPending=true;if(!cprEl('cprInlineDrop'))cprItemFlushRepaint();}
+let cprItemRepaintPending=false;
+function cprItemFlushRepaint(){if(!cprItemRepaintPending)return;cprItemRepaintPending=false;try{cprRender();}catch(e){console.warn('cprItemFlushRepaint',e);}}
 // 全站自訂下拉選單統一支援 Escape。原生 select 交由瀏覽器自行關閉。
 document.addEventListener('keydown',function(event){
   if(event.key!=='Escape'||event.target?.tagName==='SELECT')return;
@@ -52904,6 +52992,7 @@ async function prodInit(){
   try{
     // 多階資料(成品材核對用):只抓分析清單與成品材明細,不抓原始文字;抓不到不影響看板
     pmMaFetch();
+    const itemOptsP=cprLoadItemOptions();
     const [rc,rpj,rz,rt,rr,rp,rm,ro,rps]=await Promise.all([
       sbFetchAll('/rest/v1/cp_receipts?select=*&order=received_date.desc,id.desc'),
       sbFetchAll('/rest/v1/projects?select=*&order=proj_num'),
@@ -52915,6 +53004,7 @@ async function prodInit(){
       sbFetch('/rest/v1/sp_online?select=*'),
       sbFetchAll('/rest/v1/pricing_import_suggestions?select=evidence&source_type=eq.product_material&status=eq.confirmed')
     ]);
+    await itemOptsP;
     cprSchemaOk   = !!rc.ok;
     // 任一份沒抓到/只抓到一部分(手機網路不穩):沿用上次抓到的資料,不要換成空的。
     // 尤其 BOM 工程/工程區沒抓到時,看板會把「BOM 已完成」的工程區全部當成沒完成列出來。
