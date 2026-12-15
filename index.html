@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.15.3"/>
+<meta name="sc-version" content="2026.12.15.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7051,7 +7051,8 @@ window.normalizeFullWidth=function(value){
         <div class="ovr-toolbar">
           <button class="btn" onclick="ubRender()">🔄 重新整理</button>
           <span class="ovr-wd">未請款一頁回報</span>
-          <button class="btn" style="margin-left:auto" onclick="ubCopyReport()">複製回報文字</button>
+          <button class="btn ubr-shot-btn" style="margin-left:auto" onclick="ubReportShot()" title="把整張未請款表格畫成一張圖,可分享到 LINE、複製或下載">📷 截圖</button>
+          <button class="btn" onclick="ubCopyReport()">複製回報文字</button>
           <span id="ub-copy-status" style="font-family:var(--mono);font-size:11px;color:var(--accent)"></span>
         </div>
         <div id="ubr-content"><div class="empty-state">載入中...</div></div>
@@ -21043,6 +21044,31 @@ function scShotPreview(shots, title) {
   document.addEventListener('keydown', onKey, true);
   (document.body || document.documentElement).appendChild(mask);
   (bar.querySelector('.shot-line') || bDl).focus();
+}
+
+// ── 未請款一頁回報:整張表格 1 張(表格比畫面寬時,複本先拿掉捲動限制,才會整張入鏡)──
+async function ubReportShot() {
+  if (scShotBusy) return;
+  const sheet = document.getElementById('ubr-sheet');
+  if (!sheet) { showToast('表格還沒載入'); return; }
+  const btn  = document.querySelector('.ubr-shot-btn');
+  const busy = showToast('截圖產生中…', 'info');
+  scShotBusy = true; if (btn) btn.disabled = true;
+  const old = sheet.style.cssText;
+  try {
+    sheet.style.maxWidth = 'none'; sheet.style.overflow = 'visible'; sheet.style.margin = '0';
+    await scShotNextFrame();
+    const d = scShotDateOf('');
+    const blob = await scShotBlob('ubr-sheet');
+    scShotPreview([{ name: '未請款_' + d + '.png', label: '未請款一頁回報', blob }], '未請款截圖 · ' + d);
+  } catch (err) {
+    console.error('[未請款截圖]', err);
+    showToast('截圖失敗:' + ((err && err.message) || err));
+  } finally {
+    sheet.style.cssText = old;
+    scShotBusy = false; if (btn) btn.disabled = false;
+    if (busy) busy.remove();
+  }
 }
 
 // ── 主頁:統計日期列 + 每日產量回報 + 線上進度統計(1 張)──
@@ -46977,7 +47003,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     // 原始累計表保留到小數點後的隱藏精度：畫面各列為 23.26 t，來源總計為 23.27 t。
     if(byYm['2025-08']&&byYm['2025-09']&&byYm['2026-05']) reportTons+=0.01;
     var latestYm=yms[0]||today().slice(0,7);
-    var overview='<div class="ub-report-sheet"><table class="ub-report-table"><tbody>'
+    var overview='<div class="ub-report-sheet" id="ubr-sheet"><table class="ub-report-table"><tbody>'
       +'<tr class="ub-report-title"><td colspan="10">累計至'+latestYm.replace('-','/')+'未請款</td></tr>'+reportRows
       +'<tr class="ub-report-total"><td>總計未請款</td><td></td><td></td><td></td><td class="num">'+t2(reportTons)+' t</td><td class="num">'+intf(reportQty)+' 支</td><td class="num">'+ntd(grand)+'</td><td></td><td></td><td></td></tr>'
       +'</tbody></table></div>';
