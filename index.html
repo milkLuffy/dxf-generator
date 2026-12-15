@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.14.1"/>
+<meta name="sc-version" content="2026.12.15.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -3118,14 +3118,26 @@ table.att-overview-grid tr.ov-grand td{background:var(--bg3);font-weight:700;bor
 #ah-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;z-index:10002;background:var(--bg2);border:1px solid var(--red);border-left-width:3px;border-radius:12px;padding:11px 16px;box-shadow:0 12px 36px rgba(0,0,0,.45);font-size:13px;color:var(--text);display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px)}
 #ah-banner b{font-family:var(--mono)}
 /* 裝置綁定清單 */
-.dv-list{display:flex;flex-direction:column;gap:6px}
-.dv-item{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--bg3);border:1px solid var(--border);border-radius:9px;padding:8px 11px}
+.dv-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.dv-item{display:flex;flex-direction:column;gap:5px;min-width:0;background:var(--bg3);border:1px solid var(--border);border-radius:9px;padding:8px 10px}
 .dv-item.pending{border-color:#fcd34d}
-.dv-main{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:230px}
+.dv-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.dv-ua{flex-basis:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dv-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+/* 裝置綁定卡:整張與各區塊可摺疊 */
+.dv-fold{margin-left:4px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);border-radius:7px;padding:3px 10px;font-size:12px;cursor:pointer}
+.dv-fold:hover{color:var(--text)}
+#acc-device-card.dv-collapsed .dv-body{display:none}
+details.dv-sec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none}
+details.dv-sec>summary::-webkit-details-marker{display:none}
+details.dv-sec>summary::before{content:'▸';font-size:11px;transition:transform .15s}
+details.dv-sec[open]>summary::before{transform:rotate(90deg)}
+details.dv-sec:not([open])>summary{margin-bottom:0}
+@media (max-width:600px){.dv-list{grid-template-columns:1fr}}
 .dv-who{font-size:13px;font-weight:700;color:var(--text)}
 .dv-key{font-family:var(--mono);font-size:11.5px;color:var(--text3);background:var(--bg2);border-radius:5px;padding:1px 6px}
 .dv-ua{font-size:12px;color:var(--text2)}
-.dv-meta{font-family:var(--mono);font-size:11px;color:var(--text3);margin-left:auto}
+.dv-meta{font-family:var(--mono);font-size:11px;color:var(--text3);margin-right:auto}
 .dv-btns{display:flex;gap:6px;flex-wrap:wrap}
 .dv-btns .btn{padding:3px 9px;font-size:11.5px}
 </style>
@@ -27587,6 +27599,15 @@ function localStamp(v){
   return d.getFullYear()+'/'+p(d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
 }
 // ── 帳號管理頁的裝置卡 ──────────────────────────────────────
+// 摺疊狀態記在這台電腦(card=整張卡、pending/approved=各區塊);true=收起來
+function deviceFoldGet(k){ try{ return localStorage.getItem('dv_fold_'+k)==='1'; }catch(e){ return false; } }
+function deviceFoldSet(k,v){ try{ localStorage.setItem('dv_fold_'+k, v?'1':'0'); }catch(e){} }
+function deviceToggleFold(){
+  const box=document.getElementById('acc-device-card'); if(!box) return;
+  const c=!box.classList.contains('dv-collapsed');
+  box.classList.toggle('dv-collapsed', c); deviceFoldSet('card', c);
+  const b=box.querySelector('.dv-fold'); if(b) b.textContent=c?'展開 ▾':'收合 ▴';
+}
 async function deviceRenderCard(){
   const box=document.getElementById('acc-device-card'); if(!box) return;
   if(!currentUser || !currentUser.isAdmin){ box.style.display='none'; return; }
@@ -27609,8 +27630,8 @@ async function deviceRenderCard(){
     return '<div class="dv-item'+(isPending?' pending':'')+'">'
       +'<div class="dv-main"><span class="dv-who">'+esc(nameOf(d.user_id))+'</span>'
         +'<span class="dv-key">'+esc(deviceShortKey(d.device_key))+'</span>'
-        +'<span class="dv-ua">'+esc(d.name||deviceLabel(d.ua))+'</span></div>'
-      +'<div class="dv-meta">'+(isPending?'申請於 ':'最後使用 ')
+        +'<span class="dv-ua" title="'+esc(d.ua||'')+'">'+esc(d.name||deviceLabel(d.ua))+'</span></div>'
+      +'<div class="dv-foot"><div class="dv-meta">'+(isPending?'申請於 ':'最後使用 ')
         +esc(localStamp(isPending?d.first_seen:d.last_seen))+'</div>'
       +'<div class="dv-btns">'
         +(isPending
@@ -27618,19 +27639,24 @@ async function deviceRenderCard(){
           : '<button class="btn" onclick="deviceApprove(\''+jid+'\',false)">↺ 撤銷</button>')
         +'<button class="btn" onclick="deviceRename(\''+jid+'\')">✎ 命名</button>'
         +'<button class="btn" onclick="deviceRemove(\''+jid+'\')">✕ 刪除</button>'
-      +'</div></div>';
+      +'</div></div></div>';
   };
   box.innerHTML=
     '<div class="ah-head"><span class="ah-title">💻 裝置綁定</span>'
       +(on?'<span class="ah-state on">已啟用</span>':'<span class="ah-state off">未啟用（只記錄,不擋）</span>')
       +(pending.length?'<span class="ah-state grant">'+pending.length+' 台待核准</span>':'')
       +'<span class="ah-sp"></span>'
-      +'<label class="ah-ex-item'+(on?' on':'')+'"><input type="checkbox" id="dv-on"'+(on?' checked':'')+'>啟用</label></div>'
+      +'<label class="ah-ex-item'+(on?' on':'')+'"><input type="checkbox" id="dv-on"'+(on?' checked':'')+'>啟用</label>'
+      +'<button type="button" class="dv-fold" onclick="deviceToggleFold()">'+(deviceFoldGet('card')?'展開 ▾':'收合 ▴')+'</button></div>'
+    +'<div class="dv-body">'
     +'<div class="ah-sub">只有核准過的電腦／手機能登入。管理員不受限(否則沒人能進來核准)。員工清掉瀏覽器資料、換電腦或換手機,都要重新核准一次。</div>'
-    +(pending.length?('<div class="ah-ex"><div class="ah-ex-t">待核准（'+pending.length+'）</div><div class="dv-list">'+pending.map(d=>item(d,true)).join('')+'</div></div>'):'')
-    +'<div class="ah-ex"><div class="ah-ex-t">已核准（'+approved.length+'）</div>'
-      +(approved.length?('<div class="dv-list">'+approved.map(d=>item(d,false)).join('')+'</div>'):'<div class="ah-sub">還沒有核准過任何裝置。先讓大家各登入一次,這裡就會出現待核准清單。</div>')+'</div>'
-    +'<div class="ah-warn">⚠️ 啟用前<b>請先把現有的電腦都核准好</b>,否則一按啟用,所有人(管理員除外)下次登入就全被擋在外面。建議流程:先讓大家照常用一天 → 待核准清單就會收齊 → 核准你認得的那幾台 → 再啟用。</div>';
+    +(pending.length?('<details class="ah-ex dv-sec" data-sec="pending"'+(deviceFoldGet('pending')?'':' open')+'><summary class="ah-ex-t">待核准（'+pending.length+'）</summary><div class="dv-list">'+pending.map(d=>item(d,true)).join('')+'</div></details>'):'')
+    +'<details class="ah-ex dv-sec" data-sec="approved"'+(deviceFoldGet('approved')?'':' open')+'><summary class="ah-ex-t">已核准（'+approved.length+'）</summary>'
+      +(approved.length?('<div class="dv-list">'+approved.map(d=>item(d,false)).join('')+'</div>'):'<div class="ah-sub">還沒有核准過任何裝置。先讓大家各登入一次,這裡就會出現待核准清單。</div>')+'</details>'
+    +'<div class="ah-warn">⚠️ 啟用前<b>請先把現有的電腦都核准好</b>,否則一按啟用,所有人(管理員除外)下次登入就全被擋在外面。建議流程:先讓大家照常用一天 → 待核准清單就會收齊 → 核准你認得的那幾台 → 再啟用。</div>'
+    +'</div>';
+  box.classList.toggle('dv-collapsed', deviceFoldGet('card'));
+  box.querySelectorAll('details.dv-sec').forEach(dt=>dt.addEventListener('toggle',()=>deviceFoldSet(dt.dataset.sec,!dt.open)));
   const cb=document.getElementById('dv-on');
   if(cb) cb.onchange=async function(){
     if(this.checked && !approved.length){
