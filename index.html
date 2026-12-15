@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.15.5"/>
+<meta name="sc-version" content="2026.12.15.6"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -8981,15 +8981,21 @@ window.normalizeFullWidth=function(value){
     .cpr-zone-picker .sp-item-tag.it-3{background:rgba(50,215,75,.14);color:var(--green)}
     .cpr-zone-picker .sp-item-tag.it-4{background:rgba(255,69,58,.13);color:#ef6a61}
     .cpr-zone-picker .sp-item-tag.it-5{background:var(--bg4);color:var(--text2)}
+    .cpr-item-new-colors .sp-item-tag.it-0{color:#0a84ff}.cpr-item-new-colors .sp-item-tag.it-2{color:#bf5af2}.cpr-item-new-colors .sp-item-tag.it-3{color:#32d74b}.cpr-item-new-colors .sp-item-tag.it-5{color:#8e8e93}
     :is(.cpr-zone-picker,#page-prod) .sp-item-tag.it-6{background:rgba(236,72,153,.15);color:#db2777}
     :is(.cpr-zone-picker,#page-prod) .sp-item-tag.it-7{background:rgba(146,64,14,.14);color:#92400e}
     :is(.cpr-zone-picker,#page-prod) .sp-item-tag.it-8{background:rgba(234,179,8,.2);color:#a16207}
     :is(.cpr-zone-picker,#page-prod) .sp-item-tag.it-9{background:rgba(20,184,166,.16);color:#0d9488}
     .cpr-zone-picker .cpr-zone-option:has(.cpr-item-more){grid-template-columns:minmax(0,1fr) auto 24px}
-    .cpr-item-more{display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--text3);cursor:pointer;opacity:0}
-    .cpr-zone-option:hover .cpr-item-more,.cpr-item-more:focus{opacity:1}.cpr-item-more:hover{background:var(--bg4);color:var(--text)}
+    .cpr-item-more{display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--text2);cursor:pointer;opacity:.75}
+    .cpr-zone-option:hover .cpr-item-more,.cpr-item-more:focus{opacity:1}
+    .cpr-item-new-colors{display:none;flex-wrap:wrap;gap:6px;padding:2px 10px 9px}
+    .cpr-item-new-colors button{width:20px;height:20px;padding:0!important;border-radius:50%!important;cursor:pointer;border:2px solid transparent!important;background:currentColor!important;box-shadow:inset 0 0 0 2px var(--bg2)}
+    .cpr-item-new-colors button.on{border-color:currentColor!important}
+    .cpr-item-new-label{width:100%;color:var(--text3);font:11px var(--mono)}.cpr-item-more:hover{background:var(--bg4);color:var(--text)}
     @media(hover:none){.cpr-item-more{opacity:1}}
     .cpr-item-more .ic,.cpr-item-back .ic,.cpr-item-del .ic{width:15px;height:15px}
+    .cpr-item-more .ic{width:20px;height:20px}.cpr-item-more svg{stroke-width:3.2}
     .cpr-item-edit-head{display:flex;align-items:center;gap:6px;padding:2px 2px 8px;font:12px var(--mono);color:var(--text2)}
     .cpr-item-back{display:inline-grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--text2);cursor:pointer;transform:scaleX(-1)}.cpr-item-back:hover{background:var(--bg4)}
     .cpr-item-edit-note{padding:6px 4px 2px;color:var(--text3);font:11px var(--mono)}
@@ -52618,18 +52624,20 @@ function cprItemPickerHTML(context){
   const editing=cprEl('cprInlineDrop')?.dataset.editItem;if(editing)return cprItemEditHTML(editing);
   const x=cprItemContext(context),selected=x.selected||[],pills=selected.map(v=>{const label=v==='__subcontract__'?'轉包登記':String(v||'');return '<span class="'+(v==='__subcontract__'?'chip st-sub':'sp-item-tag '+prodItemColorClass(label))+'">'+esc(label)+'<button type="button" class="cpr-zone-pill-remove" title="取消選取" data-value="'+esc(v)+'" onclick="cprItemPickerRemove(event,this.closest(\'.cpr-zone-picker\').dataset.context,this.dataset.value)">×</button></span>';}).join(''),options=['__subcontract__',...cprItemOptionList()];
   const rows=options.map(v=>{const label=v==='__subcontract__'?'轉包登記':v,tag=v==='__subcontract__'?'<span class="chip st-sub">轉包登記</span>':cprItemTag(v);const more=v==='__subcontract__'?'<span></span>':'<button type="button" class="cpr-item-more" title="編輯項目" data-value="'+esc(v)+'" onclick="cprItemOpenEdit(event,this.dataset.value)">'+icSvg('more')+'</button>';return '<div class="cpr-zone-option" data-zone-search="'+esc(String(label).toLowerCase())+'" data-zone="'+esc(String(label).toUpperCase())+'" data-value="'+esc(v)+'" onclick="cprItemPickerToggle(this.closest(\'.cpr-zone-picker\').dataset.context,this.dataset.value)"><span>'+tag+'</span><span class="cpr-zone-option-check">'+(selected.includes(v)?'✓':'')+'</span>'+more+'</div>';}).join('');
-  return '<div class="cpr-zone-picker-head"><div class="cpr-zone-picker-selected">'+pills+'</div><input class="cpr-zone-search" autocomplete="off" placeholder="搜尋或新增項目，按 Enter" onkeydown="cprItemSearchKeydown(event)" oninput="cprItemPickerSearch(this.value)"></div><div class="cpr-zone-options">'+rows+'</div><button type="button" class="cpr-zone-create" onclick="cprItemCreate(this.closest(\'.cpr-zone-picker\').dataset.context,this.dataset.value)"></button>';
+  return '<div class="cpr-zone-picker-head"><div class="cpr-zone-picker-selected">'+pills+'</div><input class="cpr-zone-search" autocomplete="off" placeholder="搜尋或新增項目，按 Enter" onkeydown="cprItemSearchKeydown(event)" oninput="cprItemPickerSearch(this.value)"></div><div class="cpr-zone-options">'+rows+'</div><button type="button" class="cpr-zone-create" onclick="cprItemCreate(this.closest(\'.cpr-zone-picker\').dataset.context,this.dataset.value)"></button><div class="cpr-item-new-colors"><span class="cpr-item-new-label">新項目顏色</span>'+CPR_ITEM_COLORS.map(([label,i])=>'<button type="button" class="sp-item-tag it-'+i+'" title="'+label+'" data-color="'+i+'" onclick="cprItemPickNewColor(event,'+i+')"></button>').join('')+'</div>';
 }
 function cprItemSearchKeydown(event){event.stopPropagation();if(event.key==='Escape'){event.preventDefault();cprCloseInlinePicker();return;}if(event.key!=='Enter')return;event.preventDefault();const d=cprEl('cprInlineDrop');if(!d)return;const create=d.querySelector('.cpr-zone-create');if(create&&create.style.display!=='none'&&create.dataset.value){cprItemCreate(d.dataset.context,create.dataset.value);return;}const q=String(event.currentTarget.value||'').trim().toLowerCase(),visible=[...d.querySelectorAll('.cpr-zone-option')].filter(row=>row.style.display!=='none'),match=visible.find(row=>String(row.dataset.zoneSearch||'')===q)||visible[0];if(match)cprItemPickerToggle(d.dataset.context,match.dataset.value);}
 function cprItemNormName(v){const s=String(v||'').trim().replace(/\s+/g,' ');return CPR_CATEGORY_ALIASES[s]||s;}
 function cprItemExists(name){const n=String(name||'').toLowerCase();return name==='轉包登記'||cprItemOptionList().some(o=>o.toLowerCase()===n);}
 function cprItemPickerSearch(value){
   const d=cprEl('cprInlineDrop');if(!d)return;const q=String(value||'').trim().toLowerCase(),name=cprItemNormName(value);d.querySelectorAll('.cpr-zone-option').forEach(row=>{row.style.display=!q||String(row.dataset.zoneSearch||'').includes(q)?'':'none';});
-  const create=d.querySelector('.cpr-zone-create');if(create){const show=!!name&&!cprItemExists(name);create.style.display=show?'block':'none';create.textContent=show?'＋ 新增項目「'+name+'」':'';create.dataset.value=show?name:'';}
+  const create=d.querySelector('.cpr-zone-create');if(create){const show=!!name&&!cprItemExists(name);create.style.display=show?'block':'none';create.textContent=show?'＋ 新增項目「'+name+'」':'';create.dataset.value=show?name:'';const cs=d.querySelector('.cpr-item-new-colors');if(cs){cs.style.display=show?'flex':'none';const cur=Number.isInteger(+d.dataset.newColor)&&d.dataset.newColor!==''?+d.dataset.newColor:cprItemAutoColor();cs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.color===cur));}}
 }
+function cprItemAutoColor(){const used=new Set(cprItemOptionList().map(n=>prodItemColorClass(n))),free=CPR_ITEM_COLORS.map(c=>c[1]).find(i=>!used.has('it-'+i));return Number.isInteger(free)?free:(cprItemCustomNames().length+6)%10;}
+function cprItemPickNewColor(event,idx){event.preventDefault();event.stopPropagation();const d=cprEl('cprInlineDrop');if(!d)return;d.dataset.newColor=String(idx);d.querySelectorAll('.cpr-item-new-colors button').forEach(b=>b.classList.toggle('on',+b.dataset.color===idx));d.querySelector('.cpr-zone-search')?.focus();}
 async function cprItemCreate(context,value){
   const name=cprItemNormName(value);if(!name)return;if(name.length>30){alert('項目名稱太長（最多 30 字）。');return;}
-  if(!cprItemExists(name)){const used=new Set(cprItemOptionList().map(n=>prodItemColorClass(n))),free=CPR_ITEM_COLORS.map(c=>c[1]).find(i=>!used.has('it-'+i)),color=Number.isInteger(free)?free:(cprItemCustomNames().length+6)%10;
+  if(!cprItemExists(name)){const dd=cprEl('cprInlineDrop'),pick=dd?.dataset.newColor,color=pick!==undefined&&pick!==''?+pick:cprItemAutoColor();if(dd)delete dd.dataset.newColor;
     if(!await cprSaveItemOptions({...CPR_ITEM_OPTS,custom:[...(CPR_ITEM_OPTS.custom||[]),{name,color}]}))return;spxHint('✓ 已新增項目 '+name);}
   const x=cprItemContext(context);if(!x.selected.includes(name))cprItemPickerToggle(context,name);else cprRefreshItemPicker(context,true);
 }
