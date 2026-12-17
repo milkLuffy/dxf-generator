@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.17.1"/>
+<meta name="sc-version" content="2026.12.17.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -3877,6 +3877,9 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
         <select id="staff-moto-power"><option value="">—</option><option value="汽油">汽油</option><option value="電動">電動</option></select>
       </div>
       <div class="lf"><label>排氣量（汽油車）</label><input type="text" id="staff-moto-cc" placeholder="125cc"/></div>
+      <div class="lf"><label>汽車車號</label><input type="text" id="staff-car-plate" placeholder="ABC-1234" oninput="this.value=this.value.toUpperCase()"/></div>
+      <div class="lf"><label>汽車顏色</label><input type="text" id="staff-car-color" placeholder="白"/></div>
+      <div class="lf"><label>汽車車款</label><input type="text" id="staff-car-model" placeholder="TOYOTA ALTIS"/></div>
     </div>
     <div class="modal-actions">
       <button class="btn-modal-cancel" id="btn-del-staff" style="margin-right:auto;color:var(--red);border-color:rgba(255,69,58,.45)" onclick="deleteStaffFromModal()">🗑 刪除</button>
@@ -25793,7 +25796,11 @@ const STAFF_COLS=[
   {key:'phone',label:'電話',filter:true},
   {key:'moto_plate',label:'機車車號',filter:true},
   {key:'_moto',label:'機車',filter:true},
+  {key:'car_plate',label:'汽車車號',filter:true},
+  {key:'_car',label:'汽車',filter:true},
 ];
+// 汽車說明:顏色・車款
+function staffCarText(s){ return s?[s.car_color,s.car_model].filter(Boolean).join('・'):''; }
 // 機車說明:顏色・汽油 125cc / 顏色・電動
 function staffMotoText(s){
   if(!s) return '';
@@ -25828,6 +25835,7 @@ function staffCellValue(s,key){
   if(key==='_seniority') return staffSeniority(s.hire_date,s.resign_date);
   if(key==='_age') return s.birth_date?String(staffAge(s.birth_date)):'';
   if(key==='_moto') return staffMotoText(s);
+  if(key==='_car') return staffCarText(s);
   return s[key]==null?'':String(s[key]);
 }
 function staffSortValue(s,key){
@@ -25840,6 +25848,7 @@ function staffCellHtml(s,key){
   if(key==='birth_date') return s.birth_date?staffBirthDisplay(s.birth_date):'—';
   if(key==='_age') return '<span style="display:block;text-align:center">'+(s.birth_date?staffAge(s.birth_date):'—')+'</span>';
   if(key==='_moto') return esc(staffMotoText(s))||'—';
+  if(key==='_car') return esc(staffCarText(s))||'—';
   return (s[key]==null||s[key]==='')?'—':s[key];
 }
 function renderStaff() {
@@ -25848,7 +25857,7 @@ function renderStaff() {
   // 1) 在職/離職 切換  2) 搜尋
   let base=allStaff.filter(s=> staffStatusView==='離職' ? (s.status==='離職') : (s.status!=='離職'));
   const q=(document.getElementById('staff-search').value||'').toLowerCase();
-  if(q) base=base.filter(s=>(s.name||'').toLowerCase().includes(q)||(s.role||'').toLowerCase().includes(q)||(s.department||'').toLowerCase().includes(q)||(s.moto_plate||'').toLowerCase().includes(q));
+  if(q) base=base.filter(s=>(s.name||'').toLowerCase().includes(q)||(s.role||'').toLowerCase().includes(q)||(s.department||'').toLowerCase().includes(q)||(s.moto_plate||'').toLowerCase().includes(q)||(s.car_plate||'').toLowerCase().includes(q));
   const viewBase=base;   // 篩選下拉的母體(只套狀態+搜尋)
   // 3) 欄位篩選  4) 排序
   let list=base.filter(s=>rowPassesColFilters('staff', key=>staffCellValue(s,key)));
@@ -25870,6 +25879,7 @@ function renderStaff() {
         s.hire_date?['到職',esc(String(s.hire_date).slice(0,10).replace(/-/g,'/'))+'（'+esc(staffSeniority(s.hire_date,s.resign_date))+'）']:null,
         s.resign_date?['離職',esc(String(s.resign_date).slice(0,10).replace(/-/g,'/'))]:null,
         s.moto_plate||s.moto_power?['機車',esc([s.moto_plate,staffMotoText(s)].filter(Boolean).join('　'))]:null,
+        s.car_plate||s.car_model?['汽車',esc([s.car_plate,staffCarText(s)].filter(Boolean).join('　'))]:null,
         s.phone?['電話','<a href="tel:'+esc(String(s.phone).replace(/[^0-9+]/g,''))+'" onclick="event.stopPropagation()">'+esc(s.phone)+'</a>']:null
       ].filter(Boolean).map(([k,v])=>'<span><b>'+k+'</b>'+v+'</span>').join('');
       return '<div class="sp-l-card" role="button" tabindex="0" onclick="editStaff('+s.id+')">'+
@@ -25919,6 +25929,7 @@ function renderStaff() {
       ${s.phone?`<span>📞 ${s.phone}</span>`:''}
       ${s.nationality?`<span>國籍 ${esc(s.nationality)}</span>`:''}
       ${s.moto_plate||s.moto_power?`<span>機車 ${esc([s.moto_plate,staffMotoText(s)].filter(Boolean).join('　'))}</span>`:''}
+      ${s.car_plate||s.car_model?`<span>汽車 ${esc([s.car_plate,staffCarText(s)].filter(Boolean).join('　'))}</span>`:''}
     </div>
     <div class="staff-actions">
       <button class="btn-icon edit" onclick="editStaff(${s.id})" style="flex:1;border:1px solid var(--border)">✏️ 編輯</button>
@@ -25950,6 +25961,9 @@ function openStaffModal(s=null) {
   document.getElementById('staff-moto-color').value=s?.moto_color||'';
   document.getElementById('staff-moto-power').value=s?.moto_power||'';
   document.getElementById('staff-moto-cc').value=s?.moto_cc||'';
+  document.getElementById('staff-car-plate').value=s?.car_plate||'';
+  document.getElementById('staff-car-color').value=s?.car_color||'';
+  document.getElementById('staff-car-model').value=s?.car_model||'';
   staffSyncStatusFromResign();   // 依離職日連動狀態
   openModal('staff-modal');
 }
@@ -25995,6 +26009,13 @@ async function saveStaff() {
     data.moto_color=v('staff-moto-color');
     data.moto_power=v('staff-moto-power');
     data.moto_cc=data.moto_power==='電動'?null:v('staff-moto-cc');
+  }
+  // 汽車欄(car_*);同樣沒建欄位時不送
+  if(Array.isArray(allStaff)&&allStaff.some(x=>x&&Object.prototype.hasOwnProperty.call(x,'car_plate'))){
+    const v=id=>document.getElementById(id).value.trim()||null;
+    data.car_plate=(v('staff-car-plate')||'').toUpperCase()||null;
+    data.car_color=v('staff-car-color');
+    data.car_model=v('staff-car-model');
   }
   // 英文姓名欄要先跑 staff_name_en_migration.sql;還沒跑時不送這欄,以免整筆存不進去
   const nameEn=document.getElementById('staff-name-en').value.trim().toUpperCase();
@@ -28245,6 +28266,7 @@ const HEALTH_SCHEMA=[
   ['punch_requests','punch_type,punch_at,status,review_note,attendance_id','punch_requests_migration.sql(補打卡申請)'],
   ['staff','name_en','staff_name_en_migration.sql(公司名冊英文姓名)'],
   ['staff','nationality,moto_plate,moto_color,moto_power,moto_cc','公司名冊國籍/機車欄位'],
+  ['staff','car_plate,car_color,car_model','公司名冊汽車欄位'],
   ['hw_usage','tx_type','hw_usage_return_migration.sql(五金退回)'],
   // [資料表, 要確認的欄位(逗號分隔,空字串=只確認表在不在), 對應的 SQL 檔 / 說明]
   ['projects','insp_photo_beam,insp_photo_col,insp_sc_form,insp_sc_sign,insp_sc_color,insp_note','insp_requirement_migration.sql(報驗需求)'],
