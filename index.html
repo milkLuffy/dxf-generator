@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.17.2"/>
+<meta name="sc-version" content="2026.12.17.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -45680,6 +45680,12 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     if(cur && cur.key<=key) return;
     blUtilPaid[id]={ key:key, ym:r.ym, round:+r.round||0, date:r.bill_date||'' };
   }
+  // 存檔後馬上更新水電已請款索引:在前期水電列填了水電請款,換到原本那個月就要看到「mm/dd已請款」(不必等重新整理)
+  function blUtilPaidSync(payload){
+    var id=String(payload.zone_id), key=payload.ym+'|'+(+payload.round||0), cur=blUtilPaid[id];
+    if(billedValue(payload.util_bill_price)) utilPaidTake(payload);
+    else if(cur && cur.key===key) delete blUtilPaid[id];   // 清空 → 還原(別期若也請過,下次重讀會再抓回來)
+  }
   async function blLoadBase(silent){
     if(blDemo){
       blUtilPaid={};
@@ -45788,6 +45794,18 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       out.push({ym:p.ym, round:p.round, tons:tons, qty:p.qty, total:tons*num(z.unit_price)});
     });
     return out;
+  }
+  // 前期未請款列也帶上水電:全區到本次結束日已完成、水電還沒在任何期別請過 → 一起列出,可在本次填水電請款價格。
+  // 只放第二次(第一次本來就不請水電)。請了之後 blUtilPaid 會記這一次,原本那個月就顯示「mm/dd已請款」、未請款也會拿掉。
+  // 例:B823-A22G 10/22 全區完成(水電歸 11 月),主件併到 12 月第二次請,水電原本只留在 11 月,12 月看不到。
+  function blBacklogUtil(zk,z,round){
+    if(+round!==2||!z||z.zid==null||z.util_weight_kg==null) return {};
+    var t=document.getElementById('bl-r2-to'), to=t&&t.value;
+    if(!zoneCompleteAt(zk,to)) return {};
+    if(utilPaidElsewhere(z.zid,blMonth,2)) return {};
+    var w=num(z.util_weight_kg)/1000;
+    return { util_proc_code:z.util_proc_code||'', util_weight:w, util_weight_full:w, util_total:w*num(z.util_price),
+      has_util:true, util_pending:false, util_early:false, project_complete:true, util_backlog:true };
   }
   function blPeriodLabel(p){ return (+String(p.ym).slice(5,7))+'月第'+(+p.round===1?'一':'二')+'次'; }
   function blBacklogChip(row){
@@ -46282,13 +46300,14 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
         var z=blZoneMap[zk]; if(!z||z.zid==null) return;
         var bl=blBacklogFor(zk,z.zid,blMonth,round);
         // 已經在這一次請過前期的工程區(前期都核銷了)也要留著,否則請款金額會從本次消失
-        var billedHere=hasBillInput((blRecords[round+'|'+z.zid]||{}).bill_price);
+        var recHere=blRecords[round+'|'+z.zid]||{};
+        var billedHere=hasBillInput(recHere.bill_price)||hasBillInput(recHere.util_bill_price);
         if(!bl.length && !billedHere) return;
         var pg=blPeriodGroupsGet()[zk];
-        extra.push({ key:zk, zid:z.zid, proj_num:pg.proj_num, zone_code:pg.zone_code, is_sub:false,
+        extra.push(Object.assign({ key:zk, zid:z.zid, proj_num:pg.proj_num, zone_code:pg.zone_code, is_sub:false,
           proc_code:z.proc_code||'', sub_code:z.sub_code||'', tons:0, qty:0, unit_price:num(z.unit_price), util_price:num(z.util_price),
           total:0, price_note:z.price_note||'', util_proc_code:'', util_weight:null, util_total:0, has_util:false,
-          util_pending:false, backlog:bl, backlog_only:true, company:companyOf(pg.proj_num,zk) });
+          util_pending:false, backlog:bl, backlog_only:true, company:companyOf(pg.proj_num,zk) }, blBacklogUtil(zk,z,round)));
       });
       extra.sort(function(a,b){ return String(a.proj_num).localeCompare(String(b.proj_num),undefined,{numeric:true})||String(a.zone_code).localeCompare(String(b.zone_code),undefined,{numeric:true}); });
       rows=rows.concat(extra);
@@ -46346,7 +46365,7 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
         +'<td class="num">'+(waterOnly||row.backlog_only?'—':t2(row.tons))+'</td><td class="num">'+(waterOnly||row.backlog_only?'—':intf(row.qty))+'</td>'
         +'<td class="num">'+(row.backlog_only&&row.backlog&&row.backlog.length?'':row.is_sub||waterOnly||row.backlog_only?'—':ntd(row.total))+blBacklogChip(row)+blMergedChip(row,round)+'</td>'
         +mainPriceCell
-        +'<td>'+esc(row.util_proc_code||'—')+'</td>'
+        +'<td>'+esc(row.util_proc_code||'—')+(row.util_backlog?'<div class="bl-backlog" title="全區已在前期完成，水電還沒請款；在這一列填水電請款價格就算請掉，原本那期會改顯示已請款">＋前期水電</div>':'')+'</td>'
         +utilWeightCell
         +'<td class="num">'+(row.util_paid_label||row.util_pending?'—':row.util_weight==null?'—':money(row.util_total))+'</td>'
         +utilPriceCell
@@ -46943,12 +46962,12 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
         note:clean(rec.note),
         updated_at:new Date().toISOString()
       };
-      if(blDemo){ blDemoRec[payload.ym+'|'+payload.round+'|'+payload.zone_id]=payload; ok++; blDirty[k]=false; continue; }
+      if(blDemo){ blDemoRec[payload.ym+'|'+payload.round+'|'+payload.zone_id]=payload; ok++; blDirty[k]=false; blUtilPaidSync(payload); continue; }
       var r=await sbFetch('/rest/v1/billing_records?on_conflict=ym,round,zone_id',
         {method:'POST', headers:{'Prefer':'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify(payload)});
       // 跨月請款不另存表:列本身留在來源產量月,由 loadCrossBills 依 bill_date 即時算給對應月份看。
       if(r.ok){
-        ok++; blDirty[k]=false;
+        ok++; blDirty[k]=false; blUtilPaidSync(payload);
         blAllRec[blMonth+'|'+round+'|'+zid]=Object.assign(blAllRec[blMonth+'|'+round+'|'+zid]||{}, {ym:blMonth,round:round,zone_id:zid,bill_price:payload.bill_price,bill_status:payload.bill_status,bill_date:payload.bill_date,note:payload.note});
         try{ if(await blWriteoff(round,zid,rec,snap)) writeoffChanged=true; }catch(e){ console.warn('writeoff failed',e); }
       } else { fail++; console.warn('billing_records save failed',r.status,r.data); lastErr=r; }
