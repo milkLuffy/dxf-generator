@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.21.6"/>
+<meta name="sc-version" content="2026.12.21.7"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -10371,9 +10371,13 @@ window.normalizeFullWidth=function(value){
       #mypage-leave-table td:nth-child(4)::before{content:'天數 ';color:var(--text3)}
       #mypage-leave-table td:nth-child(5){grid-column:1/-1}
       #mypage-leave-table td:nth-child(5):empty{display:none}
-      #mypage-attend-table td:nth-child(1){font-weight:600;color:var(--text)}
-      #mypage-attend-table td:nth-child(2){text-align:right}
-      #mypage-attend-table td:nth-child(3){grid-column:1/-1}
+      #mypage-attend-table tr{grid-template-columns:repeat(2,minmax(0,1fr))}
+      #mypage-attend-table td:nth-child(1){grid-column:1/-1;font-weight:600;color:var(--text)}
+      #mypage-attend-table td:nth-child(2)::before{content:'上班 ';color:var(--text3);font-size:12px}
+      #mypage-attend-table td:nth-child(3)::before{content:'下班 ';color:var(--text3);font-size:12px}
+      #mypage-attend-table td:nth-child(4){grid-column:1/-1}
+      #mypage-attend-table td:nth-child(4):empty{display:none}
+      #mypage-attend-table td.mpa-leave-cell:has(.mpa-none){display:none}
     }
     /* ── 全站行動版 第五批：其他頁面基本修正（薪資、計價、成本、帳號、各種產生器工具等；手機與觸控平板） ──
        不改成卡片，只確保：輸入框 16px（iPhone 點了不自動放大）、搜尋框不超出螢幕、按鈕夠大、寬表格在框內左右捲 */
@@ -11722,6 +11726,25 @@ window.normalizeFullWidth=function(value){
         <div id="mypage-duty-body">載入中...</div>
       </div>
 
+      <style>
+        #mypage-attend-table td{vertical-align:top}
+        #mypage-attend-table .mpa-date{white-space:nowrap;font-weight:600;color:var(--text)}
+        #mypage-attend-table .mpa-date .wk{font-weight:400;color:var(--text3)}
+        #mypage-attend-table .mpa-date.wkend .wk{color:var(--danger)}
+        #mypage-attend-table .mpa-t{font-family:var(--mono);font-size:14px;font-weight:600}
+        #mypage-attend-table .mpa-t.in{color:var(--green)}
+        #mypage-attend-table .mpa-t.out{color:var(--accent2)}
+        #mypage-attend-table .mpa-miss{font-family:var(--mono);color:var(--text3);opacity:.7}
+        #mypage-attend-table .mpa-miss.warn{color:var(--yellow);opacity:1;font-weight:600}
+        #mypage-attend-table .mpa-miss small{font-family:inherit;font-size:11px;font-weight:400;margin-left:4px}
+        #mypage-attend-table .mpa-more{display:block;font-family:var(--mono);font-size:11px;color:var(--text3);margin-top:2px}
+        #mypage-attend-table .mpa-none{color:var(--text3);opacity:.5}
+        #mypage-attend-table .mpa-lv{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin:1px 6px 1px 0}
+        #mypage-attend-table .mpa-lv .tag{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--border);color:var(--text2);background:var(--bg3)}
+        #mypage-attend-table .mpa-lv .tag.annual{border-color:var(--accent2);color:var(--accent2)}
+        #mypage-attend-table .mpa-lv .h{font-family:var(--mono);font-size:12px;color:var(--text2)}
+        #mypage-attend-table .mpa-lv .nt{font-size:12px;color:var(--text3)}
+      </style>
       <div class="mypage-card" style="padding:0;overflow:hidden">
         <div style="padding:16px 18px 0"><h4 style="margin-bottom:8px">🕐 打卡紀錄</h4></div>
         <div class="attendlog-filter" style="padding:0 18px">
@@ -11738,8 +11761,8 @@ window.normalizeFullWidth=function(value){
         </div>
         <div class="table-scroll">
           <table class="log-table" id="mypage-attend-table">
-            <thead><tr><th>日期</th><th>時間</th><th>類型</th></tr></thead>
-            <tbody id="mypage-attend-body"><tr><td colspan="3" class="empty-state">載入中...</td></tr></tbody>
+            <thead><tr><th>日期</th><th>上班</th><th>下班</th><th>請假</th></tr></thead>
+            <tbody id="mypage-attend-body"><tr><td colspan="4" class="empty-state">載入中...</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -52308,31 +52331,86 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     myPageLoadAttend();
   };
 
+  // 打卡紀錄:一天一列(上班取最早、下班取最晚,其他次數小字列出),併入當天請假(出勤回報＋請假台帳)
   window.myPageLoadAttend=async function(){
     var body=document.getElementById('mypage-attend-body'); if(!body) return;
+    var cnt=document.getElementById('mypage-attend-count');
     var name=mpName();
-    if(!name){ body.innerHTML='<tr><td colspan="3" class="empty-state">尚未取得姓名資料</td></tr>'; return; }
-    body.innerHTML='<tr><td colspan="3" class="empty-state">載入中...</td></tr>';
+    if(!name){ body.innerHTML='<tr><td colspan="4" class="empty-state">尚未取得姓名資料</td></tr>'; if(cnt) cnt.textContent=''; return; }
+    body.innerHTML='<tr><td colspan="4" class="empty-state">載入中...</td></tr>';
     var from=document.getElementById('mypage-attend-from').value;
     var to=document.getElementById('mypage-attend-to').value;
-    var path='/rest/v1/attendance?select=*&name=eq.'+encodeURIComponent(name)+'&order=created_at.desc&limit=2000';
+    var path='/rest/v1/attendance?select=type,created_at&name=eq.'+encodeURIComponent(name)+'&order=created_at.desc&limit=5000';
     if(from) path+='&created_at=gte.'+encodeURIComponent(new Date(from+'T00:00:00').toISOString());
     if(to) path+='&created_at=lte.'+encodeURIComponent(new Date(to+'T23:59:59.999').toISOString());
+    var lpath='/rest/v1/att_report?select=work_date,leave_type,leave_hours,note&staff_name=eq.'+encodeURIComponent(name)+'&leave_hours=gt.0&order=work_date.desc&limit=2000';
+    if(from) lpath+='&work_date=gte.'+from;
+    if(to) lpath+='&work_date=lte.'+to;
+    var gpath=null;
+    if(mpStaff&&mpStaff.id){
+      gpath='/rest/v1/leave_ledger?select=leave_type,hours,ref_date,note&staff_id=eq.'+mpStaff.id+'&entry_type=eq.use&order=ref_date.desc&limit=2000';
+      if(from) gpath+='&ref_date=gte.'+from;
+      if(to) gpath+='&ref_date=lte.'+to;
+    }
     try{
-      var r=await sbFetch(path);
-      var list=(r.ok && Array.isArray(r.data))?r.data:[];
-      var cnt=document.getElementById('mypage-attend-count'); if(cnt) cnt.textContent='共 '+list.length+' 筆';
-      if(!list.length){ body.innerHTML='<tr><td colspan="3" class="empty-state">尚無打卡紀錄</td></tr>'; return; }
-      body.innerHTML=list.map(function(a){
-        var dt=new Date(a.created_at);
-        var d=dt.toLocaleDateString('zh-TW');
-        var t=dt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
-        var color=a.type==='上班'?'var(--green)':'var(--accent2)';
-        return '<tr><td>'+d+'</td><td>'+t+'</td><td><span style="color:'+color+';font-weight:500">'+(a.type||'—')+'</span></td></tr>';
+      var res=await Promise.all([
+        sbFetch(path),
+        sbFetch(lpath).catch(function(){ return {ok:false}; }),
+        gpath?sbFetch(gpath).catch(function(){ return {ok:false}; }):Promise.resolve({ok:false})
+      ]);
+      var list=(res[0].ok && Array.isArray(res[0].data))?res[0].data:[];
+      var days={};
+      var day=function(k){ return days[k]||(days[k]={ins:[],outs:[],leaves:[]}); };
+      var p2=function(n){ return String(n).padStart(2,'0'); };
+      list.forEach(function(a){
+        var dt=new Date(a.created_at); if(isNaN(dt)) return;
+        var k=dt.getFullYear()+'-'+p2(dt.getMonth()+1)+'-'+p2(dt.getDate());
+        var rec={ms:dt.getTime(), t:p2(dt.getHours())+':'+p2(dt.getMinutes())};
+        if(a.type==='下班') day(k).outs.push(rec); else day(k).ins.push(rec);
+      });
+      var addLeave=function(k,type,h,note){
+        if(!k||!type) return;
+        k=String(k).slice(0,10);
+        if(from&&k<from) return; if(to&&k>to) return;
+        day(k).leaves.push({type:type, h:num(h), note:note||''});
+      };
+      if(res[1].ok && Array.isArray(res[1].data)) res[1].data.forEach(function(a){ addLeave(a.work_date,a.leave_type,a.leave_hours,a.note); });
+      if(res[2].ok && Array.isArray(res[2].data)) res[2].data.forEach(function(a){ addLeave(a.ref_date,a.leave_type,a.hours,a.note); });
+      var keys=Object.keys(days).sort().reverse();
+      if(cnt) cnt.textContent='共 '+keys.length+' 天';
+      if(!keys.length){ body.innerHTML='<tr><td colspan="4" class="empty-state">此區間沒有打卡或請假紀錄</td></tr>'; return; }
+      var now=new Date(), todayK=now.getFullYear()+'-'+p2(now.getMonth()+1)+'-'+p2(now.getDate());
+      var WK=['日','一','二','三','四','五','六'];
+      var cell=function(arr,kind,pickLast,d,k){
+        if(!arr.length){
+          var hasLeave=d.leaves.length>0, hasOther=(kind==='in'?d.outs:d.ins).length>0;
+          var pending=(kind==='out'&&k===todayK);   // 今天還沒下班不算漏打
+          if(hasOther && !hasLeave && !pending) return '<span class="mpa-miss warn" title="這天沒有'+(kind==='in'?'上班':'下班')+'打卡">—<small>未打卡</small></span>';
+          return '<span class="mpa-miss">—</span>';
+        }
+        arr.sort(function(a,b){ return a.ms-b.ms; });
+        var main=pickLast?arr[arr.length-1]:arr[0];
+        var others=arr.filter(function(x){ return x!==main; }).map(function(x){ return x.t; });
+        var tip=others.length?' title="'+(kind==='in'?'上班':'下班')+'共打 '+arr.length+' 次:'+arr.map(function(x){ return x.t; }).join('、')+'"':'';
+        return '<span class="mpa-t '+kind+'"'+tip+'>'+main.t+'</span>'
+          +(others.length?'<span class="mpa-more"'+tip+'>另 '+others.join('、')+'</span>':'');
+      };
+      body.innerHTML=keys.map(function(k){
+        var d=days[k], dt=new Date(k+'T00:00:00'), w=dt.getDay();
+        var ds=(dt.getFullYear()!==now.getFullYear()?dt.getFullYear()+'/':'')+(dt.getMonth()+1)+'/'+dt.getDate();
+        var date='<span class="mpa-date'+((w===0||w===6)?' wkend':'')+'" title="'+k+'">'+ds+'<span class="wk">（'+WK[w]+'）</span>'+(k===todayK?' <span class="wk">今天</span>':'')+'</span>';
+        var lv=d.leaves.length?d.leaves.map(function(l){
+          var h=Math.round(l.h*100)/100;
+          return '<span class="mpa-lv"><span class="tag'+(isAnnual(l.type)?' annual':'')+'">'+esc(l.type)+'</span>'
+            +(h?'<span class="h">'+(h>=8?'全天 ':'')+h+' 小時</span>':'')
+            +(l.note?'<span class="nt">'+esc(l.note)+'</span>':'')+'</span>';
+        }).join(''):'<span class="mpa-none">—</span>';
+        return '<tr><td>'+date+'</td><td>'+cell(d.ins,'in',false,d,k)+'</td><td>'+cell(d.outs,'out',true,d,k)+'</td><td class="mpa-leave-cell">'+lv+'</td></tr>';
       }).join('');
     }catch(e){
       console.warn('mypage attend load failed',e);
-      body.innerHTML='<tr><td colspan="3" class="empty-state">載入失敗</td></tr>';
+      body.innerHTML='<tr><td colspan="4" class="empty-state">載入失敗</td></tr>';
+      if(cnt) cnt.textContent='';
     }
   };
 })();
