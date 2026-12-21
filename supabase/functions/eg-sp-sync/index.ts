@@ -38,10 +38,12 @@ async function rest(path: string, init: RequestInit = {}) {
 }
 
 async function zones() {
-  const r = await rest('/rest/v1/zones?select=zone_code,projects(proj_num)&limit=20000');
+  // 已完成的工程/工程區不再比對、不再存(長榮 SP 進度頁也不顯示)
+  const r = await rest('/rest/v1/zones?select=zone_code,status,projects(proj_num,status)&limit=20000');
   if (!r.ok || !Array.isArray(r.data)) throw new Error('讀工程區失敗(' + r.status + ')');
   const out: { proj: string; zone: string }[] = [];
-  for (const z of r.data as { zone_code: string; projects: { proj_num: string } | null }[]) {
+  for (const z of r.data as { zone_code: string; status: string | null; projects: { proj_num: string; status: string | null } | null }[]) {
+    if (String(z.status || '').trim() === '已完成' || String(z.projects?.status || '').trim() === '已完成') continue;
     const proj = String(z.projects?.proj_num || '').trim().toUpperCase();
     const zone = String(z.zone_code || '').trim().toUpperCase();
     if (proj && zone) out.push({ proj, zone });

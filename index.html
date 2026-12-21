@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.21.3"/>
+<meta name="sc-version" content="2026.12.21.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7553,18 +7553,38 @@ window.normalizeFullWidth=function(value){
         #page-egsp .egsp-src{font-family:var(--mono);font-size:11px;color:var(--text3)}
         #page-egsp .egsp-odd{color:var(--egsp-bad);border-bottom:1px dashed var(--egsp-bad)}
         #page-egsp .egsp-none{padding:12px;color:var(--text3);font-size:13px}
+        #page-egsp .egsp-help{margin:0 0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2)}
+        #page-egsp .egsp-help summary{cursor:pointer;padding:9px 12px;font-size:13px;color:var(--text2);list-style:none}
+        #page-egsp .egsp-help summary::-webkit-details-marker{display:none}
+        #page-egsp .egsp-help[open] summary{border-bottom:1px solid var(--border)}
+        #page-egsp .egsp-help ul{margin:0;padding:10px 14px 12px 30px;font-size:13px;line-height:1.75;color:var(--text2)}
+        #page-egsp .egsp-help li+li{margin-top:2px}
+        #page-egsp .egsp-help b{color:var(--text)}
         @media(max-width:768px){#page-egsp .egsp-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}#page-egsp .egsp-toolbar select{font-size:16px}}
       </style>
       <div class="page-header">
         <div class="page-title" style="margin-bottom:0">長榮 SP 進度</div>
       </div>
       <div id="egsp-view-list">
+        <details class="egsp-help">
+          <summary>📖 這頁怎麼看（點此展開）</summary>
+          <ul>
+            <li><b>資料來源：</b>長榮遠端公佈欄「製造二課\SP加工」（世文、博安月計畫）和「製造二課\加工機」（黃曉妘缺料追蹤表）裡的 Excel，由虛擬機上的長榮一鍵登入程式自動抓下來。</li>
+            <li><b>更新時間：</b>每天 07:30、12:30 自動同步，也可以在虛擬機的程式按「SP 檔案同步… → 立即同步」。虛擬機沒開、畫面鎖定或 Mac 睡眠時不會更新；上方會顯示最後成功同步時間，失敗會出現紅色提示。</li>
+            <li><b>只看還沒完成的工程區：</b>工程或工程區在系統裡改成「已完成」後，這頁就不再顯示，下次同步起也不再保存它的長榮資料。</li>
+            <li><b>三種狀態：</b>「已發包」＝長榮世文或博安月計畫有排到；「已有 BOM，尚未發包」＝缺料追蹤表有構件但月計畫還沒排；「長榮尚無資料」＝長榮檔案裡還找不到這個工程區，等長榮檔案出現後下次同步會自動帶進來。</li>
+            <li><b>讀取範圍：</b>缺料追蹤表讀全部構件和總表；世文、博安只讀最新兩個月的工作表，同一筆出現在兩個月時以新的為準。長榮一格寫多個分區（例如 3D2G、3D2H）會拆開分別對到各工程區。</li>
+            <li><b>點進工程區：</b>看缺料摘要（BOM／已完成／未完成支數、未完成噸數、吊裝日）、構件清單、世文和博安月計畫。距吊裝 14 天內，或優先順序寫「注意／急／趕」會用紅色標示；年份明顯打錯的日期（例如 2004 年）會加虛線底線，滑過去可看長榮原值。</li>
+            <li><b>第一次出現：</b>記錄長榮檔案第一次出現這個工程區的日期，可以看出大概什麼時候發包。</li>
+            <li><b>原始檔：</b>上方的按鈕可以下載長榮原始 Excel（只留最新一份），按鈕上的日期是長榮那份檔案的修改日。</li>
+            <li><b>這頁只能看：</b>資料以長榮檔案為準，有錯要請長榮修正；這頁的資料不會影響系統其他頁面。</li>
+          </ul>
+        </details>
         <div class="egsp-alert" id="egsp-alert" hidden></div>
         <div class="egsp-sync" id="egsp-sync">載入中…</div>
         <div class="egsp-toolbar">
           <input class="search-input" id="egsp-q" type="search" placeholder="搜尋工程區,例如 B259-3D2G 或 3D2G" oninput="egspSearch()" autocomplete="off"/>
           <select id="egsp-proj" onchange="egspRender()" aria-label="工程"><option value="">全部工程</option></select>
-          <label class="egsp-chk"><input type="checkbox" id="egsp-hide-done" checked onchange="egspRender()"/>隱藏已完成的工程</label>
         </div>
         <div class="egsp-chips" id="egsp-chips"></div>
         <div id="egsp-list"><div class="egsp-empty">載入中…</div></div>
@@ -7631,6 +7651,9 @@ window.normalizeFullWidth=function(value){
       S.zones=(Array.isArray(r[0].data)?r[0].data:[]).map(function(z){
         var p=z.projects||{};return {proj:up(p.proj_num),zone:up(z.zone_code),projStatus:p.status||'',zoneStatus:z.status||''};
       }).filter(function(z){return z.proj&&z.zone;});
+      // 工程或工程區已完成的不顯示(同步那邊也不再存它的資料)
+      S.done={};S.zones.forEach(function(z){if(z.projStatus==='已完成'||z.zoneStatus==='已完成')S.done[zkey(z.proj,z.zone)]=1;});
+      S.zones=S.zones.filter(function(z){return !S.done[zkey(z.proj,z.zone)];});
       S.ov={};(r[1].data||[]).forEach(function(o){S.ov[zkey(o.proj,o.zone)]=o;});
       S.runs=Array.isArray(r[2].data)?r[2].data:[];
       S.loaded=true;
@@ -7658,14 +7681,13 @@ window.normalizeFullWidth=function(value){
   }
 
   function rowsFor(){
-    var q=up(el('egsp-q')?el('egsp-q').value:'').replace(/\s+/g,''), proj=el('egsp-proj')?el('egsp-proj').value:'', hideDone=!!(el('egsp-hide-done')&&el('egsp-hide-done').checked);
+    var q=up(el('egsp-q')?el('egsp-q').value:'').replace(/\s+/g,''), proj=el('egsp-proj')?el('egsp-proj').value:'';
     var sys={};S.zones.forEach(function(z){sys[zkey(z.proj,z.zone)]=z;});
     // 系統工程區 + 長榮有但系統已經刪掉的(不會發生太多,仍列出來)
     var all=S.zones.slice();
-    Object.keys(S.ov).forEach(function(k){if(!sys[k]){var o=S.ov[k];all.push({proj:o.proj,zone:o.zone,projStatus:'',zoneStatus:''});}});
+    Object.keys(S.ov).forEach(function(k){if(!sys[k]&&!S.done[k]){var o=S.ov[k];all.push({proj:o.proj,zone:o.zone,projStatus:'',zoneStatus:''});}});
     var base=all.filter(function(z){
       if(proj&&z.proj!==proj)return false;
-      if(hideDone&&z.projStatus==='已完成'&&!q)return false;
       if(q){var a=z.proj+'-'+z.zone,b=z.proj+z.zone;if(a.indexOf(q)<0&&b.indexOf(q)<0)return false;}
       return true;
     });
