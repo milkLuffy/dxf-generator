@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.21.1"/>
+<meta name="sc-version" content="2026.12.21.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -59909,7 +59909,10 @@ function dsRenderPending() {
   const partText = dsPending.uploadParts.length > 1 ? '；將分成 ' + dsPending.uploadParts.length + ' 份上傳' : '';
   const orderLen = dsOrderList().length;
   const blocked = dsPendingBlocked();
-  const mismatch = blocked
+  const mismatch = blocked && dsPendingNeedsSheetOnly()
+    ? '<div class="ds-map-warn"><b>一定要貼上圖號表才能上傳。</b>這份 PDF 一開始頁數就對不起來，只改「第一個圖號從第幾頁開始」不算數，請貼上這份圖面的圖號表。' +
+      ' <button class="btn" onclick="dsSheetOpenPaste()">貼上圖號表(圖號欄位)</button></div>'
+    : blocked
     ? '<div class="ds-map-warn"><b>頁數對不起來，暫時不能上傳。</b>' + dsPendingCountText() + '，系統無法把每一頁對到正確的圖號。' +
       '請貼上這份圖面的圖號表；有封面的話把「第一個圖號從第 _ 頁開始」改掉再重排。' +
       ' <button class="btn" onclick="dsSheetOpenPaste()">貼上圖號表(圖號欄位)</button></div>'
@@ -59926,14 +59929,47 @@ function dsRenderPending() {
   }).join('');
   box.innerHTML = '<div class="ds-map-head"><div><strong>' + dsEsc(dsPending.file.name) + '</strong><div class="ds-meta">' + dsPending.pages + ' 頁' + partText + '；目前標記 ' + mapped + ' 頁</div></div>' +
     '<div class="ds-row"><label class="ds-meta">第一個圖號從第</label><input id="ds-start-page" class="ds-page-input" type="number" min="1" max="' + dsPending.pages + '" value="' + dsPending.startPage + '"><span class="ds-meta">頁開始</span><button class="btn btn-gen" onclick="dsApplyDefaultMapping()">' + (dsSheet ? '依圖號表順序重排' : '依 BOM 圖號順序重排') + '</button></div></div>' +
-    mismatch + '<div class="ds-map-list">' + rows + '</div>';
+    mismatch + '<div id="ds-cover-warn"></div><div class="ds-map-list">' + rows + '</div>';
   dsSyncSaveBtn();
 }
 
 // 新上傳的 PDF:從「第一個圖號」那頁算起的頁數要等於圖號表(沒有就是 BOM 圖號)的張數,否則對不到正確的圖,禁止上傳
+// 一旦跳出「要貼圖號表」(needSheet),就一定要在這次貼上圖號表才放行;只改「第一個圖號從第幾頁開始」湊頁數不算,
+// 否則 12 頁 PDF、10 個 BOM 圖號,把起始頁改成 3 就能硬上傳,頁碼全部錯位。
 function dsPendingBlocked() {
   if (!dsPending || dsPending.existingFile) return false;
+  if (dsPending.needSheet && !dsPending.sheetApplied) return true;
   return (dsPending.pages - (Number(dsPending.startPage) || 1) + 1) !== dsOrderList().length;
+}
+function dsPendingNeedsSheetOnly() {
+  return !!(dsPending && !dsPending.existingFile && dsPending.needSheet && !dsPending.sheetApplied &&
+    (dsPending.pages - (Number(dsPending.startPage) || 1) + 1) === dsOrderList().length);
+}
+// 本區 BOM 圖號裡,一頁都沒對到的。pageMap=正在標記的這份;excludeFileId=正在編輯的既有檔(用 pageMap 取代它原本的標記)
+// 同一區可能分好幾份 PDF,別份已標記的也算有對到
+function dsUnmappedGroups(pageMap, excludeFileId) {
+  const have = new Set();
+  dsPageDrawings.forEach(p => { if (!excludeFileId || p.file_id !== excludeFileId) have.add(dsNorm(p.drawing_no)); });
+  (pageMap || []).forEach(d => { if (d) have.add(dsNorm(d)); });
+  return dsDrawingGroups.filter(g => !have.has(g.key));
+}
+function dsUnmappedSummary(list, max) {
+  const parts = list.reduce((n, g) => n + g.parts.length, 0);
+  const names = list.slice(0, max).map(g => g.drawing_no + '（' + g.parts.slice(0, 3).join('、') + (g.parts.length > 3 ? '…等 ' + g.parts.length + ' 支' : '') + '）');
+  return { parts, head: list.length + ' 個圖號、' + parts + ' 支構件沒有對到任何一頁圖面', names: names.join('、') + (list.length > max ? '…' : '') };
+}
+function dsPendingUnmapped() {
+  if (!dsPending) return [];
+  return dsUnmappedGroups(dsPending.pageMap, dsPending.existingFile ? dsPending.existingFile.id : null);
+}
+function dsRenderCoverWarn() {
+  const box = dsEl('ds-cover-warn');
+  if (!box) return;
+  const list = dsPendingUnmapped();
+  if (!list.length || dsPendingBlocked()) { box.innerHTML = ''; return; }
+  const s = dsUnmappedSummary(list, 12);
+  box.innerHTML = '<div class="ds-map-warn"><b>' + dsEsc(s.head) + '</b>：' + dsEsc(s.names) +
+    '<br>這些構件在圖面快搜會搜不到、報驗附圖也抓不到。請檢查有沒有標錯頁、重複或略過；確定這份 PDF 本來就沒有這些圖才儲存。</div>';
 }
 function dsPendingCountText() {
   const n = dsOrderList().length, start = Number(dsPending?.startPage) || 1;
@@ -59941,10 +59977,11 @@ function dsPendingCountText() {
     '，' + (dsSheet ? '圖號表有 ' + n + ' 張圖' : 'BOM 只有 ' + n + ' 個圖號');
 }
 function dsSyncSaveBtn() {
+  dsRenderCoverWarn();
   const btn = dsEl('ds-save');
   if (!btn) return;
   btn.disabled = !dsPending || !dsPending.pageMap.some(Boolean) || dsPendingBlocked();
-  btn.title = dsPendingBlocked() ? '頁數和圖號表對不起來，請先貼上圖號表' : '';
+  btn.title = dsPendingBlocked() ? (dsPendingNeedsSheetOnly() ? '請先貼上這份圖面的圖號表' : '頁數和圖號表對不起來，請先貼上圖號表') : '';
 }
 function dsSheetOpenPaste() {
   const box = dsEl('ds-sheet-paste');
@@ -59955,6 +59992,12 @@ function dsSheetOpenPaste() {
 }
 async function dsSheetAskPaste() {
   if (!dsPendingBlocked()) return;
+  if (dsPendingNeedsSheetOnly()) {
+    const k0 = await uiChoose('一定要貼上這份圖面的圖號表才能上傳。\n這份 PDF 一開始頁數就對不起來，只改「第一個圖號從第幾頁開始」不算數。',
+      [{ key: 'later', label: '關閉' }, { key: 'paste', label: '貼上圖號表(圖號欄位)', primary: true }]);
+    if (k0 === 'paste') dsSheetOpenPaste();
+    return;
+  }
   const k = await uiChoose('頁數對不起來，暫時不能上傳。\n' + dsPendingCountText() + '，系統沒辦法把每一頁對到正確的圖號。\n\n' +
     '請貼上這份圖面的圖號表（從 Excel 複製，連前面那欄一起貼也可以），例如：\n' +
     '2D2G\tS4-D22001(1/2)\n2D2G\tS4-D22001(2/2)\n2D2G\tS4-D22002(1/2)\n2D2G\tS4-D22002(2/2)\n2D2G\tS4-D22003(1/2)\n2D2G\tS4-D22003(2/2)\n2D2G\tS4-D22004\n2D2G\tS4-D22005(1/2)\n2D2G\tS4-D22005(2/2)\n\n' +
@@ -60071,7 +60114,7 @@ async function dsSheetSet(labels, sourceText) {
   });
   dsEl('ds-sheet-paste').hidden = true;
   dsRenderSheetStatus(result.ok ? '' : '（雲端儲存失敗，只在這次畫面有效）');
-  if (dsPending) dsApplyDefaultMapping();
+  if (dsPending) { if (!dsPending.existingFile) dsPending.sheetApplied = true; dsApplyDefaultMapping(); }
   dsSetProgress(0, '已套用圖號表（' + sourceText + '）：' + labels.length + ' 張圖，' + matched + ' 張對得到 BOM 圖號。' + (dsPending ? '已依圖號表重新預填，請預覽確認。' : '選擇 PDF 後會依圖號表順序預填。'));
 }
 
@@ -60124,7 +60167,7 @@ async function dsSheetClear() {
   dsSheet = null;
   await sbFetch('/rest/v1/app_config?key=eq.' + encodeURIComponent(dsSheetKey(dsZoneId())), { method: 'DELETE' });
   dsRenderSheetStatus();
-  if (dsPending && !dsPending.existingFile) dsApplyDefaultMapping();
+  if (dsPending && !dsPending.existingFile) { dsPending.sheetApplied = false; dsApplyDefaultMapping(); }
 }
 
 function dsOpenUploadPanel() {
@@ -60181,6 +60224,7 @@ async function dsFileSelected(input) {
     dsEl('ds-save').textContent = '上傳並儲存頁碼標記';
     dsApplyDefaultMapping();
     if (dsPendingBlocked()) {
+      dsPending.needSheet = true;   // 跳過要貼圖號表,這次就一定要貼才能上傳
       dsSetProgress(100, 'PDF 準備完成，但' + dsPendingCountText() + '，頁數對不起來；請先貼上圖號表再上傳。');
       input.value = '';
       dsSheetAskPaste();
@@ -60293,6 +60337,11 @@ async function dsSavePending() {
   const mappedRows = dsPending.pageMap.map((drawingNo, index) => ({ drawingNo: String(drawingNo || '').trim(), pageNo: index + 1 })).filter(row => row.drawingNo);
   if (!mappedRows.length) { alert('至少要標記一頁圖號。'); return; }
   if (dsPendingBlocked()) { dsSyncSaveBtn(); dsSheetAskPaste(); return; }
+  const unmapped = dsPendingUnmapped();
+  if (unmapped.length) {
+    const s = dsUnmappedSummary(unmapped, 15);
+    if (!await uiConfirm('注意：' + s.head + '：\n' + s.names + '\n\n這些構件在圖面快搜會搜不到、報驗附圖也抓不到。\n確定這份 PDF 本來就沒有這些圖，仍要儲存嗎？')) return;
+  }
   const button = dsEl('ds-save'); button.disabled = true;
   if (dsPending.existingFile) {
     await dsSaveExistingMappings(mappedRows);
@@ -60582,9 +60631,15 @@ function dsSearch() {
   }
   drawingPages.forEach(list => list.sort((a, b) => a - b));
   const sheetNo = row => { const list = drawingPages.get(row.file_id + '|' + dsNorm(row.drawing_no)) || []; return list.length > 1 ? '（' + (list.indexOf(Number(row.page_no)) + 1) + '/' + list.length + '）' : ''; };
+  // 本區有已上傳圖面、卻有構件一頁都沒對到 → 列表上方提醒(有打關鍵字或只看單一份時不顯示)
+  let coverWarn = '';
+  if (!query && !dsActiveFileId && dsFiles.length) {
+    const miss = dsUnmappedGroups([], null);
+    if (miss.length) { const s = dsUnmappedSummary(miss, 8); coverWarn = '<div class="ds-map-warn" style="margin-bottom:8px"><b>本區' + dsEsc(s.head) + '</b>：' + dsEsc(s.names) + '。可在下方圖面清單按「編輯標記」補上。</div>'; }
+  }
   if (!results.length) {
     dsSearchResults = [];
-    box.innerHTML = '<div class="ds-empty">' + (query ? '找不到「' + dsEsc(rawQuery) + '」的已標記圖面。' : (dsActiveFileId ? '此圖面尚無已標記的構件。' : '本區尚無已標記圖面的構件。')) + '</div>';
+    box.innerHTML = coverWarn + '<div class="ds-empty">' + (query ? '找不到「' + dsEsc(rawQuery) + '」的已標記圖面。' : (dsActiveFileId ? '此圖面尚無已標記的構件。' : '本區尚無已標記圖面的構件。')) + '</div>';
     dsUpdatePrintControls();
     return;
   }
@@ -60614,7 +60669,7 @@ function dsSearch() {
       '<button class="btn" onclick="dsPrintGroup(' + gi + ')">列印</button></div></div>';
   }).join('');
   const countText = (query ? '符合 ' : '本區共 ') + results.length + ' 筆' + (truncated ? '（僅顯示前 ' + cap + ' 筆，請輸入關鍵字縮小範圍）' : '');
-  box.innerHTML = '<div class="ds-search-actions"><span class="ds-results-count">' + countText + '</span><label class="ds-print-check"><input id="ds-print-all" type="checkbox" onchange="dsToggleAllPrint(this.checked)">全選</label><button id="ds-open-selected" class="btn btn-gen" onclick="dsOpenSelected()" disabled>開啟（0）</button><button id="ds-print-selected" class="btn" onclick="dsPrintSelected()" disabled>下載列印檔（0）</button></div><div class="ds-cards">' + cardsHtml + '</div>';
+  box.innerHTML = coverWarn + '<div class="ds-search-actions"><span class="ds-results-count">' + countText + '</span><label class="ds-print-check"><input id="ds-print-all" type="checkbox" onchange="dsToggleAllPrint(this.checked)">全選</label><button id="ds-open-selected" class="btn btn-gen" onclick="dsOpenSelected()" disabled>開啟（0）</button><button id="ds-print-selected" class="btn" onclick="dsPrintSelected()" disabled>下載列印檔（0）</button></div><div class="ds-cards">' + cardsHtml + '</div>';
   dsUpdatePrintControls();
 }
 
