@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.21.9"/>
+<meta name="sc-version" content="2026.12.21.10"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2806,7 +2806,10 @@ body.lc-dragging *{cursor:grabbing!important}
 .al-grp.open .al-grp-b{display:block}
 .al-row{display:grid;grid-template-columns:minmax(90px,1.2fr) minmax(70px,.8fr) minmax(70px,.8fr) 70px minmax(0,1.6fr);gap:8px;align-items:center;padding:9px 14px;border-top:1px solid var(--border);font-size:14px}
 .al-row:first-child{border-top:0}
-.al-row.multi{grid-template-columns:minmax(90px,1.2fr) repeat(4,minmax(60px,.7fr)) minmax(0,1.4fr);cursor:pointer}
+.al-row.multi{grid-template-columns:minmax(90px,1.2fr) repeat(4,minmax(60px,.7fr)) minmax(90px,1fr) minmax(0,1.2fr);cursor:pointer}
+.al-row.multi .c5{color:var(--text3)}
+.al-row.multi .c5 .al-lvn{color:#8b5cf6;font-weight:600}
+.al-row.multi .c5 .al-lvby{display:block;font-size:11px;color:var(--text3);line-height:1.3}
 .al-row.multi:hover{background:rgba(127,127,127,.05)}
 .al-row.hd{font-size:11px;color:var(--text3);padding-top:7px;padding-bottom:7px;background:rgba(127,127,127,.05)}
 .al-row .nm{font-weight:600;color:var(--text)}
@@ -2868,7 +2871,8 @@ body.lc-dragging *{cursor:grabbing!important}
 .al-row .tg{display:flex;gap:4px;flex-wrap:wrap;font-size:11px}
 .al-days{grid-column:1/-1;display:none;padding:2px 0 4px;font-size:13px;color:var(--text2)}
 .al-row.multi.open+.al-days{display:block}
-.al-days div{display:flex;gap:12px;padding:3px 14px 3px 28px;font-family:var(--mono)}
+.al-days div{display:flex;flex-wrap:wrap;gap:0 12px;padding:3px 14px 3px 28px;font-family:var(--mono)}
+.al-days div>span{white-space:nowrap}
 .al-miss{padding:9px 14px;border-top:1px dashed var(--border);font-size:13px;color:var(--text3);line-height:1.7}
 .al-miss b{color:#ef4444;font-weight:600}
 .al-empty{padding:28px;text-align:center;color:var(--text3);border:1px dashed var(--border);border-radius:12px}
@@ -2900,7 +2904,9 @@ body.lc-dragging *{cursor:grabbing!important}
   .al-row{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"nm in out" "tg tg hr";row-gap:4px}
   .al-row>.nm{grid-area:nm}.al-row>.in{grid-area:in}.al-row>.out{grid-area:out}.al-row>.hr{grid-area:hr;text-align:right}.al-row>.tg{grid-area:tg}
   .al-row.hd{display:none}
-  .al-row.multi{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"nm d h" "tg tg ot"}
+  .al-row.multi{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"nm d h" "lv lv ot" "tg tg tg"}
+  .al-row.multi>.c5{grid-area:lv}.al-row.multi>.c5.none{display:none}
+  .al-row.multi>.c5 .al-lvby{display:inline;margin-left:6px}
   .al-row.multi>.c1{grid-area:d}.al-row.multi>.c2{grid-area:h}.al-row.multi>.c3{grid-area:ot;text-align:right}.al-row.multi>.c4{display:none}
   .al-req .acts button{flex:1;min-height:42px}
 }
@@ -29603,7 +29609,9 @@ function renderAttendGroups(){
   const f=document.getElementById('attendlog-from').value, t=document.getElementById('attendlog-to').value;
   const q=document.getElementById('attendlog-search').value.trim().toLowerCase();
   const single=!!f&&f===t, today=alIso(new Date());
-  const rows=buildAttendSummary(attendLogFiltered);
+  const rows=single?buildAttendSummary(attendLogFiltered):attendSummaryRowsWithLeave(attendLogFiltered);   // 多日:只有請假的人日也帶進來(r.count==='—')
+  const isAtt=r=>r.count!=='—';
+  const lvDays=lv=>!lv?0:lv.full?1:(lv.part==='am'||lv.part==='pm')?0.5:Math.round((Number(lv.hours)||0)/8*100)/100;
   const roles={};
   const grpOf=k=>roles[k]||(roles[k]={role:k,rows:[],people:new Map(),absent:[],leave:[]});
   rows.forEach(r=>{ const g=grpOf(r.dept); g.rows.push(r);
@@ -29620,7 +29628,7 @@ function renderAttendGroups(){
   const ord=k=>{ const i=AL_DEPT_ORDER.indexOf(k); return i<0?(k==='未分類'?99:50):i; };
   const keys=Object.keys(roles).sort((a,b)=>ord(a)-ord(b)||a.localeCompare(b,'zh-Hant'));
   const persons=keys.reduce((n,k)=>n+roles[k].people.size,0);
-  document.getElementById('attendlog-count').textContent=single?('已打卡 '+persons+' 人'):('共 '+persons+' 人 · '+rows.length+' 人日');
+  document.getElementById('attendlog-count').textContent=single?('已打卡 '+persons+' 人'):('共 '+persons+' 人 · '+rows.filter(isAtt).length+' 人日');
   if(!keys.length){ box.innerHTML='<div class="al-empty">'+(q?'沒有符合「'+esc(q)+'」的紀錄':'這段期間沒有打卡紀錄')+'</div>'; return; }
   const openSet=attendGrpOpenSet();
   box.innerHTML=keys.map(k=>{
@@ -29629,7 +29637,9 @@ function renderAttendGroups(){
     const missIn=g.rows.filter(r=>r.missIn).length, mk=g.rows.filter(r=>r.makeup).length;
     const pills=[];
     if(single) pills.push('<span class="al-pill g">已打卡 '+n+'/'+(n+g.absent.length)+'</span>');
-    else pills.push('<span class="al-pill">'+n+' 人 · '+g.rows.length+' 人日</span>');
+    else { pills.push('<span class="al-pill">'+n+' 人 · '+g.rows.filter(isAtt).length+' 人日</span>');
+      const lvt=g.rows.reduce((a,r)=>a+lvDays(r.lv),0);
+      if(lvt) pills.push('<span class="al-pill" style="color:#8b5cf6;border-color:#8b5cf6">請假 '+(Math.round(lvt*100)/100)+' 天</span>'); }
     if(onDuty) pills.push('<span class="al-pill b">上班中 '+onDuty+'</span>');
     if(g.absent.length) pills.push('<span class="al-pill r">未打卡 '+g.absent.length+'</span>');
     if(g.leave.length) pills.push('<span class="al-pill" style="color:#8b5cf6;border-color:#8b5cf6">請假 '+g.leave.length+'</span>');
@@ -29658,16 +29668,22 @@ function renderAttendGroups(){
         +(g.absent.length?'<div class="al-miss"><b>未打卡 '+g.absent.length+' 人</b>：'+g.absent.map(s=>'<span class="al-pick" onclick="attendPersonOpen('+alPk({staff_id:s.id,name:s.name})+')">'+esc(s.name)+'</span>'+(s._lv?'<small class="al-lv">（'+esc(s._lv.label)+'）</small>':'')).join('、')+'</div>':'')
         +(g.leave.length?'<div class="al-miss al-lv"><b>請假 '+g.leave.length+' 人</b>：'+g.leave.map(o=>'<span class="al-pick" onclick="attendPersonOpen('+alPk({staff_id:o.s.id,name:o.s.name})+')">'+esc(o.s.name)+'</span><small>（'+esc(o.lv.label)+'）</small>').join('、')+'</div>':'');
     }else{
-      body='<div class="al-row multi hd"><span>姓名</span><span>出勤天數</span><span>總工時</span><span>加班</span><span>漏打卡</span><span></span></div>'
-        +[...g.people.values()].sort((a,b)=>b.length-a.length||a[0].name.localeCompare(b[0].name,'zh-Hant')).map(list=>{
+      body='<div class="al-row multi hd"><span>姓名</span><span>出勤天數</span><span>總工時</span><span>加班</span><span>漏打卡</span><span>請假</span><span></span></div>'
+        +[...g.people.values()].sort((a,b)=>b.filter(isAtt).length-a.filter(isAtt).length||a[0].name.localeCompare(b[0].name,'zh-Hant')).map(list=>{
+          list=list.slice().sort((a,b)=>a.iso<b.iso?1:a.iso>b.iso?-1:0);
           const tot=list.reduce((s,r)=>s+r.hNum,0), ot=list.reduce((s,r)=>s+r.otNum,0);
+          const attN=list.filter(isAtt).length, lvBy={}; let lvN=0;
+          list.forEach(r=>{ const d=lvDays(r.lv); if(!d) return; lvN+=d; lvBy[r.lv.type]=(lvBy[r.lv.type]||0)+d; });
+          lvN=Math.round(lvN*100)/100;
+          const lvTip=Object.keys(lvBy).map(k=>k+' '+(Math.round(lvBy[k]*100)/100)+' 天').join('、');
           const miss=list.filter(r=>(r.missOut&&r.iso!==today)||r.missIn).length, mk=list.filter(r=>r.makeup).length;
           const tags=[]; if(miss) tags.push('<span class="al-pill w">漏打卡 '+miss+' 天</span>'); if(mk) tags.push('<span class="al-pill b">補打卡 '+mk+'</span>');
           return '<div class="al-row multi" onclick="this.classList.toggle(\'open\')"><span class="nm"><span class="al-pick" onclick="event.stopPropagation();attendPersonOpen('+alPk(list[0])+')">'+esc(list[0].name)+'</span>'+(list[0].role?'<small class="al-role">'+esc(list[0].role)+'</small>':'')+'</span>'
-            +'<span class="c1">'+list.length+' 天</span><span class="c2 hr">'+tot.toFixed(1)+'h</span>'
+            +'<span class="c1">'+attN+' 天</span><span class="c2 hr">'+tot.toFixed(1)+'h</span>'
             +'<span class="c3 hr"'+(ot>0?' style="color:#e67e22"':'')+'>加班 '+ot.toFixed(1)+'h</span><span class="c4">'+(miss||'—')+'</span>'
+            +'<span class="c5'+(lvN?'':' none')+'"'+(lvTip?' title="'+esc(lvTip)+'"':'')+'>'+(!lvN?'—':Object.keys(lvBy).length===1?'<span class="al-lvn">'+esc(lvTip)+'</span>':'<span class="al-lvn">請假 '+lvN+' 天</span><small class="al-lvby">'+esc(lvTip)+'</small>')+'</span>'
             +'<span class="tg">'+tags.join('')+'</span></div>'
-            +'<div class="al-days">'+list.map(r=>'<div><span>'+alDisp(r.iso)+'</span><span>'+(r.missIn?'—':r.in)+' → '+(r.missOut?'—':r.out)+'</span><span>'+(r.hours==='—'?'':r.hours+'h')+'</span>'+(r.makeup?'<span style="color:var(--accent2)">補打卡</span>':'')+'</div>').join('')+'</div>';
+            +'<div class="al-days">'+list.map(r=>'<div><span>'+alDisp(r.iso)+'</span>'+(isAtt(r)?'<span>'+(r.missIn?'—':r.in)+' → '+(r.missOut?'—':r.out)+'</span><span>'+(r.hours==='—'?'':r.hours+'h')+'</span>':'')+(r.makeup?'<span style="color:var(--accent2)">補打卡</span>':'')+(r.lv?'<span style="color:#8b5cf6">'+esc(r.lv.label)+'</span>':'')+'</div>').join('')+'</div>';
         }).join('');
     }
     return '<div class="al-grp'+(open?' open':'')+'" data-k="'+esc(k)+'"><button type="button" class="al-grp-h" onclick="attendToggleGrp(this)"><span class="al-caret"></span><b>'+esc(k)+'</b><span class="al-grp-stat">'+pills.join('')+'</span></button><div class="al-grp-b">'+body+'</div></div>';
