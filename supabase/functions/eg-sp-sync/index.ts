@@ -1,0 +1,108 @@
+// 長榮 SP 檔案同步的上傳入口(給 Windows 登入程式 EvergreenOneClickLogin.exe 的同步模式用)
+//  ・不用登入 JWT,改用標頭 x-eg-sync-key 比對 secret EG_SYNC_KEY(exe 裡不放 service_role)
+//  ・GET  ?action=zones      → 系統裡全部工程區 [{proj, zone}],exe 只留對得到的資料列
+//  ・GET  ?action=last       → 上一次成功同步的 files(exe 比對雜湊,沒變的原始檔不重傳)
+//  ・POST {action:'upload', run, sources, rows} → eg_sp_replace(一個交易整批取代)
+//  ・POST {action:'log', run} → 只記一筆同步紀錄(失敗時用)
+//  ・POST {action:'file_urls', kinds:['parts','shiwen','boan']} → 原始 Excel 的覆蓋上傳網址
+// 部署:supabase functions deploy eg-sp-sync --project-ref eblatxdgcxyjvrpixbnr --no-verify-jwt --use-api
+
+const SUPA_URL = Deno.env.get('SUPABASE_URL')!;
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const SYNC_KEY = Deno.env.get('EG_SYNC_KEY') || '';
+const BUCKET = 'eg-sp-files';
+const KINDS = new Set(['parts', 'shiwen', 'boan']);
+const SOURCES = new Set(['summary', 'parts', 'shiwen', 'boan']);
+const MAX_ROWS = 50000;
+const CHUNK = 1500;
+
+const svc = { apikey: SERVICE_KEY, Authorization: 'Bearer ' + SERVICE_KEY };
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+}
+
+function sameKey(a: string, b: string) {
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+async function rest(path: string, init: RequestInit = {}) {
+  const res = await fetch(SUPA_URL + path, { ...init, headers: { ...svc, 'Content-Type': 'application/json', ...(init.headers || {}) } });
+  const text = await res.text();
+  let data: unknown = null;
+  try { data = JSON.parse(text); } catch { data = text; }
+  return { ok: res.ok, status: res.status, data };
+}
+
+async function zones() {
+  const r = await rest('/rest/v1/zones?select=zone_code,projects(proj_num)&limit=20000');
+  if (!r.ok || !Array.isArray(r.data)) throw new Error('讀工程區失敗(' + r.status + ')');
+  const out: { proj: string; zone: string }[] = [];
+  for (const z of r.data as { zone_code: string; projects: { proj_num: string } | null }[]) {
+    const proj = String(z.projects?.proj_num || '').trim().toUpperCase();
+    const zone = String(z.zone_code || '').trim().toUpperCase();
+    if (proj && zone) out.push({ proj, zone });
+  }
+  return out;
+}
+
+Deno.serve(async (req) => {
+  if (!SYNC_KEY) return json({ ok: false, error: '伺服器沒有設定 EG_SYNC_KEY' }, 500);
+  if (!sameKey(req.headers.get('x-eg-sync-key') || '', SYNC_KEY)) return json({ ok: false, error: '同步密碼不對' }, 401);
+
+  try {
+    if (req.method === 'GET') {
+      const action = new URL(req.url).searchParams.get('action');
+      if (action === 'zones') return json({ ok: true, zones: await zones() });
+      if (action === 'last') {
+        const r = await rest('/rest/v1/eg_sp_runs?select=id,finished_at,files&ok=is.true&order=id.desc&limit=1');
+        const row = Array.isArray(r.data) ? (r.data as unknown[])[0] : null;
+        return json({ ok: true, last: row || null });
+      }
+      return json({ ok: false, error: '不支援的動作' }, 400);
+    }
+    if (req.method !== 'POST') return json({ ok: false, error: '不支援的方法' }, 405);
+
+    const body = await req.json();
+    const action = body?.action;
+
+    if (action === 'upload' || action === 'log') {
+      const run = body.run && typeof body.run === 'object' ? body.run : {};
+      const sources = action === 'upload' && Array.isArray(body.sources) ? body.sources.filter((s: unknown) => SOURCES.has(String(s))) : [];
+      const rows = action === 'upload' && Array.isArray(body.rows) ? body.rows : [];
+      if (rows.length > MAX_ROWS) return json({ ok: false, error: '資料列太多(' + rows.length + ')' }, 413);
+      // 一次送上萬列會撞到 PostgREST 8 秒逾時 → 先分批放暫存表,最後 eg_sp_replace 一次搬過去(單一交易)
+      const token = crypto.randomUUID();
+      for (let i = 0; i < rows.length; i += CHUNK) {
+        const s = await rest('/rest/v1/rpc/eg_sp_stage_add', { method: 'POST', body: JSON.stringify({ p_token: token, p_rows: rows.slice(i, i + CHUNK) }) });
+        if (!s.ok) return json({ ok: false, error: '暫存失敗(' + s.status + ')', detail: s.data }, 500);
+      }
+      const p = { run: { ...run, ok: action === 'upload' ? run.ok !== false : false }, sources, token };
+      const r = await rest('/rest/v1/rpc/eg_sp_replace', { method: 'POST', body: JSON.stringify({ p }) });
+      if (!r.ok) return json({ ok: false, error: '寫入失敗(' + r.status + ')', detail: r.data }, 500);
+      return json({ ok: true, run_id: r.data, rows: rows.length });
+    }
+
+    if (action === 'file_urls') {
+      const kinds: string[] = (Array.isArray(body.kinds) ? body.kinds : []).map(String).filter((k: string) => KINDS.has(k));
+      const urls: Record<string, string> = {};
+      for (const k of kinds) {
+        const path = `latest/${k}.xlsx`;
+        const r = await fetch(`${SUPA_URL}/storage/v1/object/upload/sign/${BUCKET}/${path}`, {
+          method: 'POST', headers: { ...svc, 'Content-Type': 'application/json', 'x-upsert': 'true' }, body: '{}',
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.url) return json({ ok: false, error: '產生上傳網址失敗(' + r.status + ')', detail: d }, 500);
+        urls[k] = `${SUPA_URL}/storage/v1${d.url}`;
+      }
+      return json({ ok: true, urls, bucket: BUCKET });
+    }
+
+    return json({ ok: false, error: '不支援的動作' }, 400);
+  } catch (e) {
+    return json({ ok: false, error: String((e as Error)?.message || e) }, 500);
+  }
+});

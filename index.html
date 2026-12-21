@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.17.3"/>
+<meta name="sc-version" content="2026.12.21.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -4222,6 +4222,9 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
           <div class="nav-item" onclick="navTo('egdaily')" id="nav-egdaily">
             <span class="nav-icon">📅</span><span class="nav-label">長榮日報</span>
           </div>
+          <div class="nav-item" onclick="navTo('egsp')" id="nav-egsp">
+            <span class="nav-icon">🏭</span><span class="nav-label">長榮 SP 進度</span>
+          </div>
         </div>
         <div class="nav-sec" data-sec="hr" hidden>
           <div class="nav-item" onclick="navTo('emp')" id="nav-emp">
@@ -7490,6 +7493,304 @@ window.normalizeFullWidth=function(value){
         <section class="gl-col" id="gl-zs"><div class="empty-state">載入中...</div></section>
       </div>
     </div>
+
+    <!-- 長榮 SP 進度:登入程式每天 07:30/12:30 自動抓長榮 SP加工 的三個 Excel(缺料追蹤表、世文/博安月計畫),只留系統有的工程區 -->
+    <div class="page" id="page-egsp">
+      <style>
+        #page-egsp{--egsp-ok:#1f9d55;--egsp-ok-bg:rgba(31,157,85,.13);--egsp-warn:#c27c0e;--egsp-warn-bg:rgba(194,124,14,.14);--egsp-bad:#d93838;--egsp-bad-bg:rgba(217,56,56,.12)}
+        #page-egsp .egsp-sync{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:12px;font-size:12px;color:var(--text3)}
+        #page-egsp .egsp-sync b{color:var(--text2);font-weight:600}
+        #page-egsp .egsp-sync .ok{color:var(--egsp-ok)}#page-egsp .egsp-sync .bad{color:var(--egsp-bad)}
+        #page-egsp .egsp-files{display:flex;flex-wrap:wrap;gap:6px}
+        #page-egsp .egsp-file{cursor:pointer;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:3px 9px;font-size:12px;color:var(--text2)}
+        #page-egsp .egsp-file:hover{border-color:var(--accent2)}
+        #page-egsp .egsp-alert{margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--egsp-bad-bg);color:var(--egsp-bad);font-size:13px;line-height:1.6}
+        #page-egsp .egsp-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+        #page-egsp .egsp-toolbar .search-input{flex:1 1 220px;min-width:0;font-size:16px;padding:9px 12px}
+        #page-egsp .egsp-toolbar select{background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:14px;padding:8px 10px}
+        #page-egsp .egsp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+        #page-egsp .egsp-chip{cursor:pointer;border:1px solid var(--border);background:var(--bg2);color:var(--text2);border-radius:999px;padding:6px 12px;font-size:13px;min-height:34px}
+        #page-egsp .egsp-chip.on{border-color:var(--accent2);background:var(--bg3);color:var(--text);font-weight:600}
+        #page-egsp .egsp-chip small{color:var(--text3);margin-left:4px;font-family:var(--mono)}
+        #page-egsp .egsp-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);cursor:pointer;user-select:none}
+        #page-egsp .egsp-chk input{width:17px;height:17px}
+        #page-egsp .egsp-proj{margin-bottom:16px}
+        #page-egsp .egsp-proj-title{font-family:var(--mono);font-size:13px;color:var(--text2);margin-bottom:6px}
+        #page-egsp .egsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:8px}
+        #page-egsp .egsp-card{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:11px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);cursor:pointer;text-align:left;min-height:70px;font:inherit}
+        #page-egsp .egsp-card:hover{border-color:var(--accent2)}
+        #page-egsp .egsp-card.none{opacity:.6}
+        #page-egsp .egsp-code{font-family:var(--mono);font-size:17px;font-weight:600}
+        #page-egsp .egsp-meta{font-size:12px;color:var(--text3);line-height:1.5}
+        #page-egsp .egsp-meta b{color:var(--text2);font-weight:600}
+        #page-egsp .egsp-pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg3);color:var(--text3);white-space:nowrap}
+        #page-egsp .egsp-pill.plan{background:var(--egsp-ok-bg);color:var(--egsp-ok)}
+        #page-egsp .egsp-pill.bom{background:var(--egsp-warn-bg);color:var(--egsp-warn)}
+        #page-egsp .egsp-pill.hot{background:var(--egsp-bad-bg);color:var(--egsp-bad);font-weight:600}
+        #page-egsp .egsp-empty{padding:28px 12px;text-align:center;color:var(--text3);font-size:14px;line-height:1.7}
+        #page-egsp .egsp-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+        #page-egsp .egsp-back{cursor:pointer;background:none;color:var(--text2);font-family:var(--mono);font-size:13px;border:1px solid var(--border-hi);border-radius:8px;padding:8px 14px;min-height:40px}
+        #page-egsp .egsp-title{font-family:var(--mono);font-size:22px;font-weight:600}
+        #page-egsp .egsp-seen{font-size:12px;color:var(--text3);width:100%}
+        #page-egsp .egsp-sec{margin:18px 0 8px;font-size:14px;font-weight:600;color:var(--text)}
+        #page-egsp .egsp-sec small{font-weight:400;color:var(--text3);margin-left:6px}
+        #page-egsp .egsp-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+        #page-egsp .egsp-kv div{padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg2)}
+        #page-egsp .egsp-kv span{display:block;font-size:11px;color:var(--text3);margin-bottom:3px}
+        #page-egsp .egsp-kv b{font-family:var(--mono);font-size:16px;color:var(--text)}
+        #page-egsp .egsp-kv div.hot{border-color:var(--egsp-bad)}#page-egsp .egsp-kv div.hot b{color:var(--egsp-bad)}
+        #page-egsp .egsp-tw{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--bg2)}
+        #page-egsp .egsp-tw .data-table td{padding:8px 10px;white-space:nowrap}
+        #page-egsp .egsp-tw .data-table th{padding:8px 10px}
+        #page-egsp .egsp-src{font-family:var(--mono);font-size:11px;color:var(--text3)}
+        #page-egsp .egsp-odd{color:var(--egsp-bad);border-bottom:1px dashed var(--egsp-bad)}
+        #page-egsp .egsp-none{padding:12px;color:var(--text3);font-size:13px}
+        @media(max-width:768px){#page-egsp .egsp-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}#page-egsp .egsp-toolbar select{font-size:16px}}
+      </style>
+      <div class="page-header">
+        <div class="page-title" style="margin-bottom:0">長榮 SP 進度</div>
+      </div>
+      <div id="egsp-view-list">
+        <div class="egsp-alert" id="egsp-alert" hidden></div>
+        <div class="egsp-sync" id="egsp-sync">載入中…</div>
+        <div class="egsp-toolbar">
+          <input class="search-input" id="egsp-q" type="search" placeholder="搜尋工程區,例如 B259-3D2G 或 3D2G" oninput="egspSearch()" autocomplete="off"/>
+          <select id="egsp-proj" onchange="egspRender()" aria-label="工程"><option value="">全部工程</option></select>
+          <label class="egsp-chk"><input type="checkbox" id="egsp-hide-done" checked onchange="egspRender()"/>隱藏已完成的工程</label>
+        </div>
+        <div class="egsp-chips" id="egsp-chips"></div>
+        <div id="egsp-list"><div class="egsp-empty">載入中…</div></div>
+      </div>
+      <div id="egsp-view-zone" hidden>
+        <div class="egsp-head">
+          <button type="button" class="egsp-back" onclick="egspBack()">返回清單</button>
+          <span class="egsp-title" id="egsp-z-title"></span>
+          <span id="egsp-z-pill"></span>
+          <span class="egsp-seen" id="egsp-z-seen"></span>
+        </div>
+        <div id="egsp-z-body"><div class="egsp-empty">載入中…</div></div>
+      </div>
+    </div>
+<script>
+(function(){
+  var S={zones:[],ov:{},runs:[],filter:'data',loaded:false,loading:null,timer:null,cur:null};
+  var KIND_LABEL={parts:'缺料追蹤表',shiwen:'世文月計畫',boan:'博安月計畫'};
+  var HOT_RE=/注意|急|優先|趕/;   // 總表「優先順序」這些字才標紅(完工之類的只是一般標籤)
+  var FILTERS=[['data','有資料'],['plan','已發包'],['bom','已有 BOM，尚未發包'],['none','長榮尚無資料'],['all','全部']];
+  function el(id){return document.getElementById(id);}
+  function h(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function up(s){return String(s==null?'':s).trim().toUpperCase();}
+  function zkey(p,z){return up(p)+'|'+up(z);}
+  function natCmp(a,b){return String(a).localeCompare(String(b),'en',{numeric:true});}
+  function active(){var p=el('page-egsp');return !!(p&&p.classList.contains('active'));}
+
+  function state(o){if(!o)return 'none';if((o.shiwen||0)+(o.boan||0)>0)return 'plan';return 'bom';}
+  function pill(st){
+    if(st==='plan')return '<span class="egsp-pill plan">已發包</span>';
+    if(st==='bom')return '<span class="egsp-pill bom">已有 BOM，尚未發包</span>';
+    return '<span class="egsp-pill">長榮尚無資料</span>';
+  }
+  // 日期:今年/明年顯示 M/D,其他年份顯示完整;2015 年以前多半是打錯,照原樣加標記
+  function fmtDate(v){
+    var s=String(v==null?'':v), m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if(!m)return h(s);
+    var y=+m[1], now=new Date().getFullYear(), t=(y===now||y===now+1)?(+m[2])+'/'+(+m[3]):y+'/'+(+m[2])+'/'+(+m[3]);
+    return y<2015?'<span class="egsp-odd" title="日期可能打錯(Excel 原值 '+h(s)+')">'+h(t)+'</span>':h(t);
+  }
+  function fmtCell(v){
+    if(v==null||v==='')return '';
+    if(typeof v==='number')return h(Math.round(v*1000)/1000);
+    return /^\d{4}-\d{2}-\d{2}/.test(String(v))?fmtDate(v):h(v);
+  }
+  function daysTo(v){
+    var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return null;
+    var d=new Date(+m[1],+m[2]-1,+m[3]),t=new Date();t.setHours(0,0,0,0);
+    return Math.round((d-t)/86400000);
+  }
+  function stamp(v){if(!v)return '';var d=new Date(v);if(isNaN(d))return '';return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+  function g(d,k){return d&&d[k]!=null?d[k]:'';}
+
+  async function load(force){
+    if(S.loading)return S.loading;
+    if(S.loaded&&!force)return;
+    S.loading=(async function(){
+      var r=await Promise.all([
+        sbFetchAll('/rest/v1/zones?select=id,zone_code,status,projects(proj_num,status)'),
+        sbFetchAll('/rest/v1/eg_sp_zone_overview?select=proj,zone,parts,shiwen,boan,summary,first_seen,plan_first_seen&order=proj,zone'),
+        sbFetch('/rest/v1/eg_sp_runs?select=id,started_at,finished_at,ok,message,files&order=id.desc&limit=30')
+      ]);
+      if(!r[1].ok)throw new Error(r[1].status===404?'資料表還沒建立':'讀取失敗('+r[1].status+')');
+      S.zones=(Array.isArray(r[0].data)?r[0].data:[]).map(function(z){
+        var p=z.projects||{};return {proj:up(p.proj_num),zone:up(z.zone_code),projStatus:p.status||'',zoneStatus:z.status||''};
+      }).filter(function(z){return z.proj&&z.zone;});
+      S.ov={};(r[1].data||[]).forEach(function(o){S.ov[zkey(o.proj,o.zone)]=o;});
+      S.runs=Array.isArray(r[2].data)?r[2].data:[];
+      S.loaded=true;
+    })();
+    try{await S.loading;}finally{S.loading=null;}
+  }
+
+  function renderSync(){
+    var box=el('egsp-sync'),alert=el('egsp-alert');if(!box)return;
+    var last=S.runs[0],ok=S.runs.find(function(r){return r.ok;});
+    if(!last){box.innerHTML='還沒有同步過。登入程式按「立即同步」或等每天 07:30、12:30 自動同步。';alert.hidden=true;return;}
+    if(!last.ok){alert.hidden=false;alert.innerHTML='上次同步失敗('+h(stamp(last.finished_at))+'):'+h(last.message||'')+(ok?'<br>下面顯示的是 '+h(stamp(ok.finished_at))+' 那次成功同步的資料。':'');}
+    else alert.hidden=true;
+    var html='';
+    if(ok){
+      html+='<span>最後成功同步 <b class="ok">'+h(stamp(ok.finished_at))+'</b></span>';
+      var files=(ok.files||[]).filter(function(f){return KIND_LABEL[f.kind];});
+      if(files.length){
+        html+='<span class="egsp-files">'+files.map(function(f){
+          return '<button type="button" class="egsp-file" title="下載長榮原始 Excel:'+h(f.name||'')+'" onclick="egspDownload(\''+h(f.kind)+'\')">'+h(KIND_LABEL[f.kind])+' <span class="egsp-src">'+h(String(f.modified||'').replace(/^\d{4}-0?(\d+)-0?(\d+).*$/,'$1/$2'))+' 版</span></button>';
+        }).join('')+'</span>';
+      }
+    }else html+='<span class="bad">還沒有成功同步過</span>';
+    box.innerHTML=html;
+  }
+
+  function rowsFor(){
+    var q=up(el('egsp-q')?el('egsp-q').value:'').replace(/\s+/g,''), proj=el('egsp-proj')?el('egsp-proj').value:'', hideDone=!!(el('egsp-hide-done')&&el('egsp-hide-done').checked);
+    var sys={};S.zones.forEach(function(z){sys[zkey(z.proj,z.zone)]=z;});
+    // 系統工程區 + 長榮有但系統已經刪掉的(不會發生太多,仍列出來)
+    var all=S.zones.slice();
+    Object.keys(S.ov).forEach(function(k){if(!sys[k]){var o=S.ov[k];all.push({proj:o.proj,zone:o.zone,projStatus:'',zoneStatus:''});}});
+    var base=all.filter(function(z){
+      if(proj&&z.proj!==proj)return false;
+      if(hideDone&&z.projStatus==='已完成'&&!q)return false;
+      if(q){var a=z.proj+'-'+z.zone,b=z.proj+z.zone;if(a.indexOf(q)<0&&b.indexOf(q)<0)return false;}
+      return true;
+    });
+    var counts={data:0,plan:0,bom:0,none:0,all:base.length};
+    base.forEach(function(z){var st=state(S.ov[zkey(z.proj,z.zone)]);counts[st]++;if(st!=='none')counts.data++;});
+    var list=base.filter(function(z){var st=state(S.ov[zkey(z.proj,z.zone)]);return S.filter==='all'||(S.filter==='data'?st!=='none':st===S.filter);});
+    return {list:list,counts:counts};
+  }
+
+  window.egspRender=function(){
+    var box=el('egsp-list');if(!box)return;
+    renderSync();
+    var sel=el('egsp-proj');
+    if(sel&&sel.options.length<=1){
+      var ps={};S.zones.forEach(function(z){ps[z.proj]=z.projStatus;});Object.keys(S.ov).forEach(function(k){var p=k.split('|')[0];if(!(p in ps))ps[p]='';});
+      Object.keys(ps).sort(natCmp).forEach(function(p){var o=document.createElement('option');o.value=p;o.textContent=p+(ps[p]?'('+ps[p]+')':'');sel.appendChild(o);});
+    }
+    var r=rowsFor();
+    el('egsp-chips').innerHTML=FILTERS.map(function(f){
+      return '<button type="button" class="egsp-chip'+(S.filter===f[0]?' on':'')+'" onclick="egspFilter(\''+f[0]+'\')">'+h(f[1])+'<small>'+r.counts[f[0]]+'</small></button>';
+    }).join('');
+    if(!r.list.length){box.innerHTML='<div class="egsp-empty">'+(S.filter==='data'?'這個條件下沒有長榮資料的工程區。<br>還沒發包的工程區,等長榮檔案出現它之後,下次同步會自動帶進來。':'沒有符合的工程區')+'</div>';return;}
+    var groups={};r.list.forEach(function(z){(groups[z.proj]=groups[z.proj]||[]).push(z);});
+    box.innerHTML=Object.keys(groups).sort(natCmp).map(function(p){
+      var zs=groups[p].sort(function(a,b){return natCmp(a.zone,b.zone);});
+      return '<div class="egsp-proj"><div class="egsp-proj-title">'+h(p)+' · '+zs.length+' 區</div><div class="egsp-grid">'+zs.map(card).join('')+'</div></div>';
+    }).join('');
+  };
+  function card(z){
+    var o=S.ov[zkey(z.proj,z.zone)],st=state(o),s=o&&o.summary||null,meta=[];
+    if(s){
+      if(g(s,'BOM支數')!=='')meta.push('完成 <b>'+h(g(s,'已完成支數')||0)+'/'+h(g(s,'BOM支數'))+'</b> 支');
+      var er=g(s,'吊裝日期'),dd=daysTo(er);
+      if(er)meta.push('吊裝 <b>'+fmtDate(er)+'</b>'+(dd!=null?'('+(dd>=0?'剩 '+dd+' 天':'已過 '+(-dd)+' 天')+')':''));
+    }
+    if(o&&(o.parts||o.shiwen||o.boan))meta.push('構件 '+(o.parts||0)+'｜月計畫 '+((o.shiwen||0)+(o.boan||0)));
+    var pr=s?String(g(s,'優先順序')).trim():'';
+    return '<button type="button" class="egsp-card'+(st==='none'?' none':'')+'" onclick="egspOpen(\''+h(z.proj)+'\',\''+h(z.zone)+'\')">'
+      +'<span class="egsp-code">'+h(z.zone)+'</span>'+pill(st)+(pr?'<span class="egsp-pill'+(HOT_RE.test(pr)?' hot':'')+'">'+h(pr)+'</span>':'')
+      +(meta.length?'<span class="egsp-meta">'+meta.join('<br>')+'</span>':'')+'</button>';
+  }
+  window.egspFilter=function(f){S.filter=f;egspRender();};
+  window.egspSearch=function(){clearTimeout(S.timer);S.timer=setTimeout(egspRender,200);};
+
+  function showView(v){el('egsp-view-list').hidden=v!=='list';el('egsp-view-zone').hidden=v!=='zone';}
+  window.egspOpen=function(proj,zone){
+    var v={page:'egsp',egproj:up(proj),egzone:up(zone)};
+    if(active()){setView(v);openZone(proj,zone);}else navTo('egsp',v);
+  };
+  window.egspBack=function(){setView({page:'egsp'});showList();};
+  function showList(){S.cur=null;showView('list');egspRender();load(true).then(egspRender).catch(function(e){el('egsp-list').innerHTML='<div class="egsp-empty">載入失敗：'+h(e.message)+'</div>';});}
+
+  function table(cols,rows,srcLabel){
+    if(!rows.length)return '<div class="egsp-tw"><div class="egsp-none">沒有資料</div></div>';
+    var head=(srcLabel?'<th>來源</th>':'')+cols.map(function(c){return '<th>'+h(c[0])+'</th>';}).join('');
+    var body=rows.map(function(r){
+      return '<tr>'+(srcLabel?'<td class="egsp-src">'+h(r.sheet||'')+'</td>':'')+cols.map(function(c){
+        var keys=c[1],v='';for(var i=0;i<keys.length;i++){var x=g(r.data,keys[i]);if(x!==''){v=x;break;}}
+        return '<td>'+fmtCell(v)+'</td>';
+      }).join('')+'</tr>';
+    }).join('');
+    return '<div class="egsp-tw"><table class="data-table"><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+  }
+  async function openZone(proj,zone){
+    proj=up(proj);zone=up(zone);S.cur=proj+'|'+zone;
+    showView('zone');
+    el('egsp-z-title').textContent=proj+'-'+zone;el('egsp-z-pill').innerHTML='';el('egsp-z-seen').textContent='';
+    el('egsp-z-body').innerHTML='<div class="egsp-empty">載入中…</div>';
+    try{
+      await load();
+      var res=await sbFetchAll('/rest/v1/eg_sp_rows?select=id,source,sheet,row_no,data&proj=eq.'+encodeURIComponent(proj)+'&zone=eq.'+encodeURIComponent(zone)+'&order=id');
+      if(S.cur!==proj+'|'+zone)return;
+      var rows=Array.isArray(res.data)?res.data:[];
+      if(!res.ok)throw new Error('讀取失敗('+res.status+')');
+      var o=S.ov[zkey(proj,zone)],st=state(o);
+      el('egsp-z-pill').innerHTML=pill(st);
+      var seen='';
+      if(o&&o.first_seen){
+        var base=Object.keys(S.ov).reduce(function(m,k){var f=S.ov[k].first_seen;return f&&(!m||f<m)?f:m;},null);
+        var isBase=base&&Math.abs(new Date(o.first_seen)-new Date(base))<10*60000;
+        seen='第一次出現在長榮檔案:'+(isBase?'第一次同步時就已經有了':stamp(o.first_seen));
+        if(o.plan_first_seen){var pb=Math.abs(new Date(o.plan_first_seen)-new Date(base))<10*60000;seen+=';進月計畫:'+(pb?'第一次同步時就已經有了':stamp(o.plan_first_seen));}
+      }
+      el('egsp-z-seen').textContent=seen;
+      var by={summary:[],parts:[],shiwen:[],boan:[]};rows.forEach(function(r){(by[r.source]||[]).push(r);});
+      var html='';
+      var s=by.summary[0]&&by.summary[0].data;
+      html+='<div class="egsp-sec">摘要<small>缺料追蹤表·總表</small></div>';
+      if(s){
+        var er=g(s,'吊裝日期'),dd=daysTo(er),pr=String(g(s,'優先順序')).trim();
+        var kv=[['BOM 支數',g(s,'BOM支數')],['已完成',g(s,'已完成支數')],['未完成',g(s,'未完成支數')],['未完成噸數',g(s,'未完成噸數')!==''?Math.round(g(s,'未完成噸數')*1000)/1000:''],
+          ['吊裝日',er?fmtDate(er):''],['距吊裝',dd==null?'':(dd>=0?dd+' 天':'已過 '+(-dd)+' 天')],['優先順序',pr]];
+        html+='<div class="egsp-kv">'+kv.map(function(x,i){
+          var hot=(i===6&&HOT_RE.test(x[1]))||(i===5&&dd!=null&&dd<=14);
+          return '<div'+(hot?' class="hot"':'')+'><span>'+h(x[0])+'</span><b>'+(i===4?x[1]:h(x[1]===''?'—':x[1]))+'</b></div>';
+        }).join('')+'</div>';
+      }else html+='<div class="egsp-tw"><div class="egsp-none">總表沒有這個工程區</div></div>';
+
+      by.parts.sort(function(a,b){return (a.row_no||0)-(b.row_no||0);});
+      html+='<div class="egsp-sec">構件清單<small>缺料追蹤表 '+by.parts.length+' 支</small></div>';
+      html+=table([['構件編號',['構件編號']],['規格',['規格']],['數量',['數量']],['總重',['總重']],['加工機',['加工機']],['日期',['日期']],['分包',['分包']]],by.parts,false);
+
+      html+='<div class="egsp-sec">月計畫·世文<small>'+by.shiwen.length+' 筆(最新兩個月的工作表,同一筆以新的為準)</small></div>';
+      html+=table([['需求完成日',['需求完成日']],['吊裝日',['吊裝日']],['編號',['編號']],['備註',['備註']],['總淨重',['總淨重']],['二次廠商',['二次廠商']],
+        ['排版',['排版']],['切割',['切割']],['加工',['加工']],['完工 KEY IN',['完工KEYIN']],['E 打包',['E打包']],['發包回廠',['發包回廠']],['簽收',['簽收']]],by.shiwen,true);
+
+      html+='<div class="egsp-sec">月計畫·博安<small>'+by.boan.length+' 筆</small></div>';
+      html+=table([['類別',['類別']],['CP 編號',['CP編號']],['製作項目',['製作項目']],['製作廠商',['製作廠商']],['預計完成',['預計完成時間']],['工單完成',['工單完成']],['吊裝日',['吊裝日']],['總重(T)',['總重(T)']]],by.boan,true);
+      el('egsp-z-body').innerHTML=html;
+    }catch(e){
+      el('egsp-z-body').innerHTML='<div class="egsp-empty">載入失敗：'+h(e.message)+'</div>';
+    }
+  }
+
+  // 原始 Excel:登入者向 Storage 要 5 分鐘的下載網址(不用 sbFetch:唯讀頁會擋 POST)
+  window.egspDownload=async function(kind){
+    try{
+      var headers={'apikey':SUPA_KEY,'Content-Type':'application/json'};
+      if(currentSession)headers['Authorization']='Bearer '+currentSession.access_token;
+      var res=await fetch(SUPA_URL+'/storage/v1/object/sign/eg-sp-files/latest/'+encodeURIComponent(kind)+'.xlsx',{method:'POST',headers:headers,body:JSON.stringify({expiresIn:300})});
+      var d=await res.json().catch(function(){return null;});
+      if(!res.ok||!d||!(d.signedURL||d.signedUrl))throw new Error('('+res.status+')');
+      var u=d.signedURL||d.signedUrl;
+      window.open(SUPA_URL+'/storage/v1'+u+(u.indexOf('?')>=0?'&':'?')+'download','_blank');
+    }catch(e){alert('下載失敗'+(e&&e.message?e.message:''));}
+  };
+
+  window.egspInit=function(view){
+    if(typeof isGuest!=='undefined'&&(isGuest||!currentSession)){showView('list');el('egsp-list').innerHTML='<div class="egsp-empty">登入後才能查看</div>';return;}
+    if(view&&view.egzone)openZone(view.egproj,view.egzone);else showList();
+  };
+})();
+</script>
 
     <!-- 尾牙牌子:依公司名冊年資自動產生 年資獎/參加獎/驚喜包/抽獎號碼/姓名牌/金額 -->
     <div class="page" id="page-yearend">
@@ -14914,6 +15215,7 @@ function viewToHash(v) {
   if (v.page === 'layout' && v.tab === 'ship') return '#/layout/ship';
   if (v.page === 'multilevel' && v.ma === 'results') return '#/multilevel/results';
   if (v.page === 'spcount' && v.spzone) return '#/spcount/'+encodeURIComponent(v.spproj||'')+'/'+encodeURIComponent(v.spzone);
+  if (v.page === 'egsp' && v.egzone) return '#/egsp/'+encodeURIComponent(v.egproj||'')+'/'+encodeURIComponent(v.egzone);
   if (v.page === 'loading' && (v.ldtab || v.ldym)) return '#/loading/'+(v.ldtab==='board'?'board':'plan')+(v.ldym?'/'+v.ldym:'');   // 月排程/上線白板 + 月份
   if (v.page === 'prod') {
     if (v.cphome) return '#/prod/receipt/status/'+encodeURIComponent(v.cpstatus||'all');
@@ -14943,6 +15245,7 @@ function hashToView(h) {
   if (p[0] === 'approve') return { page:'dashboard', approve:1 };   // 推播「有新帳號/裝置待審核」→ 審核彈窗
   if (p[0] === 'notice') return { page:'dashboard', notice:1 };     // 推播「通知管理」的通知 → 右上角通知清單
   if (p[0] === 'spcount' && p[2]) return { page:'spcount', spproj:decodeURIComponent(p[1]), spzone:decodeURIComponent(p[2]) };
+  if (p[0] === 'egsp' && p[2]) return { page:'egsp', egproj:decodeURIComponent(p[1]), egzone:decodeURIComponent(p[2]) };
   if (p[0] === 'loading' && p[1]) { const v={page:'loading', ldtab:p[1]==='board'?'board':'plan'}; if(/^\d{4}-\d{2}$/.test(p[2]||'')) v.ldym=p[2]; return v; }
   if (p[0] === 'prod' && p[1] === 'receipt' && p[2] === 'status') return {page:'prod',ptab:'receipt',cphome:1,cpstatus:decodeURIComponent(p[3]||'all')};
   if (p[0] === 'prod' && p[1] === 'receipt' && p[2]) return {page:'prod',ptab:'receipt',preceipt:1,pproj:decodeURIComponent(p[2]||''),cpgroup:decodeURIComponent(p[3]||'all'),cpstatus:decodeURIComponent(p[4]||'all')};
@@ -16164,6 +16467,7 @@ const PAGE_META=[
   {k:'attendlog',    label:'打卡紀錄',       sec:'staff'},
   {k:'attendance',   label:'出勤回報',       sec:'eg'},
   {k:'egdaily',      label:'長榮日報',       sec:'eg'},
+  {k:'egsp',         label:'長榮 SP 進度',   sec:'eg'},
   {k:'emp',          label:'員工薪資設定',   sec:'hr'},
   {k:'payroll',      label:'薪資計算',       sec:'hr'},
   {k:'leave',        label:'請假・特休',     sec:'hr'},
@@ -16329,7 +16633,7 @@ const MBN_SHORT={dashboard:'主頁',mypage:'個人',sop:'SOP',todo:'待辦','eve
   bom:'BOM',layout:'床位',daily:'進度',inspect:'報驗',a201a202:'A201',prod:'CP',spcount:'SP清點',modparts:'修改構件',loading:'排程',
   multilevel:'多階',bomtool:'BOM剖析',sp:'S/P板厚',beveljig:'削翼',dxf:'水電靠模',hazard:'危害告知',weldinv:'焊材盤點',selfcheck:'自檢表',
   namelabels:'姓名條',drawingsearch:'圖面',staff:'名冊',egstaff:'長榮人員',giftlist:'送禮',yearend:'尾牙',attend:'打卡',attendlog:'打卡紀錄',
-  attendance:'出勤',egdaily:'長榮日報',emp:'薪資設定',payroll:'薪資',leave:'請假',payrollcfg:'費率',output:'產值',pricing:'計價',
+  attendance:'出勤',egdaily:'長榮日報',egsp:'長榮SP',emp:'薪資設定',payroll:'薪資',leave:'請假',payrollcfg:'費率',output:'產值',pricing:'計價',
   cost:'成本',projpl:'損益',accounts:'帳號',notify:'通知',audit:'紀錄',health:'健康'};
 let _mbnIcons=null;   // 原本下方 5 顆的專用圖示(第一次重畫前先收起來),其他頁面用側邊欄的圖示
 function mbnShort(k){ const m=PAGE_META.find(p=>p.k===k); return MBN_SHORT[k]||(m?m.label.replace('(外部)',''):k); }
@@ -16893,6 +17197,7 @@ function navTo(page, viewState) {
   if(page==='audit') auditInit();
   if(page==='health') healthInit();
   if(page==='egdaily') egInit();
+  if(page==='egsp') egspInit(viewState&&viewState.page===page?viewState:null);
   if(page==='hardware') hwInit();
   if(page==='labor') laborInit();
   if(page==='deductions') deductionsInit();
@@ -66061,7 +66366,7 @@ async function ldDashPlan(){
 // 第一個有內容的格當卡片標題;長文字整列寬;空白格不顯示;合併很多欄的列(分組/小計)整條顯示。
 // 不想被轉的表格加 class="mc-off";某一格固定整列寬加 class="mc-wide mc-wide-fixed"。
 (function(){
-  const MCARD_PAGES=['output','dxf','beveljig','payroll','leave','pricing','audit','emp','payrollcfg'];
+  const MCARD_PAGES=['output','dxf','beveljig','payroll','leave','pricing','audit','emp','payrollcfg','egsp'];
   const MQ=window.matchMedia('(max-width:768px),(pointer:coarse) and (max-width:1100px)');
   const MIN_COLS=4;
   // 「重點卡片」規格:依表頭名稱指定每一欄的角色,讓卡片有主次(預設小卡,compact:0 改一般卡)——
