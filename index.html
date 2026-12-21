@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.21.2"/>
+<meta name="sc-version" content="2026.12.21.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -5946,6 +5946,13 @@ window.normalizeFullWidth=function(value){
     @media(max-width:600px){#ds-viewer-head{height:92px;align-content:center;flex-wrap:wrap;padding:7px 9px}#ds-viewer-head .ds-viewer-info{width:100%}#ds-viewer-nav{width:100%;justify-content:space-between}#ds-frame,#ds-canvas-wrap{height:calc(100% - 92px)}.ds-viewer-page-input{width:48px}}
     @media(max-width:800px){#page-drawingsearch .ds-top{grid-template-columns:1fr}#page-drawingsearch .ds-card{padding:11px}.ds-code{font-size:16px}#page-drawingsearch .ds-map-row{grid-template-columns:58px minmax(0,1fr) auto}#page-drawingsearch .ds-map-detail{grid-column:2/4}#page-drawingsearch .ds-map-row .btn:last-child{grid-column:auto}#page-drawingsearch .ds-file-name{max-width:100%;flex:1 1 160px}#page-drawingsearch .ds-file-picker{flex:1 1 auto;justify-content:center}#page-drawingsearch .ds-files-head{align-items:stretch}#page-drawingsearch .ds-file-filter{width:100%}}
     @media(max-width:768px){#page-drawingsearch #ds-upload-panel{display:none!important}}
+    /* 手機:進頁面預設只顯示「所有已上傳圖面」;點某份圖面才切到搜尋構件,上方有返回鈕 */
+    #page-drawingsearch .ds-m-back{display:none}
+    @media(max-width:768px){
+      #page-drawingsearch.ds-m-files .ds-rules,#page-drawingsearch.ds-m-files .ds-sel-row,#page-drawingsearch.ds-m-files .ds-search-card{display:none!important}
+      #page-drawingsearch:not(.ds-m-files) .ds-files-card{display:none!important}
+      #page-drawingsearch:not(.ds-m-files) .ds-m-back{display:inline-flex;margin-bottom:10px}
+    }
     #page-drawingsearch .ds-rules{margin:0 0 12px;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--bg2)}
     #page-drawingsearch .ds-rules summary{cursor:pointer;padding:9px 12px;font-size:13px;color:var(--text2);list-style:none}
     #page-drawingsearch .ds-rules summary::-webkit-details-marker{display:none}
@@ -5976,8 +5983,9 @@ window.normalizeFullWidth=function(value){
     #page-drawingsearch .ds-card-actions .btn{padding:3px 13px}
     @media(max-width:420px){#page-drawingsearch .ds-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
     </style>
-    <div class="page" id="page-drawingsearch">
+    <div class="page ds-m-files" id="page-drawingsearch">
       <div class="page-title">圖面快搜</div>
+      <button class="btn ds-m-back" onclick="dsMobileShowFiles()">‹ 所有已上傳圖面</button>
       <details class="ds-rules">
         <summary>📘 使用規則（點此展開）</summary>
         <ul>
@@ -5988,7 +5996,7 @@ window.normalizeFullWidth=function(value){
           <li><b>原始畫質、列印、合併多張：</b>請用電腦。</li>
         </ul>
       </details>
-      <div class="proj-section ds-row">
+      <div class="proj-section ds-row ds-sel-row">
         <span class="section-label">工程</span>
         <select id="ds-project" class="filter-select" onchange="dsProjectChanged()"></select>
         <span class="section-label">區域</span>
@@ -6036,7 +6044,7 @@ window.normalizeFullWidth=function(value){
           <div id="ds-pending" class="ds-list"></div>
         </div>
       </details>
-      <section class="ds-card">
+      <section class="ds-card ds-files-card">
         <div class="ds-files-head">
           <div><div class="ds-title">所有已上傳圖面</div><div id="ds-files-summary" class="ds-status" style="margin:0">載入中…</div></div>
           <input id="ds-file-filter" class="ds-input ds-file-filter" autocomplete="off" placeholder="搜尋檔名、工程或工程區" oninput="dsRenderFiles()">
@@ -59802,7 +59810,14 @@ async function dsLoadAllUploaded(render = true) {
   if (render) dsRenderFiles();
 }
 
+// 手機:回到「所有已上傳圖面」清單(每次進頁面也會回到這裡)
+function dsMobileShowFiles() {
+  const page = dsEl('page-drawingsearch');
+  if (page) page.classList.add('ds-m-files');
+  window.scrollTo({ top: 0 });
+}
 async function drawingSearchInit() {
+  dsEl('page-drawingsearch')?.classList.add('ds-m-files');
   if (isGuest) {
     dsEl('ds-results').innerHTML = '<div class="ds-empty">請先使用 Google 帳號登入後使用圖面快搜。</div>';
     return;
@@ -60474,6 +60489,7 @@ async function dsActivateFile(id) {
   zoneSelect.value = String(file.zone_id);
   await dsZoneChanged();
   dsActiveFileId = id;
+  dsEl('page-drawingsearch')?.classList.remove('ds-m-files');   // 手機:切到搜尋構件畫面
   dsEl('ds-search').value = '';
   dsEl('ds-bom-status').textContent = '已選擇 ' + (file.original_name || 'PDF') + '；請輸入構件編號搜尋此圖面。';
   dsRenderFiles();
