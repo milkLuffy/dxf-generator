@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.21.5"/>
+<meta name="sc-version" content="2026.12.21.6"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7868,7 +7868,12 @@ window.normalizeFullWidth=function(value){
       var d=await res.json().catch(function(){return null;});
       if(!res.ok||!d||!(d.signedURL||d.signedUrl))throw new Error('('+res.status+')');
       var u=d.signedURL||d.signedUrl;
-      window.open(SUPA_URL+'/storage/v1'+u+(u.indexOf('?')>=0?'&':'?')+'download','_blank');
+      // 檔名跟按鈕一樣:缺料追蹤表 12-19 版.xlsx(檔名不能有 /,日期改用 -)
+      var ok=S.runs.find(function(r){return r.ok;}),f=ok&&(ok.files||[]).find(function(x){return x.kind===kind;});
+      var ver=f?String(f.modified||'').replace(/^\d{4}-0?(\d+)-0?(\d+).*$/,'$1-$2'):'';
+      var ext=f&&/\.(xls[xmb]?)$/i.test(f.name||'')?(f.name.match(/\.(xls[xmb]?)$/i)[0]):'.xlsx';
+      var fname=(KIND_LABEL[kind]||kind)+(ver?' '+ver+' 版':'')+ext;
+      window.open(SUPA_URL+'/storage/v1'+u+(u.indexOf('?')>=0?'&':'?')+'download='+encodeURIComponent(fname),'_blank');
     }catch(e){alert('下載失敗'+(e&&e.message?e.message:''));}
   };
 
