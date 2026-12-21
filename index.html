@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.21.8"/>
+<meta name="sc-version" content="2026.12.21.9"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -9767,6 +9767,9 @@ window.normalizeFullWidth=function(value){
       #attendlog-table[data-view="summary"] td:nth-child(6)::before{content:'正常'}
       #attendlog-table[data-view="summary"] td:nth-child(7)::before{content:'加班'}
       #attendlog-table[data-view="summary"] td:nth-child(8)::before{content:'打卡次數'}
+      #attendlog-table[data-view="summary"] td:nth-child(9){grid-column:1/-1}
+      #attendlog-table[data-view="summary"] td:nth-child(9)::before{display:none}
+      #attendlog-table[data-view="summary"] td.als-lv.none{display:none}
       /* 出勤回報：分頁滿版、工具列放大（批次輸入／檢查重複收起），每日明細一人一張卡；報表維持框內左右捲 */
       #page-attendance .page-header{flex-wrap:wrap;gap:10px}
       #page-attendance .att-tab-bar{display:flex;width:100%}
@@ -29560,16 +29563,27 @@ function buildAttendSummary(list){
   return rows;
 }
 function hhmmOr(d,ok){ return ok?alHm(d):'—'; }
+// 工時彙總＋請假:每列帶當天請假;只有請假沒打卡的人日也補一列(工時顯示 —)
+function attendSummaryRowsWithLeave(list){
+  const rows=buildAttendSummary(list);
+  rows.forEach(r=>{ r.lv=alLeaveOf(r.staff_id,r.name,r.iso); });
+  attendDetailRows(list).filter(d=>!d.ins.length&&!d.outs.length&&d.lv).forEach(d=>{
+    rows.push({name:d.name,staff_id:d.sid,role:d.role,dept:d.dept,iso:d.iso,date:d.iso.replace(/-/g,'/'),in:'—',out:'—',hours:'—',hNum:0,normal:'—',ot:'—',otNum:0,count:'—',makeup:false,lv:d.lv});
+  });
+  rows.sort((a,b)=> a.iso<b.iso?1:a.iso>b.iso?-1:(a.name>b.name?1:-1));
+  return rows;
+}
 function renderAttendSummary(list){
   document.getElementById('attendlog-table').dataset.view='summary';
-  document.getElementById('attendlog-head').innerHTML='<tr><th>日期</th><th>姓名</th><th>上班</th><th>下班</th><th>工時</th><th>有效工時</th><th>加班</th><th>次數</th></tr>';
-  const rows=buildAttendSummary(list);
+  document.getElementById('attendlog-head').innerHTML='<tr><th>日期</th><th>姓名</th><th>上班</th><th>下班</th><th>工時</th><th>有效工時</th><th>加班</th><th>次數</th><th>請假</th></tr>';
+  const rows=attendSummaryRowsWithLeave(list);
   const body=document.getElementById('attendlog-body');
   document.getElementById('attendlog-count').textContent='共 '+rows.length+' 人日';
-  if(!rows.length){ body.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:20px">尚無打卡紀錄</td></tr>'; return; }
+  if(!rows.length){ body.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--text3);padding:20px">尚無打卡紀錄</td></tr>'; return; }
   body.innerHTML=rows.map(r=>`<tr><td>${r.date}</td><td>${esc(r.name)}</td><td>${r.in}</td><td>${r.out}</td>
     <td style="font-weight:500">${r.hours}</td><td>${r.normal}</td>
-    <td style="${r.otNum>0?'color:#e67e22;font-weight:600':''}">${r.ot}</td><td>${r.count}</td></tr>`).join('');
+    <td style="${r.otNum>0?'color:#e67e22;font-weight:600':''}">${r.ot}</td><td>${r.count}</td>
+    <td class="als-lv${r.lv?'':' none'}">${r.lv?'<span class="al-pill" style="color:#8b5cf6;border-color:#8b5cf6">'+esc(r.lv.label)+'</span>':'<span style="color:var(--text3)">—</span>'}</td></tr>`).join('');
 }
 // ── 依部門:每個部門一張可摺疊卡片 ──
 // 單日:每人一列(上班/下班/工時),並列出在職但沒打卡的人;多日:每人一列(出勤天數/總工時/加班/漏打卡),點開看每天
@@ -29957,9 +29971,9 @@ async function attendReqReview(id,approve){
 function exportAttendCSV(){
   let header, rows;
   if(attendLogView!=='detail'){
-    const s=buildAttendSummary(attendLogFiltered);
-    header=['日期','姓名','部門','工種','上班','下班','工時(小時)','有效工時(08~17)','加班時數(17:30起)','打卡次數','補打卡'];
-    rows=s.map(r=>[r.date,r.name,r.dept,r.role,r.in,r.out,r.hours,r.normal,r.ot,r.count,r.makeup?'是':'']);
+    const s=attendSummaryRowsWithLeave(attendLogFiltered);
+    header=['日期','姓名','部門','工種','上班','下班','工時(小時)','有效工時(08~17)','加班時數(17:30起)','打卡次數','補打卡','請假'];
+    rows=s.map(r=>[r.date,r.name,r.dept,r.role,r.in,r.out,r.hours,r.normal,r.ot,r.count,r.makeup?'是':'',r.lv?r.lv.label:'']);
   }else{
     header=['日期','姓名','部門','工種','上班','下班','其他打卡','請假','上班位置','下班位置'];
     const whereTxt=a=>a?[(a.site_id!=null?(punchSites.find(x=>x.id===a.site_id)||{}).name:''),a.method==='qr'?'QR':a.method==='manual'?(a.source==='makeup'?'補打卡':'補登'):'',a.lat!=null?a.lat+','+a.lng:''].filter(Boolean).join(' '):'';
