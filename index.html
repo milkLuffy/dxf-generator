@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.21.7"/>
+<meta name="sc-version" content="2026.12.21.8"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2780,6 +2780,24 @@ body.lc-dragging *{cursor:grabbing!important}
 .al-grp-h b{font-size:15px}
 .al-grp-stat{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;font-size:12px;color:var(--text3)}
 .al-pill{padding:1px 8px;border-radius:999px;border:1px solid var(--border);white-space:nowrap}
+/* 打卡紀錄「明細」一人一天一列 */
+#attendlog-table[data-view="detail"] td{vertical-align:top}
+#attendlog-table .ald-d{white-space:nowrap;font-weight:600;color:var(--text)}
+#attendlog-table .ald-d .wk{font-weight:400;color:var(--text3)}
+#attendlog-table .ald-d.wkend .wk{color:var(--danger)}
+#attendlog-table .ald-n{white-space:nowrap;font-weight:600;color:var(--text)}
+#attendlog-table .ald-n .al-role{margin-left:6px;font-weight:400;font-size:11px;color:var(--text3)}
+#attendlog-table .ald-t{font:600 14px var(--mono);background:none;border:0;padding:0;color:var(--text);cursor:default}
+#attendlog-table button.ald-t{cursor:pointer;border-bottom:1px dashed transparent}
+#attendlog-table button.ald-t:hover{border-bottom-color:currentColor}
+#attendlog-table .ald-t.in{color:var(--green)}
+#attendlog-table .ald-t.out{color:var(--accent2)}
+#attendlog-table .ald-t.sm{font:400 11px var(--mono);color:var(--text3);margin-right:6px}
+#attendlog-table .ald-mk{font-size:10px;margin-left:4px;padding:0 5px}
+#attendlog-table .ald-where{font-size:11px;color:var(--text3);margin-top:1px}
+#attendlog-table .ald-more{font-size:11px;color:var(--text3);margin-top:2px}
+#attendlog-table .ald-miss{font-family:var(--mono);color:var(--text3);opacity:.7}
+#attendlog-table .ald-miss.warn{color:#e67e22;opacity:1;font-weight:600;font-family:inherit;font-size:12px}
 .al-pill.g{color:var(--green);border-color:var(--green)}
 .al-pill.w{color:#e67e22;border-color:#e67e22}
 .al-pill.r{color:#ef4444;border-color:#ef4444}
@@ -4009,6 +4027,7 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
       <div class="lf"><label>日期時間</label><input type="datetime-local" id="attend-edit-time"/></div>
     </div>
     <div class="modal-actions">
+      <button class="btn-modal-cancel" style="margin-right:auto;color:var(--red)" onclick="if(editAttendId!=null){closeModal('attend-edit-modal');deleteAttend(editAttendId);}">刪除這筆</button>
       <button class="btn-modal-cancel" onclick="closeModal('attend-edit-modal')">取消</button>
       <button class="btn-modal-ok" onclick="saveAttendEdit()" id="btn-save-attend-edit">儲存</button>
     </div>
@@ -9727,15 +9746,17 @@ window.normalizeFullWidth=function(value){
       #attendlog-table tr{display:grid;gap:4px 10px;margin-bottom:8px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--bg2)}
       #attendlog-table tr:has(>td[colspan]){display:block}
       #attendlog-table td{display:block;padding:0;border:0;background:transparent!important;line-height:1.5}
-      #attendlog-table[data-view="detail"] tr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name type" "date time" "sim act"}
-      #attendlog-table[data-view="detail"] td:nth-child(1){grid-area:date}
-      #attendlog-table[data-view="detail"] td:nth-child(2){grid-area:time;text-align:right}
-      #attendlog-table[data-view="detail"] td:nth-child(3){grid-area:name;font:600 16px var(--sans);color:var(--text)}
-      #attendlog-table[data-view="detail"] td:nth-child(4){grid-area:type;text-align:right;font-size:14px}
-      #attendlog-table[data-view="detail"] td:nth-child(5){grid-area:sim}
-      #attendlog-table[data-view="detail"] td:nth-child(5)::before{content:'位置 ';color:var(--text3)}
-      #attendlog-table[data-view="detail"] td:nth-child(6){grid-area:act;justify-self:end}
-      #attendlog-table[data-view="detail"] .btn-icon{min-width:38px;min-height:36px}
+      #attendlog-table[data-view="detail"] tr{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"name date" "in out" "lv lv"}
+      #attendlog-table[data-view="detail"] td:nth-child(1){grid-area:date;text-align:right}
+      #attendlog-table[data-view="detail"] td:nth-child(2){grid-area:name;font:600 16px var(--sans);color:var(--text)}
+      #attendlog-table[data-view="detail"] td:nth-child(3){grid-area:in}
+      #attendlog-table[data-view="detail"] td:nth-child(4){grid-area:out}
+      #attendlog-table[data-view="detail"] td:nth-child(3)::before{content:'上班';display:block;font-size:11px;color:var(--text3)}
+      #attendlog-table[data-view="detail"] td:nth-child(4)::before{content:'下班';display:block;font-size:11px;color:var(--text3)}
+      #attendlog-table[data-view="detail"] td:nth-child(5){grid-area:lv}
+      #attendlog-table[data-view="detail"] td.ald-lv.none{display:none}
+      #attendlog-table[data-view="detail"] .ald-t{font-size:16px;min-height:32px}
+      #attendlog-table[data-view="detail"] .ald-t.sm{font-size:13px;min-height:28px}
       #attendlog-table[data-view="summary"] tr{grid-template-columns:repeat(3,minmax(0,1fr))}
       #attendlog-table[data-view="summary"] td:nth-child(1){grid-column:3;grid-row:1;text-align:right}
       #attendlog-table[data-view="summary"] td:nth-child(2){grid-column:1/3;grid-row:1;font:600 16px var(--sans);color:var(--text)}
@@ -29442,23 +29463,64 @@ function renderAttendByView(){
   else if(v==='req') attendReqRender();
   else renderAttendGroups();
 }
+// 明細:一人一天一列。上班取最早、下班取最晚,其他次數小字列出;點時間可修改/刪除那一筆;併入當天請假(只有請假沒打卡也列)
+function attendDetailRows(list){
+  const map={}, q=document.getElementById('attendlog-search').value.trim().toLowerCase();
+  const f=document.getElementById('attendlog-from').value, t=document.getElementById('attendlog-to').value;
+  const keyOf=(sid,name,iso)=>(sid!=null?'#'+sid:'n:'+(name||'—'))+'|'+iso;
+  const get=(sid,name,iso)=>{ const k=keyOf(sid,name,iso);
+    if(!map[k]){ const st=sid!=null?(attendStaff.find(x=>x.id===sid)||null):(attendStaff.find(x=>x.name===name)||null);
+      map[k]={sid,name:name||'—',iso,role:(st&&String(st.role||'').trim())||'',dept:(st&&String(st.department||'').trim())||'未分類',ins:[],outs:[],lv:null}; }
+    return map[k]; };
+  list.forEach(a=>{ const dt=new Date(a.created_at); if(isNaN(dt)) return;
+    const st=alStaffOf(a), r=get(st?st.id:a.staff_id,a.name||(st&&st.name),alIso(dt));
+    (a.type==='下班'?r.outs:r.ins).push(a); });
+  Object.values(map).forEach(r=>{ r.lv=alLeaveOf(r.sid,r.name,r.iso); });
+  // 只有請假沒打卡的人日
+  const seen=new Set();
+  Object.keys(alLeaveMap||{}).forEach(k=>{
+    const m=k.match(/^(i|n):(.*)\|(\d{4}-\d{2}-\d{2})$/); if(!m) return;
+    const iso=m[3]; if((f&&iso<f)||(t&&iso>t)) return;
+    let st=m[1]==='i'?attendStaff.find(x=>String(x.id)===m[2]):attendStaff.find(x=>x.name===m[2]);
+    const sid=st?st.id:null, name=st?st.name:m[2];
+    const dk=keyOf(sid,name,iso); if(seen.has(dk)) return; seen.add(dk);
+    if(map[dk]) return;
+    const role=(st&&String(st.role||'').trim())||'', dept=(st&&String(st.department||'').trim())||'未分類';
+    if(q&&!name.toLowerCase().includes(q)&&!role.toLowerCase().includes(q)&&!dept.toLowerCase().includes(q)&&!'請假'.includes(q)) return;
+    const r=get(sid,name,iso); r.lv=alLeaveMap[k];
+  });
+  const rows=Object.values(map);
+  rows.forEach(r=>{ const by=(a,b)=>new Date(a.created_at)-new Date(b.created_at); r.ins.sort(by); r.outs.sort(by); });
+  rows.sort((a,b)=>a.iso<b.iso?1:a.iso>b.iso?-1:a.name.localeCompare(b.name,'zh-Hant'));
+  return rows;
+}
 function renderAttendLog(list){
   document.getElementById('attendlog-table').dataset.view='detail';   // 手機卡片依檢視套不同欄位標籤
-  document.getElementById('attendlog-head').innerHTML='<tr><th>日期</th><th>時間</th><th>姓名</th><th>類型</th><th>位置</th><th>操作</th></tr>';
+  document.getElementById('attendlog-head').innerHTML='<tr><th>日期</th><th>姓名</th><th>上班</th><th>下班</th><th>請假</th></tr>';
   const body=document.getElementById('attendlog-body');
-  document.getElementById('attendlog-count').textContent='共 '+list.length+' 筆';
-  if(!list.length){ body.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:20px">尚無打卡紀錄</td></tr>'; return; }
-  const canEdit=pagePerm('attendlog')==='edit';
-  body.innerHTML=list.map(a=>{
-    const dt=new Date(a.created_at);
-    const d=dt.toLocaleDateString('zh-TW');
-    const t=dt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
-    const color=a.type==='上班'?'var(--green)':'var(--accent2)';
-    return `<tr><td>${d}</td><td>${t}</td><td>${esc(a.name||'—')}</td><td><span style="color:${color};font-weight:500">${esc(a.type||'—')}</span></td><td>${punchWhereHtml(a)}</td>
-      <td>${canEdit?`<div class="staff-list-actions">
-        <button class="btn-icon edit" onclick="editAttend(${a.id})" style="border:1px solid var(--border)">✏️</button>
-        <button class="btn-icon del" onclick="deleteAttend(${a.id})" style="border:1px solid var(--border)">🗑</button>
-      </div>`:''}</td></tr>`;
+  const rows=attendDetailRows(list);
+  document.getElementById('attendlog-count').textContent='共 '+rows.length+' 人日';
+  if(!rows.length){ body.innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:20px">尚無打卡紀錄</td></tr>'; return; }
+  const canEdit=pagePerm('attendlog')==='edit', today=alIso(new Date());
+  const tm=(a,cls)=>{ const h=alHm(new Date(a.created_at)), mk=a.source==='makeup'||a.method==='manual';
+    return canEdit?'<button type="button" class="ald-t '+cls+'" onclick="editAttend('+a.id+')" title="點一下修改或刪除這筆">'+h+'</button>'+(mk?'<span class="al-pill b ald-mk">補</span>':'')
+      :'<span class="ald-t '+cls+'">'+h+'</span>'+(mk?'<span class="al-pill b ald-mk">補</span>':''); };
+  const cell=(arr,kind,r)=>{
+    if(!arr.length){
+      const other=(kind==='in'?r.outs:r.ins).length, pending=kind==='out'&&r.iso===today;
+      if(other&&!r.lv&&!pending) return '<span class="ald-miss warn">— 漏打'+(kind==='in'?'上班':'下班')+'</span>';
+      return '<span class="ald-miss">'+(pending&&other?'— 尚未下班':'—')+'</span>';
+    }
+    const main=kind==='in'?arr[0]:arr[arr.length-1], others=arr.filter(x=>x!==main);
+    return '<div class="ald-main">'+tm(main,kind)+'</div><div class="ald-where">'+punchWhereHtml(main)+'</div>'
+      +(others.length?'<div class="ald-more">另 '+others.map(a=>tm(a,'sm')).join('')+'</div>':'');
+  };
+  body.innerHTML=rows.map(r=>{
+    const d=new Date(r.iso+'T00:00:00'), w=d.getDay();
+    const lv=r.lv?'<span class="al-pill" style="color:#8b5cf6;border-color:#8b5cf6">'+esc(r.lv.label)+'</span>':'<span class="ald-miss">—</span>';
+    return '<tr><td class="ald-d'+(w===0||w===6?' wkend':'')+'">'+(d.getMonth()+1)+'/'+d.getDate()+'<span class="wk">（'+AL_WD[w]+'）</span>'+(r.iso===today?'<span class="wk"> 今天</span>':'')+'</td>'
+      +'<td class="ald-n">'+esc(r.name)+(r.role?'<small class="al-role">'+esc(r.role)+'</small>':'')+'</td>'
+      +'<td>'+cell(r.ins,'in',r)+'</td><td>'+cell(r.outs,'out',r)+'</td><td class="ald-lv'+(r.lv?'':' none')+'">'+lv+'</td></tr>';
   }).join('');
 }
 // 依「人 + 日期」彙總：上班=當天第一筆、下班=當天最後一筆、工時=兩者差
@@ -29899,9 +29961,12 @@ function exportAttendCSV(){
     header=['日期','姓名','部門','工種','上班','下班','工時(小時)','有效工時(08~17)','加班時數(17:30起)','打卡次數','補打卡'];
     rows=s.map(r=>[r.date,r.name,r.dept,r.role,r.in,r.out,r.hours,r.normal,r.ot,r.count,r.makeup?'是':'']);
   }else{
-    header=['日期','時間','姓名','類型','位置'];
-    rows=attendLogFiltered.map(a=>{ const dt=new Date(a.created_at);
-      return [dt.toLocaleDateString('zh-TW'),dt.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}),a.name||'',a.type||'',[(a.site_id!=null?(punchSites.find(x=>x.id===a.site_id)||{}).name:''),a.method==='qr'?'QR':a.method==='manual'?(a.source==='makeup'?'補打卡':'補登'):'',a.lat!=null?a.lat+','+a.lng:''].filter(Boolean).join(' ')]; });
+    header=['日期','姓名','部門','工種','上班','下班','其他打卡','請假','上班位置','下班位置'];
+    const whereTxt=a=>a?[(a.site_id!=null?(punchSites.find(x=>x.id===a.site_id)||{}).name:''),a.method==='qr'?'QR':a.method==='manual'?(a.source==='makeup'?'補打卡':'補登'):'',a.lat!=null?a.lat+','+a.lng:''].filter(Boolean).join(' '):'';
+    const hm=a=>a?alHm(new Date(a.created_at)):'';
+    rows=attendDetailRows(attendLogFiltered).map(r=>{ const i=r.ins[0]||null, o=r.outs[r.outs.length-1]||null;
+      const oth=[...r.ins.slice(1).map(a=>'上'+hm(a)),...r.outs.slice(0,-1).map(a=>'下'+hm(a))].join(' ');
+      return [r.iso.replace(/-/g,'/'),r.name,r.dept,r.role,hm(i),hm(o),oth,r.lv?r.lv.label:'',whereTxt(i),whereTxt(o)]; });
   }
   if(!rows.length){ alert('目前沒有可匯出的資料'); return; }
   const csv=[header,...rows].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
@@ -52346,6 +52411,10 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
     var lpath='/rest/v1/att_report?select=work_date,leave_type,leave_hours,note&staff_name=eq.'+encodeURIComponent(name)+'&leave_hours=gt.0&order=work_date.desc&limit=2000';
     if(from) lpath+='&work_date=gte.'+from;
     if(to) lpath+='&work_date=lte.'+to;
+    var bpath='/rest/v1/leave_board?select=leave_type,start_date,end_date,day_part,hours&order=start_date.desc&limit=500'
+      +((mpStaff&&mpStaff.id)?'&or=(staff_id.eq.'+mpStaff.id+',staff_name.eq.'+encodeURIComponent('"'+name+'"')+')':'&staff_name=eq.'+encodeURIComponent(name));
+    if(from) bpath+='&end_date=gte.'+from;
+    if(to) bpath+='&start_date=lte.'+to;
     var gpath=null;
     if(mpStaff&&mpStaff.id){
       gpath='/rest/v1/leave_ledger?select=leave_type,hours,ref_date,note&staff_id=eq.'+mpStaff.id+'&entry_type=eq.use&order=ref_date.desc&limit=2000';
@@ -52356,7 +52425,8 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
       var res=await Promise.all([
         sbFetch(path),
         sbFetch(lpath).catch(function(){ return {ok:false}; }),
-        gpath?sbFetch(gpath).catch(function(){ return {ok:false}; }):Promise.resolve({ok:false})
+        gpath?sbFetch(gpath).catch(function(){ return {ok:false}; }):Promise.resolve({ok:false}),
+        sbFetch(bpath).catch(function(){ return {ok:false}; })
       ]);
       var list=(res[0].ok && Array.isArray(res[0].data))?res[0].data:[];
       var days={};
@@ -52368,12 +52438,23 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
         var rec={ms:dt.getTime(), t:p2(dt.getHours())+':'+p2(dt.getMinutes())};
         if(a.type==='下班') day(k).outs.push(rec); else day(k).ins.push(rec);
       });
-      var addLeave=function(k,type,h,note){
+      var addLeave=function(k,type,h,note,part){
         if(!k||!type) return;
         k=String(k).slice(0,10);
         if(from&&k<from) return; if(to&&k>to) return;
-        day(k).leaves.push({type:type, h:num(h), note:note||''});
+        var L=day(k).leaves;
+        var dup=L.filter(function(x){ return x.type===type; })[0];
+        if(dup){ if(note&&!dup.note) dup.note=note; return; }   // 請假登記和出勤回報同一天同假別只列一次(備註補上)
+        L.push({type:type, h:num(h), note:note||'', part:part||''});
       };
+      // 請假登記(有上午/下午時段)優先
+      if(res[3]&&res[3].ok && Array.isArray(res[3].data)) res[3].data.forEach(function(l){
+        var s0=new Date(String(l.start_date)+'T00:00:00'), e0=new Date(String(l.end_date||l.start_date)+'T00:00:00');
+        for(var d=new Date(s0), n=0; d<=e0&&n<100; d.setDate(d.getDate()+1), n++){
+          var full=l.day_part==='full'||num(l.hours)>=8;
+          addLeave(d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()), l.leave_type||'請假', full?8:num(l.hours), '', full?'full':(l.day_part==='am'||l.day_part==='pm'?l.day_part:''));
+        }
+      });
       if(res[1].ok && Array.isArray(res[1].data)) res[1].data.forEach(function(a){ addLeave(a.work_date,a.leave_type,a.leave_hours,a.note); });
       if(res[2].ok && Array.isArray(res[2].data)) res[2].data.forEach(function(a){ addLeave(a.ref_date,a.leave_type,a.hours,a.note); });
       var keys=Object.keys(days).sort().reverse();
@@ -52402,7 +52483,8 @@ window.BILLING_LEGACY_UNBILLED=[{"ym":"2025-08","proj_num":"B821","zone_code":"A
         var lv=d.leaves.length?d.leaves.map(function(l){
           var h=Math.round(l.h*100)/100;
           return '<span class="mpa-lv"><span class="tag'+(isAnnual(l.type)?' annual':'')+'">'+esc(l.type)+'</span>'
-            +(h?'<span class="h">'+(h>=8?'全天 ':'')+h+' 小時</span>':'')
+            +(l.part==='am'?'<span class="h">上午</span>':l.part==='pm'?'<span class="h">下午</span>':'')
+            +(h?'<span class="h">'+(h>=8||l.part==='full'?'全天 ':'')+h+' 小時</span>':(l.part==='full'?'<span class="h">全天</span>':''))
             +(l.note?'<span class="nt">'+esc(l.note)+'</span>':'')+'</span>';
         }).join(''):'<span class="mpa-none">—</span>';
         return '<tr><td>'+date+'</td><td>'+cell(d.ins,'in',false,d,k)+'</td><td>'+cell(d.outs,'out',true,d,k)+'</td><td class="mpa-leave-cell">'+lv+'</td></tr>';
