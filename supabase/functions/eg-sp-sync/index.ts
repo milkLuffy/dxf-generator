@@ -4,6 +4,8 @@
 //  ・GET  ?action=last       → 上一次成功同步的 files(exe 比對雜湊,沒變的原始檔不重傳)
 //  ・POST {action:'upload', run, sources, rows} → eg_sp_replace(一個交易整批取代)
 //  ・POST {action:'log', run} → 只記一筆同步紀錄(失敗時用)
+//  ・POST {action:'poll', host}  → 虛擬機待命程式每 30 秒報到,領網頁「立即同步」的請求(request_id 或 null)
+//  ・POST {action:'finish', id, ok, message} → 回報那一筆的結果
 //  ・POST {action:'file_urls', kinds:['parts','shiwen','boan']} → 原始 Excel 的覆蓋上傳網址
 // 部署:supabase functions deploy eg-sp-sync --project-ref eblatxdgcxyjvrpixbnr --no-verify-jwt --use-api
 
@@ -87,6 +89,19 @@ Deno.serve(async (req) => {
       const r = await rest('/rest/v1/rpc/eg_sp_replace', { method: 'POST', body: JSON.stringify({ p }) });
       if (!r.ok) return json({ ok: false, error: '寫入失敗(' + r.status + ')', detail: r.data }, 500);
       return json({ ok: true, run_id: r.data, rows: rows.length });
+    }
+
+    if (action === 'poll') {
+      const r = await rest('/rest/v1/rpc/eg_sp_sync_poll', { method: 'POST', body: JSON.stringify({ p_host: String(body.host || '') }) });
+      if (!r.ok) return json({ ok: false, error: '讀取同步請求失敗(' + r.status + ')' }, 500);
+      return json({ ok: true, request_id: r.data ?? null });
+    }
+    if (action === 'finish') {
+      const id = Number(body.id);
+      if (!Number.isSafeInteger(id)) return json({ ok: false, error: 'id 不對' }, 400);
+      const r = await rest('/rest/v1/rpc/eg_sp_sync_finish', { method: 'POST', body: JSON.stringify({ p_id: id, p_ok: body.ok === true, p_message: String(body.message || '') }) });
+      if (!r.ok) return json({ ok: false, error: '回報失敗(' + r.status + ')' }, 500);
+      return json({ ok: true });
     }
 
     if (action === 'file_urls') {

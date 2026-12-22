@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.22.2"/>
+<meta name="sc-version" content="2026.12.22.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7534,6 +7534,15 @@ window.normalizeFullWidth=function(value){
         #page-egsp .egsp-sync{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:12px;font-size:12px;color:var(--text3)}
         #page-egsp .egsp-sync b{color:var(--text2);font-weight:600}
         #page-egsp .egsp-sync .ok{color:var(--egsp-ok)}#page-egsp .egsp-sync .bad{color:var(--egsp-bad)}
+        #page-egsp .egsp-req{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;font-size:13px;color:var(--text2)}
+        #page-egsp .egsp-req[hidden]{display:none}
+        #page-egsp .egsp-req button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 16px;border:0;border-radius:9px;background:var(--accent2);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+        #page-egsp .egsp-req button:disabled{opacity:.5;cursor:default}
+        #page-egsp .egsp-req svg{width:16px;height:16px;flex:none}
+        #page-egsp .egsp-req .ok{color:var(--egsp-ok)}#page-egsp .egsp-req .bad{color:var(--egsp-bad)}
+        #page-egsp .egsp-req button.run svg{animation:egspSpin 1.2s linear infinite}
+        @keyframes egspSpin{to{transform:rotate(360deg)}}
+        @media(prefers-reduced-motion:reduce){#page-egsp .egsp-req button.run svg{animation:none}}
         #page-egsp .egsp-files{display:flex;flex-wrap:wrap;gap:6px}
         #page-egsp .egsp-file{cursor:pointer;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:3px 9px;font-size:12px;color:var(--text2)}
         #page-egsp .egsp-file:hover{border-color:var(--accent2)}
@@ -7612,7 +7621,7 @@ window.normalizeFullWidth=function(value){
           <summary>📖 這頁怎麼看（點此展開）</summary>
           <ul>
             <li><b>資料來源：</b>長榮遠端公佈欄「製造二課\SP加工」（世文、博安月計畫）和「製造二課\加工機」（黃曉妘缺料追蹤表）裡的 Excel，由虛擬機上的長榮一鍵登入程式自動抓下來。</li>
-            <li><b>更新時間：</b>每天 07:30、12:30 自動同步，也可以在虛擬機的程式按「SP 檔案同步… → 立即同步」。虛擬機沒開、畫面鎖定或 Mac 睡眠時不會更新；上方會顯示最後成功同步時間，失敗會出現紅色提示。</li>
+            <li><b>更新時間：</b>每天 07:30、12:30 自動同步，也可以在虛擬機的程式按「SP 檔案同步… → 立即同步」。有權限的帳號，這頁上方會多一個「立即同步」按鈕，手機也能按：虛擬機約 30 秒內開始，跑完約 2 分鐘，這段時間虛擬機的滑鼠鍵盤會被佔用；虛擬機沒有待命時不能按。虛擬機沒開、畫面鎖定或 Mac 睡眠時不會更新；上方會顯示最後成功同步時間，失敗會出現紅色提示。</li>
             <li><b>只看自己進行中的工程區：</b>工程或工程區在系統裡是「已完成」「轉包」或「異常」的，這頁不顯示，同步時也不保存它的長榮資料。</li>
             <li><b>三種狀態：</b>「已發包」＝長榮世文或博安月計畫有排到；「已有 BOM，尚未發包」＝缺料追蹤表有構件但月計畫還沒排；「長榮尚無資料」＝長榮檔案裡還找不到這個工程區，等長榮檔案出現後下次同步會自動帶進來。</li>
             <li><b>讀取範圍：</b>缺料追蹤表讀全部構件和總表；世文、博安只讀最新兩個月的工作表，同一筆出現在兩個月時以新的為準。長榮一格寫多個分區（例如 3D2G、3D2H）會拆開分別對到各工程區。</li>
@@ -7624,6 +7633,7 @@ window.normalizeFullWidth=function(value){
         </details>
         <div class="egsp-alert" id="egsp-alert" hidden></div>
         <div class="egsp-sync" id="egsp-sync">載入中…</div>
+        <div class="egsp-req" id="egsp-req" hidden></div>
         <div class="egsp-toolbar">
           <input class="search-input" id="egsp-q" type="search" placeholder="搜尋工程區,例如 B259-3D2G 或 3D2G" oninput="egspSearch()" autocomplete="off"/>
           <select id="egsp-proj" onchange="egspRender()" aria-label="工程"><option value="">全部工程</option></select>
@@ -7723,6 +7733,67 @@ window.normalizeFullWidth=function(value){
     box.innerHTML=html;
   }
 
+  // ── 立即同步(只有 eg_sp_sync_allowed 裡的帳號看得到;資料庫函式也會再擋一次)──
+  // 按下去 → eg_sp_sync_requests 一筆 → 虛擬機待命程式每 30 秒來領 → 跑完回報
+  var R={uid:null,allowed:false,req:null,agent:null,timer:null,sending:false,err:'',watch:0};
+  var SYNC_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12A9 9 0 0 1 18.5 5.8L21 8"/><path d="M21 3v5h-5"/><path d="M3 21v-5h5"/></svg>';
+  function reqBusy(){return !!(R.req&&(R.req.status==='pending'||R.req.status==='running'));}
+  function renderReq(){
+    var box=el('egsp-req');if(!box)return;
+    box.hidden=!R.allowed;if(!R.allowed)return;
+    var q=R.req,busy=reqBusy()||R.sending,age=R.agent?(Date.now()-new Date(R.agent.last_seen).getTime())/1000:1e9;
+    var online=age<180||(q&&q.status==='running'),t='';
+    if(R.err)t='<span class="bad">'+h(R.err)+'</span>';
+    else if(R.sending)t='送出中…';
+    else if(q&&q.status==='pending')t='已送出，等虛擬機開始（約 30 秒內）…';
+    else if(q&&q.status==='running')t='虛擬機同步中，約 2 分鐘（'+h(stamp(q.picked_at))+' 開始）';
+    else if(!online)t='<span class="bad">虛擬機沒有待命</span>'+(R.agent?'（最後連線 '+h(stamp(R.agent.last_seen))+'）':'，請在虛擬機的程式按「開啟網頁同步」');
+    else if(q&&R.watch===q.id)t=q.status==='done'?'<span class="ok">同步完成 '+h(stamp(q.finished_at))+'</span>'+(q.message?'：'+h(q.message):''):'<span class="bad">同步沒有成功：'+h(q.message||'')+'</span>';
+    else t='虛擬機待命中';
+    box.innerHTML='<button type="button" class="'+(busy?'run':'')+'" onclick="egspSyncNow()"'+(busy||!online?' disabled':'')+'>'+SYNC_SVG+(busy?'同步中':'立即同步')+'</button><span role="status">'+t+'</span>';
+  }
+  async function loadReq(){
+    clearTimeout(R.timer);
+    var uid=currentSession&&currentSession.user&&currentSession.user.id;
+    if(!uid){R.allowed=false;renderReq();return;}
+    if(R.uid!==uid){
+      var a=await sbFetch('/rest/v1/eg_sp_sync_allowed?select=user_id&user_id=eq.'+encodeURIComponent(uid));
+      if(!a.ok)return;
+      R.uid=uid;R.allowed=!!(Array.isArray(a.data)&&a.data.length);R.req=null;R.agent=null;R.watch=0;
+    }
+    if(!R.allowed){renderReq();return;}
+    var was=reqBusy();
+    var r=await Promise.all([
+      sbFetch('/rest/v1/eg_sp_sync_requests?select=id,status,requested_at,picked_at,finished_at,message&order=id.desc&limit=1'),
+      sbFetch('/rest/v1/eg_sp_sync_agent?select=last_seen&limit=1')
+    ]);
+    if(r[0].ok)R.req=(r[0].data||[])[0]||null;
+    if(r[1].ok)R.agent=(r[1].data||[])[0]||null;
+    if(reqBusy())R.watch=R.req.id;
+    renderReq();
+    if(was&&r[0].ok&&!reqBusy())load(true).then(function(){if(!S.cur)egspRender();}).catch(function(){});
+    clearTimeout(R.timer);
+    if(active())R.timer=setTimeout(pollReq,reqBusy()?5000:30000);
+  }
+  function pollReq(){
+    if(!active())return;   // 離開這頁就停,回來時 showList 會再開始
+    if(document.hidden){R.timer=setTimeout(pollReq,5000);return;}
+    loadReq().catch(function(){R.timer=setTimeout(pollReq,15000);});
+  }
+  window.egspSyncNow=async function(){
+    if(R.sending||reqBusy())return;
+    R.sending=true;R.err='';renderReq();
+    try{
+      // 不用 sbFetch:這頁多半設成唯讀,會擋 POST;能不能按由資料庫函式決定
+      var res=await fetch(SUPA_URL+'/rest/v1/rpc/eg_sp_sync_request',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+currentSession.access_token,'Content-Type':'application/json'},body:'{}'});
+      var d=await res.json().catch(function(){return null;});
+      if(!res.ok)throw new Error(d&&d.message||'('+res.status+')');
+      R.watch=d;R.req={id:d,status:'pending'};
+    }catch(e){R.err='沒有送出：'+(e&&e.message||'請再試一次');}
+    R.sending=false;renderReq();
+    if(!R.err)loadReq().catch(function(){R.timer=setTimeout(pollReq,5000);});
+  };
+
   function rowsFor(){
     var q=up(el('egsp-q')?el('egsp-q').value:'').replace(/\s+/g,''), proj=el('egsp-proj')?el('egsp-proj').value:'';
     var sys={};S.zones.forEach(function(z){sys[zkey(z.proj,z.zone)]=z;});
@@ -7781,7 +7852,7 @@ window.normalizeFullWidth=function(value){
     if(active()){setView(v);openZone(proj,zone);}else navTo('egsp',v);
   };
   window.egspBack=function(){setView({page:'egsp'});showList();};
-  function showList(){S.cur=null;showView('list');egspRender();load(true).then(egspRender).catch(function(e){el('egsp-list').innerHTML='<div class="egsp-empty">載入失敗：'+h(e.message)+'</div>';});}
+  function showList(){S.cur=null;showView('list');egspRender();R.err='';loadReq().catch(function(){});load(true).then(egspRender).catch(function(e){el('egsp-list').innerHTML='<div class="egsp-empty">載入失敗：'+h(e.message)+'</div>';});}
 
   // 表格:cols = [標題, [資料欄名...], 型別(n 數字 / d 日期 / f 進度標記 / k 編號 / 空=文字)]
   // opt.src 顯示來源工作表;opt.group 同一組(例如同編號)只在第一列顯示並加分隔線;opt.sum 要加總的欄;opt.limit 先顯示幾列
