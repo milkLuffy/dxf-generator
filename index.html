@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.22.7"/>
+<meta name="sc-version" content="2026.12.22.8"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7639,6 +7639,8 @@ window.normalizeFullWidth=function(value){
         #page-egsp .egsp-legend{font-size:12px;color:var(--text3);margin:-2px 0 8px}
         @media(min-width:900px){#page-egsp .egsp-kv{grid-template-columns:repeat(7,1fr)}}
         @media(max-width:768px){#page-egsp .egsp-dot-t{display:inline;margin-left:5px;color:var(--egsp-ok)}#page-egsp .egsp-tw .data-table .rep{visibility:visible}#page-egsp .egsp-tw .data-table tr.gs td{border-top:0}}
+        #page-egsp .egsp-tabs{margin:16px 0 10px}
+        @media(max-width:768px){#page-egsp .egsp-tabs{gap:5px}#page-egsp .egsp-tabs .ma-tab{flex:1 0 auto;padding:8px 5px;font-size:12.5px;min-height:40px;letter-spacing:0;white-space:nowrap}#page-egsp .egsp-tabs .ma-tab-count{margin-left:1px;padding:1px 5px}}
         #page-egsp .egsp-src{font-family:var(--mono);font-size:11px;color:var(--text3)}
         #page-egsp .egsp-odd{color:var(--egsp-bad);border-bottom:1px dashed var(--egsp-bad)}
         #page-egsp .egsp-none{padding:12px;color:var(--text3);font-size:13px}
@@ -7665,7 +7667,7 @@ window.normalizeFullWidth=function(value){
             <li><b>讀取範圍：</b>缺料追蹤表讀全部構件和總表；世文、外包讀最新兩個月的工作表，同一筆出現在兩個月時以新的為準；外包更早月份還沒完成的也會帶進來。長榮一格寫多個分區（例如 3D2G、3D2H）會拆開分別對到各工程區。</li>
             <li><b>點進工程區：</b>看缺料摘要（BOM／已完成／未完成支數、未完成噸數、吊裝日）、構件清單、世文和外包月計畫。距吊裝 14 天內，或優先順序寫「注意／急／趕」會用紅色標示；年份明顯打錯的日期（例如 2004 年）會加虛線底線，滑過去可看長榮原值。</li>
             <li><b>SP 加工順序：</b>上方切到「SP 加工順序」，照長榮排的先後由上到下，只列有你進行中工程區的項目；「已完成」預設收起。排、切、加：綠點＝做完，ING＝進行中，「—」＝不用做，空白＝還沒開始。長榮一列寫多個分區的簡寫（例如 5D1G.B.5D2G.B）會拆開，點進工程區也看得到自己的那幾筆。</li>
-            <li><b>收合和篩選：</b>點段落標題可以收合或展開，這台裝置會記住。表頭的 ▼ 可以篩選，跟 BOM 一樣；手機的構件清單和加工順序用表格左右滑，第一欄固定。</li>
+            <li><b>分頁和篩選：</b>點進工程區後，摘要固定在上面，構件清單、加工順序、世文、外包用分頁切換，數字是筆數；這台裝置會記住上次看的分頁，那一頁沒資料就自動換到有資料的。表頭的 ▼ 可以篩選，跟 BOM 一樣；手機的構件清單和加工順序用表格左右滑，第一欄固定。</li>
             <li><b>完成怎麼看：</b>黃底＝完成。<b>世文</b>看長榮 Excel 每列最後面的「OK」；寫「已完成待補KEY」的也算完成，會標「待補KEY」。<b>外包</b>有 OK 或有填「工單完成」日期就算完成；長榮塗了黃底但兩個都沒有的，多半是改回廠內做或取消，標成灰底「轉廠內／取消」，不算完成也不算未完成。</li>
             <li><b>月計畫全部完成：</b>工程區卡片整張變黃，表示目前月計畫排到的都完成了；長榮之後可能還會再發包，不等於整個工程區做完。</li>
             <li><b>紅字「沒抓到」：</b>長榮改了檔名不影響；工作表名稱改了，程式會改看欄位標題。還是認不出來時，上方會用紅字寫出缺哪一份、資料夾裡看到哪些檔案，畫面先保留上次的資料。</li>
@@ -8057,6 +8059,22 @@ window.normalizeFullWidth=function(value){
     btn.textContent=show?'收合':'顯示全部 '+box.querySelectorAll('tbody tr').length+' 筆';
   };
   // 段落標題:點一下收合/展開,每台裝置各自記住
+  // 工程區詳情的分頁(樣式跟 BOM 工程區同一套);每台裝置記住上次看哪一頁,那頁沒資料就跳到第一個有資料的
+  function zoneTabs(tabs){
+    var last='';try{last=localStorage.getItem('egsp_tab')||'';}catch(e){}
+    var cur=tabs.find(function(t){return t.id===last&&t.n;})||tabs.find(function(t){return t.n;})||tabs[0];
+    return '<div class="ma-tabs zd-tabs egsp-tabs" id="egsp-tabs" role="tablist">'+tabs.map(function(t){
+        var on=t===cur;
+        return '<button type="button" class="ma-tab'+(on?' active':'')+'" role="tab" aria-selected="'+on+'" data-tab="'+t.id+'" onclick="egspTab(\''+t.id+'\')">'+h(t.title)+' <span class="ma-tab-count">'+t.n+'</span></button>';
+      }).join('')+'</div>'+tabs.map(function(t){
+        return '<div role="tabpanel" data-pane="'+t.id+'"'+(t===cur?'':' hidden')+'><div class="egsp-legend">'+t.small+'</div>'+t.body+'</div>';
+      }).join('');
+  }
+  window.egspTab=function(id){
+    document.querySelectorAll('#egsp-tabs .ma-tab').forEach(function(b){var on=b.dataset.tab===id;b.classList.toggle('active',on);b.setAttribute('aria-selected',on);});
+    document.querySelectorAll('#egsp-z-body [data-pane]').forEach(function(d){d.hidden=d.dataset.pane!==id;});
+    try{localStorage.setItem('egsp_tab',id);}catch(e){}
+  };
   function secSaved(){try{return JSON.parse(localStorage.getItem('egsp_sec')||'{}')||{};}catch(e){return {};}}
   function sec(id,title,small,body,defClosed){
     var v=secSaved()[id],open=v==null?!defClosed:!!v;
@@ -8103,22 +8121,25 @@ window.normalizeFullWidth=function(value){
         }).join('')+'</div>';
       }else html+='<div class="egsp-tw"><div class="egsp-none">總表沒有這個工程區</div></div>';
 
+      var tabs=[],orderTab=null;
       if(by.order.length){
         by.order.sort(function(a,b){return (rowStatus(a)?1:0)-(rowStatus(b)?1:0)||(a.row_no||0)-(b.row_no||0);});
-        html+=sec('order','SP 加工順序',by.order.length+' 筆(重量是整列的,可能含其他分區)',table([['交期',['交期'],'d',1],['狀態',['完成狀態'],'s',1]].concat(ORDER_COLS.slice(1).filter(function(c){return c[0]!=='工程';})),by.order,{key:'zorder',row:rowClass,flat:1}));
+        orderTab={id:'order',title:'加工順序',n:by.order.length,small:'重量是整列的,可能含其他分區',body:table([['交期',['交期'],'d',1],['狀態',['完成狀態'],'s',1]].concat(ORDER_COLS.slice(1).filter(function(c){return c[0]!=='工程';})),by.order,{key:'zorder',row:rowClass,flat:1})};
       }
       by.parts.sort(function(a,b){return (a.row_no||0)-(b.row_no||0);});
-      html+=sec('parts','構件清單','缺料追蹤表 '+by.parts.length+' 支',table([['構件編號',['構件編號'],'k'],['規格',['規格']],['圖號',['圖號']],['數量',['數量'],'n'],['總重 (kg)',['總重'],'n',0,2],['加工機',['加工機']],['日期',['日期'],'d'],['分包',['分包']]],by.parts,{key:'parts',sum:['數量','總重'],limit:15,flat:1}));
+      tabs.push({id:'parts',title:'構件清單',n:by.parts.length,small:'來源:缺料追蹤表',body:table([['構件編號',['構件編號'],'k'],['規格',['規格']],['圖號',['圖號']],['數量',['數量'],'n'],['總重 (kg)',['總重'],'n',0,2],['加工機',['加工機']],['日期',['日期'],'d'],['分包',['分包']]],by.parts,{key:'parts',sum:['數量','總重'],limit:50,flat:1})});
+      if(orderTab)tabs.push(orderTab);
 
       var swSub=(by.shiwen.length?'完成 '+(o&&o.shiwen_done||0)+' / 共 ':'')+by.shiwen.length+' 筆(最新兩個月的工作表,同一筆以新的為準)',sw='';
       if(by.shiwen.length)sw+='<div class="egsp-legend"><span class="egsp-dot"></span> ＝該站已完成;灰底文字是長榮填的備註(例如 12/18涵)</div>';
       by.shiwen.sort(function(a,b){var x=String(g(a.data,'編號')),y=String(g(b.data,'編號'));return x<y?-1:x>y?1:(a.row_no||0)-(b.row_no||0);});
       sw+=table([['編號',['編號'],'k'],['狀態',['完成狀態'],'s',1],['需求完成',['需求完成日'],'d'],['吊裝日',['吊裝日'],'d'],['二次廠商',['二次廠商']],['項目',['備註']],['淨重 (T)',['總淨重'],'n',0,3],
         ['排版',['排版'],'f'],['切割',['切割'],'f'],['加工',['加工'],'f'],['完工 KEY IN',['完工KEYIN'],'f'],['E 打包',['E打包'],'f'],['發包回廠',['發包回廠'],'f'],['簽收',['簽收'],'f']],by.shiwen,{key:'shiwen',src:true,group:['編號','需求完成日','吊裝日','二次廠商'],sum:['總淨重'],row:rowClass});
-      html+=sec('shiwen','月計畫·世文',swSub,sw);
+      tabs.push({id:'shiwen',title:'世文',n:by.shiwen.length,small:'月計畫·世文　'+swSub,body:sw});
 
-      html+=sec('boan','月計畫·外包',(by.boan.length?'完成 '+(o&&o.boan_done||0)+(o&&o.boan_moved?'、轉廠內／取消 '+o.boan_moved:'')+' / 共 ':'')+by.boan.length+' 筆',
-        table([['CP 編號',['CP編號'],'k'],['狀態',['完成狀態'],'s',1],['類別',['類別']],['製作項目',['製作項目']],['製作廠商',['製作廠商']],['預計完成',['預計完成時間'],'d'],['工單完成',['工單完成'],'d'],['吊裝日',['吊裝日'],'d'],['總重 (T)',['總重(T)'],'n',0,3],['備註',['備註']]],by.boan,{key:'boan',src:true,sum:['總重(T)'],row:rowClass}));
+      tabs.push({id:'boan',title:'外包',n:by.boan.length,small:'月計畫·外包　'+(by.boan.length?'完成 '+(o&&o.boan_done||0)+(o&&o.boan_moved?'、轉廠內／取消 '+o.boan_moved:'')+' / 共 ':'')+by.boan.length+' 筆',
+        body:table([['CP 編號',['CP編號'],'k'],['狀態',['完成狀態'],'s',1],['類別',['類別']],['製作項目',['製作項目']],['製作廠商',['製作廠商']],['預計完成',['預計完成時間'],'d'],['工單完成',['工單完成'],'d'],['吊裝日',['吊裝日'],'d'],['總重 (T)',['總重(T)'],'n',0,3],['備註',['備註']]],by.boan,{key:'boan',src:true,sum:['總重(T)'],row:rowClass})});
+      html+=zoneTabs(tabs);
       el('egsp-z-body').innerHTML=html;
     }catch(e){
       el('egsp-z-body').innerHTML='<div class="egsp-empty">載入失敗：'+h(e.message)+'</div>';
@@ -63473,11 +63494,27 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
     if(!r.ok){host.innerHTML='<div class="ma-empty">無法載入歷史紀錄。請先執行 multilevel_analyses_migration.sql<br>'+maEsc(maDbError(r))+'</div>';return;}
     maHistoryLoaded=true;maHistoryRender(Array.isArray(r.data)?r.data:[]);
   };
+  // 同一個工程區已經存過的版本(新→舊);認法跟 SP清點一樣:工程編號＋(工程區,沒有就用母件編號)
+  async function maSameZone(pj,zn){
+    var up=function(v){return String(v==null?'':v).trim().toUpperCase();};
+    var r=await sbFetchAll('/rest/v1/multilevel_analyses?select=id,project_no,zone_code,mother_no,component_count,part_count,created_at,created_by_name&project_no=ilike.'+encodeURIComponent(pj)+'&order=created_at.desc,id.desc');
+    if(!r.ok||r.partial||!Array.isArray(r.data))throw new Error(maDbError(r));
+    return r.data.filter(function(a){return up(a.project_no)===up(pj)&&up(a.zone_code||a.mother_no)===up(zn);});
+  }
   window.maSaveAnalysis=async function(){
     if(isGuest||!currentSession){maSetSaveStatus('請先登入後再儲存',true);return;}
     if(!maComponents.length){maSetSaveStatus('請先開始分析',true);return;}
     if(maMerged){maSetSaveStatus('合併檢視不能儲存，請分別開啟各工程區',true);return;}
-    maSetSaveDisabled(true);maSetSaveStatus('儲存中…');
+    var olds=[],oldErr='',pj=String(maProject.工程編號||'').trim(),zn=String(maProject.工程區||maProject.母件編號||'').trim(),lb=pj+'-'+zn;
+    maSetSaveDisabled(true);maSetSaveStatus('檢查舊版…');
+    if(pj&&zn){
+      try{olds=await maSameZone(pj,zn);}catch(e){oldErr=e.message;}
+      if(olds.length){
+        var o=olds[0];
+        if(!await uiConfirm(lb+' 已經存過'+(olds.length>1?' '+olds.length+' 版,最新的是':'')+'：\n'+maHistoryDate(o.created_at)+' '+(o.created_by_name||'')+'　'+(o.component_count||0)+' 支構件、'+(o.part_count||0)+' 筆零件\n\n這次要存的：\n'+maComponents.length+' 支構件、'+maPartCount()+' 筆零件\n\n儲存後會取代並刪除舊版，無法復原。SP清點已經點的數量會保留。')){maSetSaveDisabled(false);maSetSaveStatus('已取消，沒有儲存');return;}
+      }
+    }
+    maSetSaveStatus('儲存中…');
     var raw=document.getElementById('ma-raw-input').value||'';
     var parent={project_no:maProject.工程編號||'',zone_code:maProject.工程區||'',mother_no:maProject.母件編號||'',raw_text:raw,component_count:maComponents.length,part_count:maPartCount(),q_count:maCodeCount('Q'),h_count:maCodeCount('H'),created_by:currentUser&&currentUser.id||null,created_by_name:currentUser&&currentUser.name||''};
     var pr=await sbFetch('/rest/v1/multilevel_analyses',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify(parent)});
@@ -63495,12 +63532,25 @@ window.SC_TPL_B64="UEsDBBQABgAIAAAAIQB25OZ6mQEAALEHAAATAAgCW0NvbnRlbnRfVHlwZXNdL
       }
       if(!ir.ok){await sbFetch('/rest/v1/multilevel_analyses?id=eq.'+id,{method:'DELETE'});maSetSaveDisabled(false);maSetSaveStatus('明細儲存失敗：'+maDbError(ir),true);return;}
     }
-    maCurrentAnalysisId=id;maHistoryLoaded=false;maSetSaveStatus('✓ 已儲存分析紀錄 #'+id+(lite?'（子件未寫入明細表：請執行 multilevel_part_level_migration.sql）':''),lite);maSetSaveDisabled(false);await window.maLoadHistory(true);
+    var tail='';
+    if(oldErr)tail='；讀不到舊版（'+oldErr+'），舊版沒有刪除';
+    else{
+      // 刪舊版前先讓 SP清點比對新舊差異(清點完成要不要取消);比對沒成功就先留著舊版
+      try{
+        if(pj&&zn&&typeof window.spcOnNewVersion==='function'){var sn=await window.spcOnNewVersion(pj,zn);if(sn)tail+='；'+sn;}
+        if(olds.length){
+          var dr=await sbFetch('/rest/v1/multilevel_analyses?id=in.('+olds.map(function(x){return x.id;}).join(',')+')&select=id',{method:'DELETE',headers:{'Prefer':'return=representation'}});
+          var dn=dr.ok&&Array.isArray(dr.data)?dr.data.length:0;
+          tail+=dn===olds.length?'；已取代並刪除舊版':'；舊版沒有刪掉（'+(dr.ok?'沒有刪除權限':maDbError(dr))+'）';
+        }
+      }catch(e){tail+='；SP清點比對沒成功（'+e.message+'）'+(olds.length?'，舊版先保留':'');}
+    }
+    maCurrentAnalysisId=id;maHistoryLoaded=false;maSetSaveStatus('✓ 已儲存分析紀錄 #'+id+tail+(lite?'（子件未寫入明細表：請執行 multilevel_part_level_migration.sql）':''),lite);maSetSaveDisabled(false);await window.maLoadHistory(true);
   };
   window.maOpenAnalysis=async function(id,query){
     var r=await sbFetch('/rest/v1/multilevel_analyses?id=eq.'+encodeURIComponent(id)+'&select=id,raw_text&limit=1');
     if(!r.ok||!r.data||!r.data[0]){maSetSaveStatus('載入失敗：'+maDbError(r),true);return;}
-    document.getElementById('ma-raw-input').value=r.data[0].raw_text||'';window.maParseData();maCurrentAnalysisId=r.data[0].id;maSetSaveStatus('已載入紀錄 #'+id+'；再次儲存會建立新版本');
+    document.getElementById('ma-raw-input').value=r.data[0].raw_text||'';window.maParseData();maCurrentAnalysisId=r.data[0].id;maSetSaveStatus('已載入紀錄 #'+id+'；再次儲存會取代這一版');
     maApplyResultQuery(query);
   };
   // 從零件編號搜尋點進來:結果頁的搜尋框直接帶入零件編號
@@ -66579,7 +66629,7 @@ async function ldDashPlan(){
   function renderList(){
     var host=el('spc-list');if(!host)return;
     if(!spc.list){host.innerHTML='<div class="spc-empty">載入中…</div>';return;}
-    var sum={};(spc.counts||[]).forEach(function(c){if(c.actual_qty==null)return;var k=up(c.project_no)+'|'+up(c.zone_code),s=sum[k]||(sum[k]={n:0,short:0,keys:{}});s.n++;s.keys[key(c.part_no,c.spec)]=num(c.actual_qty);if(num(c.actual_qty)<num(c.need_qty))s.short++;});
+    var sum={};(spc.counts||[]).forEach(function(c){if(c.actual_qty==null||num(c.need_qty)===0)return;var k=up(c.project_no)+'|'+up(c.zone_code),s=sum[k]||(sum[k]={n:0,short:0,keys:{}});s.n++;s.keys[key(c.part_no,c.spec)]=num(c.actual_qty);if(num(c.actual_qty)<num(c.need_qty))s.short++;});
     setTimeout(function(){listAutoCheck(sum).catch(function(e){console.warn('SP清點:自動完成檢查失敗',e);});listStaleCheck().catch(function(e){console.warn('SP清點:多階更新檢查失敗',e);});},0);
     var q=up(spc.listQ),rows=spc.list.filter(function(a){return !q||(up(a.project_no)+' '+up(a.zone_code||a.mother_no)+' '+up(a.project_no)+'-'+up(a.zone_code||a.mother_no)).indexOf(q)>=0;});
     if(!rows.length){host.innerHTML='<div class="spc-empty">'+(spc.list.length?'沒有符合的工程區':'還沒有任何已儲存的多階資料分析。請先到「多階資料分析」匯入並儲存。')+'</div>';renderPickBar();return;}
@@ -66655,13 +66705,15 @@ async function ldDashPlan(){
     return m;
   }
   // 有取消才回傳 {n:多出來沒點夠的種數, sum:這區完成度};資料抓不完整一律不動
-  async function staleCheck(a){
+  // atSave=剛存新版、舊版還在的時候(存檔時一定會跑)。平常開頁找不到舊版＝存檔時已經比對過了,不再判斷
+  async function staleCheck(a,atSave){
     var proj=up(a.project_no),zone=up(a.zone_code||a.mother_no),k=pickKey(proj,zone),zm=spc.zmeta&&spc.zmeta[k];
     if(!zm||!spc.doneCols||zm.spc_done!==true||!zm.spc_done_at||!canEdit())return null;
     var at=new Date(zm.spc_done_at).getTime();if(!(new Date(a.created_at).getTime()>at))return null;
     var tag=a.id+'|'+zm.spc_done_at,seen=spc.staleSeen||(spc.staleSeen={});if(seen[tag])return null;seen[tag]=1;
     try{
       var old=(spc.all||[]).find(function(x){return pickKey(x.project_no,x.zone_code||x.mother_no)===k&&new Date(x.created_at).getTime()<=at;});
+      if(!old&&!atSave)return null;
       var r=await sbFetch('/rest/v1/multilevel_analyses?id=in.('+[a.id].concat(old?[old.id]:[]).map(encodeURIComponent).join(',')+')&select=id,raw_text');
       var c=await sbFetchAll('/rest/v1/sp_counts?select=id,part_no,spec,actual_qty,need_qty&project_no=eq.'+encodeURIComponent(proj)+'&zone_code=eq.'+encodeURIComponent(zone));
       if(!r.ok||!Array.isArray(r.data)||!c.ok||c.partial||!Array.isArray(c.data))throw new Error('資料抓不完整');
@@ -66679,6 +66731,37 @@ async function ldDashPlan(){
       return {n:n,sum:sum};
     }catch(e){delete seen[tag];throw e;}
   }
+  // 清點紀錄的「應有」改成最新多階的數量;新版已經沒有的零件設 0(紀錄留著,清單卡片不算它)
+  async function fixNeeds(proj,zone,need){
+    if(!canEdit()||!need||!Object.keys(need).length)return;
+    var c=await sbFetchAll('/rest/v1/sp_counts?select=id,part_no,spec,need_qty&project_no=eq.'+encodeURIComponent(proj)+'&zone_code=eq.'+encodeURIComponent(zone));
+    if(!c.ok||c.partial||!Array.isArray(c.data))return;
+    var by={};c.data.forEach(function(x){var n=Math.round((need[key(x.part_no,x.spec)]||0)*10000)/10000,o=num(x.need_qty);if(o==null||Math.abs(o-n)>0.00001)(by[n]||(by[n]=[])).push(x.id);});
+    for(var n in by)for(var i=0;i<by[n].length;i+=100){
+      var r=await sbFetch('/rest/v1/sp_counts?id=in.('+by[n].slice(i,i+100).join(',')+')',{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({need_qty:Number(n)})});
+      if(!r.ok)throw new Error(dbErr(r));
+    }
+  }
+  // 多階剛存新版、刪舊版之前呼叫;丟錯誤＝沒比對成功,舊版要先留著
+  window.spcOnNewVersion=async function(proj,zone){
+    proj=up(proj);zone=up(zone);
+    await loadList(true,true);
+    if(!spc.doneCols||!Object.keys(spc.zmeta||{}).length)throw new Error('讀不到工程區資料');
+    var k=pickKey(proj,zone),a=spc.list.find(function(x){return pickKey(x.project_no,x.zone_code||x.mother_no)===k;}),zm=spc.zmeta[k],msg='';
+    if(!a)return '';   // BOM 已完成的工程區不用清點
+    if(zm&&zm.spc_done===true&&!canEdit())throw new Error('沒有 SP清點的編輯權限');
+    var res=await staleCheck(a,true);
+    if(res){
+      msg='有 '+res.n+' 種新增或加量還沒點夠，已取消 SP清點的「清點完成」';
+      var sums={};sums[zone]=res.sum;
+      try{await syncZones(proj,sums);}catch(e){console.warn('SP清點:SP 狀態連動失敗',e);}
+    }
+    try{
+      var r=await sbFetch('/rest/v1/multilevel_analyses?id=eq.'+encodeURIComponent(a.id)+'&select=id,raw_text');
+      if(r.ok&&r.data&&r.data[0])await fixNeeds(proj,zone,needMap(r.data[0].raw_text));
+    }catch(e){console.warn('SP清點:應有數量更新失敗',e);}
+    return msg;
+  };
   async function listStaleCheck(){
     var changed=false,list=(spc.list||[]).slice();
     for(var i=0;i<list.length;i++){
@@ -66767,6 +66850,7 @@ async function ldDashPlan(){
     startPoll();
     zonesAutoDone(false);
     zonesStaleCheck();
+    spc.zones.forEach(function(z){var m={};spc.items.forEach(function(it){if(z in it.zneed)m[it.key]=it.zneed[z];});fixNeeds(spc.proj,z,m).catch(function(e){console.warn('SP清點:應有數量更新失敗',e);});});
   }
   async function fetchCounts(){
     var r=await sbFetch('/rest/v1/sp_counts?select=zone_code,part_no,spec,actual_qty,need_qty,updated_by_name,updated_at&project_no=eq.'+encodeURIComponent(spc.proj)+'&zone_code=in.('+spc.zones.map(encodeURIComponent).join(',')+')');
