@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.21.10"/>
+<meta name="sc-version" content="2026.12.22.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -66324,6 +66324,7 @@ async function ldDashPlan(){
       }
     }catch(e){console.warn('SP清點:讀 BOM 完成狀態失敗',e);}
     spc.zmeta=zmeta;
+    spc.all=r.data||[];   // 含舊版:多階更新後要跟打勾當時那一版比
     var seen={},list=[];
     (r.data||[]).forEach(function(a){var k=up(a.project_no)+'|'+up(a.zone_code||a.mother_no);if(seen[k]||done[k])return;seen[k]=1;list.push(a);});
     spc.list=list;
@@ -66337,7 +66338,7 @@ async function ldDashPlan(){
     var host=el('spc-list');if(!host)return;
     if(!spc.list){host.innerHTML='<div class="spc-empty">載入中…</div>';return;}
     var sum={};(spc.counts||[]).forEach(function(c){if(c.actual_qty==null)return;var k=up(c.project_no)+'|'+up(c.zone_code),s=sum[k]||(sum[k]={n:0,short:0,keys:{}});s.n++;s.keys[key(c.part_no,c.spec)]=1;if(num(c.actual_qty)<num(c.need_qty))s.short++;});
-    setTimeout(function(){listAutoCheck(sum).catch(function(e){console.warn('SP清點:自動完成檢查失敗',e);});},0);
+    setTimeout(function(){listAutoCheck(sum).catch(function(e){console.warn('SP清點:自動完成檢查失敗',e);});listStaleCheck().catch(function(e){console.warn('SP清點:多階更新檢查失敗',e);});},0);
     var q=up(spc.listQ),rows=spc.list.filter(function(a){return !q||(up(a.project_no)+' '+up(a.zone_code||a.mother_no)+' '+up(a.project_no)+'-'+up(a.zone_code||a.mother_no)).indexOf(q)>=0;});
     if(!rows.length){host.innerHTML='<div class="spc-empty">'+(spc.list.length?'沒有符合的工程區':'還沒有任何已儲存的多階資料分析。請先到「多階資料分析」匯入並儲存。')+'</div>';renderPickBar();return;}
     var by={},order=[];
@@ -66404,6 +66405,66 @@ async function ldDashPlan(){
     }
     if(changed&&active())renderList();
   }
+  // ── 多階更新後的檢查:打勾「清點完成」之後又存了新版多階,而且新版「多出來」的零件/數量還沒點夠
+  //    → 取消清點完成、SP 狀態改回清點中(已送工地／轉包不動)。
+  // 只看新版比打勾當時那一版多的部分:原本就缺料、或沒點完就手動打勾的,重存一樣的多階不會被取消。
+  function needMap(raw){
+    var flat=typeof window.maFlatParts==='function'?window.maFlatParts(raw||''):null;if(!flat)return null;
+    var m={};flat.items.forEach(function(it){var pn=String(it.partNo||'').trim();if(!pn||/^E/i.test(pn)||it.category==='E')return;var k=key(pn,it.specification);m[k]=(m[k]||0)+(num(it.quantity)||0);});
+    return m;
+  }
+  // 有取消才回傳 {n:多出來沒點夠的種數, sum:這區完成度};資料抓不完整一律不動
+  async function staleCheck(a){
+    var proj=up(a.project_no),zone=up(a.zone_code||a.mother_no),k=pickKey(proj,zone),zm=spc.zmeta&&spc.zmeta[k];
+    if(!zm||!spc.doneCols||zm.spc_done!==true||!zm.spc_done_at||!canEdit())return null;
+    var at=new Date(zm.spc_done_at).getTime();if(!(new Date(a.created_at).getTime()>at))return null;
+    var tag=a.id+'|'+zm.spc_done_at,seen=spc.staleSeen||(spc.staleSeen={});if(seen[tag])return null;seen[tag]=1;
+    try{
+      var old=(spc.all||[]).find(function(x){return pickKey(x.project_no,x.zone_code||x.mother_no)===k&&new Date(x.created_at).getTime()<=at;});
+      var r=await sbFetch('/rest/v1/multilevel_analyses?id=in.('+[a.id].concat(old?[old.id]:[]).map(encodeURIComponent).join(',')+')&select=id,raw_text');
+      var c=await sbFetchAll('/rest/v1/sp_counts?select=id,part_no,spec,actual_qty,need_qty&project_no=eq.'+encodeURIComponent(proj)+'&zone_code=eq.'+encodeURIComponent(zone));
+      if(!r.ok||!Array.isArray(r.data)||!c.ok||c.partial||!Array.isArray(c.data))throw new Error('資料抓不完整');
+      var raw=function(id){var x=r.data.find(function(y){return String(y.id)===String(id);});return x?needMap(x.raw_text):null;};
+      var now=raw(a.id),was=old?raw(old.id):null;if(!now||(old&&!was))throw new Error('多階資料解析失敗');
+      var cnt={};c.data.forEach(function(x){cnt[key(x.part_no,x.spec)]=x;});
+      var n=0,sum={total:0,counted:0,short:0};
+      Object.keys(now).forEach(function(p){
+        var x=cnt[p],act=x?num(x.actual_qty):null,base=was?(was[p]||0):(x?num(x.need_qty)||0:0);   // 舊版已刪掉就用當時點的應有數量
+        sum.total++;if(act!=null){sum.counted++;if(act<now[p])sum.short++;}
+        if(now[p]>base+0.00001&&(act==null||act<now[p]-0.00001))n++;
+      });
+      if(!n)return null;
+      if(zm.spc_done!==true||!await setDone(proj,zone,false,true))throw new Error('取消清點完成沒有存成功');
+      return {n:n,sum:sum};
+    }catch(e){delete seen[tag];throw e;}
+  }
+  async function listStaleCheck(){
+    var changed=false,list=(spc.list||[]).slice();
+    for(var i=0;i<list.length;i++){
+      var a=list[i],zone=up(a.zone_code||a.mother_no),res=null;
+      try{res=await staleCheck(a);}catch(e){console.warn('SP清點:'+zone+' 多階更新檢查失敗',e);}
+      if(!res)continue;
+      changed=true;
+      var sums={};sums[zone]=res.sum;
+      try{await syncZones(up(a.project_no),sums);}catch(e){console.warn('SP清點:SP 狀態連動失敗',e);}
+    }
+    if(changed&&active()&&!spc.zones.length)renderList();
+  }
+  // 開著的工程區:取消後在上方說明原因
+  async function zonesStaleCheck(){
+    var proj=spc.proj,zones=spc.zones.slice(),sums={},msg=[];
+    for(var i=0;i<zones.length;i++){
+      var z=zones[i],a=(spc.list||[]).find(function(x){return pickKey(x.project_no,x.zone_code||x.mother_no)===pickKey(proj,z);}),res=null;
+      try{if(a)res=await staleCheck(a);}catch(e){console.warn('SP清點:'+z+' 多階更新檢查失敗',e);}
+      if(res){sums[z]=res.sum;msg.push(z+' 多階已更新，有 '+res.n+' 種新增或加量還沒點夠，已取消「清點完成」');}
+    }
+    if(!msg.length)return;
+    var notes=[];
+    try{notes=await syncZones(proj,sums)||[];}catch(e){notes=['SP 狀態連動失敗：'+e.message];}
+    if(spc.proj!==proj||spc.zones.join('+')!==zones.join('+'))return;
+    spc.syncNote=msg.concat(notes).join('；');
+    if(!spc.sheetKey)render();
+  }
   window.spcTogglePick=function(proj,zone,on,box){
     var k=pickKey(proj,zone);
     if(on){
@@ -66464,6 +66525,7 @@ async function ldDashPlan(){
     render();
     startPoll();
     zonesAutoDone(false);
+    zonesStaleCheck();
   }
   async function fetchCounts(){
     var r=await sbFetch('/rest/v1/sp_counts?select=zone_code,part_no,spec,actual_qty,need_qty,updated_by_name,updated_at&project_no=eq.'+encodeURIComponent(spc.proj)+'&zone_code=in.('+spc.zones.map(encodeURIComponent).join(',')+')');
@@ -66631,15 +66693,15 @@ async function ldDashPlan(){
     var proj=spc.proj;
     spc.zones.slice().forEach(function(z){var s=zoneSummary(z);if(s.total&&s.counted===s.total)autoDone(proj,z,force).catch(function(){});});
   }
-  async function syncAll(){
-    var proj=spc.proj,zones=spc.zones.slice(),notes=[];
-    try{
-      if(typeof zoneEnsureProdLoaded!=='function'||!await zoneEnsureProdLoaded())return;
+  // sums={工程區:{total,counted,short}};回傳說明文字陣列,CP 看板資料載不到回 null
+  async function syncZones(proj,sums){
+      var zones=Object.keys(sums),notes=[];
+      if(typeof zoneEnsureProdLoaded!=='function'||!await zoneEnsureProdLoaded())return null;
       // 先抓這個工程最新的 SP 狀態,避免拿舊資料蓋掉別人剛改的
       var r=await sbFetch('/rest/v1/sp_track?select=*&proj_no=eq.'+encodeURIComponent(proj));
       if(r.ok&&Array.isArray(r.data))r.data.forEach(function(row){var i=prodTrack.findIndex(function(x){return String(x.id)===String(row.id);});if(i>=0)Object.assign(prodTrack[i],row);else prodTrack.push(row);});
       for(var i=0;i<zones.length;i++){
-        var z=zones[i],s=zoneSummary(z);if(!s.counted||!s.total)continue;
+        var z=zones[i],s=sums[z];if(!s.counted||!s.total)continue;
         var target=(s.counted===s.total&&s.short===0)?'OK':'清點中';
         var rows=prodZoneTrackRows(proj,z);
         rows=await prodZoneEnsureTrackRows(proj,z,rows);
@@ -66651,9 +66713,16 @@ async function ldDashPlan(){
           todo.forEach(function(x){x.status=target;x._dirty=false;});
         }
         var locked=rows.some(function(x){var st=String(x.status||'').trim();return st==='送工地'||st==='轉包';});
-        notes.push((multi()?z+' ':'')+(target==='OK'?'全部到齊，SP 狀態：完成':'SP 狀態：清點中')+(locked?'（已送工地／轉包的項目不變）':''));
+        notes.push((zones.length>1?z+' ':'')+(target==='OK'?'全部到齊，SP 狀態：完成':'SP 狀態：清點中')+(locked?'（已送工地／轉包的項目不變）':''));
       }
       if(typeof prodRenderBoard==='function')prodRenderBoard();
+      return notes;
+  }
+  async function syncAll(){
+    var proj=spc.proj,zones=spc.zones.slice(),sums={};
+    try{
+      zones.forEach(function(z){sums[z]=zoneSummary(z);});
+      var notes=await syncZones(proj,sums);if(!notes)return;
       spc.syncNote=notes.length?'CP 看板 '+notes.join('；'):'';
       if(spc.proj===proj&&spc.zones.join('+')===zones.join('+'))render();
     }catch(e){spc.syncNote='SP 狀態連動失敗：'+e.message;render();}
