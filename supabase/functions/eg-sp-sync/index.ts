@@ -7,15 +7,15 @@
 //  ・POST {action:'poll', host, wait}  → 虛擬機待命程式報到,領網頁「立即同步」的請求(request_id 或 null);
 //      wait=最多等幾秒(≤25):先不回應,有人按就馬上回,按下去 1～2 秒就收到,呼叫次數跟每 30 秒問一次一樣
 //  ・POST {action:'finish', id, ok, message} → 回報那一筆的結果
-//  ・POST {action:'file_urls', kinds:['parts','shiwen','boan']} → 原始 Excel 的覆蓋上傳網址
+//  ・POST {action:'file_urls', kinds:['parts','shiwen','boan','order']} → 原始 Excel 的覆蓋上傳網址
 // 部署:supabase functions deploy eg-sp-sync --project-ref eblatxdgcxyjvrpixbnr --no-verify-jwt --use-api
 
 const SUPA_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const SYNC_KEY = Deno.env.get('EG_SYNC_KEY') || '';
 const BUCKET = 'eg-sp-files';
-const KINDS = new Set(['parts', 'shiwen', 'boan']);
-const SOURCES = new Set(['summary', 'parts', 'shiwen', 'boan']);
+const KINDS = new Set(['parts', 'shiwen', 'boan', 'order']);
+const SOURCES = new Set(['summary', 'parts', 'shiwen', 'boan', 'order']);
 const MAX_ROWS = 50000;
 const CHUNK = 1500;
 
