@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.22.4"/>
+<meta name="sc-version" content="2026.12.22.5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7527,13 +7527,23 @@ window.normalizeFullWidth=function(value){
       </div>
     </div>
 
-    <!-- 長榮 SP 進度:登入程式每天 07:30/12:30 自動抓長榮 SP加工 的三個 Excel(缺料追蹤表、世文/博安月計畫),只留系統有的工程區 -->
+    <!-- 長榮 SP 進度:登入程式每天 07:30/12:30 自動抓長榮 SP加工 的三個 Excel(缺料追蹤表、世文/外包月計畫),只留系統有的工程區 -->
     <div class="page" id="page-egsp">
       <style>
         #page-egsp{--egsp-ok:#1f9d55;--egsp-ok-bg:rgba(31,157,85,.13);--egsp-warn:#c27c0e;--egsp-warn-bg:rgba(194,124,14,.14);--egsp-bad:#d93838;--egsp-bad-bg:rgba(217,56,56,.12)}
         #page-egsp .egsp-sync{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:12px;font-size:12px;color:var(--text3)}
         #page-egsp .egsp-sync b{color:var(--text2);font-weight:600}
         #page-egsp .egsp-sync .ok{color:var(--egsp-ok)}#page-egsp .egsp-sync .bad{color:var(--egsp-bad)}
+        #page-egsp{--egsp-yel:rgba(255,205,0,.20);--egsp-yel-line:rgba(214,168,0,.75);--egsp-yel-t:#ffd84d}
+        [data-theme="light"] #page-egsp{--egsp-yel-t:#7a5900;--egsp-yel:rgba(255,214,0,.34)}
+        #page-egsp .egsp-tw .data-table tr.r-done td,#page-egsp .egsp-tw .data-table tbody tr.r-done:hover td{background:var(--egsp-yel)}
+        #page-egsp .egsp-tw .data-table tr.r-moved td,#page-egsp .egsp-tw .data-table tbody tr.r-moved:hover td{background:rgba(127,127,127,.16);color:var(--text3)}
+        @media(max-width:768px){#page-egsp .egsp-tw .data-table tbody tr.r-done{background:var(--egsp-yel)!important;border-color:var(--egsp-yel-line)!important}#page-egsp .egsp-tw .data-table tbody tr.r-moved{background:rgba(127,127,127,.16)!important}#page-egsp .egsp-tw .data-table tbody tr.r-done td,#page-egsp .egsp-tw .data-table tbody tr.r-moved td{background:none!important}}
+        #page-egsp .egsp-st{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+        #page-egsp .egsp-st.done{background:var(--egsp-yel);color:var(--egsp-yel-t);box-shadow:inset 0 0 0 1px var(--egsp-yel-line)}
+        #page-egsp .egsp-st.moved{background:rgba(127,127,127,.2);color:var(--text2)}
+        #page-egsp .egsp-st.todo{color:var(--text3);font-weight:400;padding-left:0}
+        #page-egsp .egsp-card.all-done{background:var(--egsp-yel);border-color:var(--egsp-yel-line)}
         #page-egsp .egsp-req{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;font-size:13px;color:var(--text2)}
         #page-egsp .egsp-req[hidden]{display:none}
         #page-egsp .egsp-req button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 16px;border:0;border-radius:9px;background:var(--accent2);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
@@ -7620,12 +7630,15 @@ window.normalizeFullWidth=function(value){
         <details class="egsp-help">
           <summary>📖 這頁怎麼看（點此展開）</summary>
           <ul>
-            <li><b>資料來源：</b>長榮遠端公佈欄「製造二課\SP加工」（世文、博安月計畫）和「製造二課\加工機」（黃曉妘缺料追蹤表）裡的 Excel，由虛擬機上的長榮一鍵登入程式自動抓下來。</li>
+            <li><b>資料來源：</b>長榮遠端公佈欄「製造二課\SP加工」（世文、外包月計畫）和「製造二課\加工機」（黃曉妘缺料追蹤表）裡的 Excel，由虛擬機上的長榮一鍵登入程式自動抓下來。</li>
             <li><b>更新時間：</b>每天 07:30、12:30 自動同步，也可以在虛擬機的程式按「SP 檔案同步… → 立即同步」。有權限的帳號，這頁上方會多一個「立即同步」按鈕，手機也能按：虛擬機幾秒內開始，跑完約 2～3 分鐘，這段時間虛擬機的滑鼠鍵盤會被佔用；虛擬機沒有待命時不能按。虛擬機沒開、畫面鎖定或 Mac 睡眠時不會更新；上方會顯示最後成功同步時間，失敗會出現紅色提示。</li>
             <li><b>只看自己進行中的工程區：</b>工程或工程區在系統裡是「已完成」「轉包」或「異常」的，這頁不顯示，同步時也不保存它的長榮資料。</li>
-            <li><b>三種狀態：</b>「已發包」＝長榮世文或博安月計畫有排到；「已有 BOM，尚未發包」＝缺料追蹤表有構件但月計畫還沒排；「長榮尚無資料」＝長榮檔案裡還找不到這個工程區，等長榮檔案出現後下次同步會自動帶進來。</li>
-            <li><b>讀取範圍：</b>缺料追蹤表讀全部構件和總表；世文、博安只讀最新兩個月的工作表，同一筆出現在兩個月時以新的為準。長榮一格寫多個分區（例如 3D2G、3D2H）會拆開分別對到各工程區。</li>
-            <li><b>點進工程區：</b>看缺料摘要（BOM／已完成／未完成支數、未完成噸數、吊裝日）、構件清單、世文和博安月計畫。距吊裝 14 天內，或優先順序寫「注意／急／趕」會用紅色標示；年份明顯打錯的日期（例如 2004 年）會加虛線底線，滑過去可看長榮原值。</li>
+            <li><b>三種狀態：</b>「已發包」＝長榮世文或外包月計畫有排到；「已有 BOM，尚未發包」＝缺料追蹤表有構件但月計畫還沒排；「長榮尚無資料」＝長榮檔案裡還找不到這個工程區，等長榮檔案出現後下次同步會自動帶進來。</li>
+            <li><b>讀取範圍：</b>缺料追蹤表讀全部構件和總表；世文、外包讀最新兩個月的工作表，同一筆出現在兩個月時以新的為準；外包更早月份還沒完成的也會帶進來。長榮一格寫多個分區（例如 3D2G、3D2H）會拆開分別對到各工程區。</li>
+            <li><b>點進工程區：</b>看缺料摘要（BOM／已完成／未完成支數、未完成噸數、吊裝日）、構件清單、世文和外包月計畫。距吊裝 14 天內，或優先順序寫「注意／急／趕」會用紅色標示；年份明顯打錯的日期（例如 2004 年）會加虛線底線，滑過去可看長榮原值。</li>
+            <li><b>完成怎麼看：</b>黃底＝完成。<b>世文</b>看長榮 Excel 每列最後面的「OK」；寫「已完成待補KEY」的也算完成，會標「待補KEY」。<b>外包</b>有 OK 或有填「工單完成」日期就算完成；長榮塗了黃底但兩個都沒有的，多半是改回廠內做或取消，標成灰底「轉廠內／取消」，不算完成也不算未完成。</li>
+            <li><b>月計畫全部完成：</b>工程區卡片整張變黃，表示目前月計畫排到的都完成了；長榮之後可能還會再發包，不等於整個工程區做完。</li>
+            <li><b>紅字「沒抓到」：</b>長榮改了檔名不影響；工作表名稱改了，程式會改看欄位標題。還是認不出來時，上方會用紅字寫出缺哪一份、資料夾裡看到哪些檔案，畫面先保留上次的資料。</li>
             <li><b>第一次出現：</b>記錄長榮檔案第一次出現這個工程區的日期，可以看出大概什麼時候發包。</li>
             <li><b>原始檔：</b>上方的按鈕可以下載長榮原始 Excel（只留最新一份），按鈕上的日期是長榮那份檔案的修改日。</li>
             <li><b>這頁只能看：</b>資料以長榮檔案為準，有錯要請長榮修正；這頁的資料不會影響系統其他頁面。</li>
@@ -7654,9 +7667,9 @@ window.normalizeFullWidth=function(value){
 <script>
 (function(){
   var S={zones:[],ov:{},runs:[],filter:'data',loaded:false,loading:null,timer:null,cur:null};
-  var KIND_LABEL={parts:'缺料追蹤表',shiwen:'世文月計畫',boan:'博安月計畫'};
+  var KIND_LABEL={parts:'缺料追蹤表',shiwen:'世文月計畫',boan:'外包月計畫'};   // 代號 boan＝外包(目前是博安在做,換人也不用改)
   var HOT_RE=/注意|急|優先|趕/;   // 總表「優先順序」這些字才標紅(完工之類的只是一般標籤)
-  var FILTERS=[['data','有資料'],['plan','已發包'],['bom','已有 BOM，尚未發包'],['none','長榮尚無資料'],['all','全部']];
+  var FILTERS=[['data','有資料'],['plan','已發包'],['bom','已有 BOM，尚未發包'],['alldone','月計畫全部完成'],['none','長榮尚無資料'],['all','全部']];
   function el(id){return document.getElementById(id);}
   function h(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   function up(s){return String(s==null?'':s).trim().toUpperCase();}
@@ -7665,6 +7678,19 @@ window.normalizeFullWidth=function(value){
   function active(){var p=el('page-egsp');return !!(p&&p.classList.contains('active'));}
 
   function state(o){if(!o)return 'none';if((o.shiwen||0)+(o.boan||0)>0)return 'plan';return 'bom';}
+  // 月計畫目前排到的都完成(轉廠內／取消的不算,但至少要有一筆真的完成)
+  function allDone(o){
+    if(!o)return false;var s=o.shiwen||0,b=o.boan||0,sd=o.shiwen_done||0,bd=o.boan_done||0;
+    return sd+bd>0&&sd===s&&bd+(o.boan_moved||0)===b;
+  }
+  function planText(o){
+    var a=[];if(o.shiwen)a.push('世文 <b>'+(o.shiwen_done||0)+'/'+o.shiwen+'</b>');
+    var b=(o.boan||0)-(o.boan_moved||0);if(b>0)a.push('外包 <b>'+(o.boan_done||0)+'/'+b+'</b>');
+    if(o.boan_moved)a.push('轉廠內／取消 '+o.boan_moved);
+    return a.join('｜');
+  }
+  function rowStatus(r){return String(g(r.data,'完成狀態'));}
+  function rowClass(r){var t=rowStatus(r);return t==='完成'||t==='待補KEY'?'r-done':t?'r-moved':'';}
   function pill(st){
     if(st==='plan')return '<span class="egsp-pill plan">已發包</span>';
     if(st==='bom')return '<span class="egsp-pill bom">已有 BOM，尚未發包</span>';
@@ -7696,7 +7722,7 @@ window.normalizeFullWidth=function(value){
     S.loading=(async function(){
       var r=await Promise.all([
         sbFetchAll('/rest/v1/zones?select=id,zone_code,status,projects(proj_num,status)'),
-        sbFetchAll('/rest/v1/eg_sp_zone_overview?select=proj,zone,parts,shiwen,boan,summary,first_seen,plan_first_seen&order=proj,zone'),
+        sbFetchAll('/rest/v1/eg_sp_zone_overview?select=proj,zone,parts,shiwen,boan,shiwen_done,boan_done,boan_moved,summary,first_seen,plan_first_seen&order=proj,zone'),
         sbFetch('/rest/v1/eg_sp_runs?select=id,started_at,finished_at,ok,message,files&order=id.desc&limit=30')
       ]);
       if(!r[1].ok)throw new Error(r[1].status===404?'資料表還沒建立':'讀取失敗('+r[1].status+')');
@@ -7714,16 +7740,26 @@ window.normalizeFullWidth=function(value){
     try{await S.loading;}finally{S.loading=null;}
   }
 
+  // 每種檔案最近一次有抓到的版本(某次缺一份時,那份仍顯示、下載上一次的)
+  function latestFile(kind){
+    for(var i=0;i<S.runs.length;i++){if(!S.runs[i].ok)continue;var f=(S.runs[i].files||[]).find(function(x){return x.kind===kind&&x.rows>0;});if(f)return f;}
+    return null;
+  }
   function renderSync(){
     var box=el('egsp-sync'),alert=el('egsp-alert');if(!box)return;
     var last=S.runs[0],ok=S.runs.find(function(r){return r.ok;});
     if(!last){box.innerHTML='還沒有同步過。登入程式按「立即同步」或等每天 07:30、12:30 自動同步。';alert.hidden=true;return;}
     if(!last.ok){alert.hidden=false;alert.innerHTML='上次同步失敗('+h(stamp(last.finished_at))+'):'+h(last.message||'')+(ok?'<br>下面顯示的是 '+h(stamp(ok.finished_at))+' 那次成功同步的資料。':'');}
-    else alert.hidden=true;
+    else{
+      var got=last.files||[],miss=Object.keys(KIND_LABEL).filter(function(k){return !got.some(function(f){return f.kind===k&&f.rows>0;});});
+      alert.hidden=!miss.length;
+      if(miss.length)alert.innerHTML='最近一次同步('+h(stamp(last.finished_at))+')沒抓到:<b>'+miss.map(function(k){return h(KIND_LABEL[k]);}).join('、')+'</b>。畫面先保留上一次的資料。<br>'
+        +(got.length?'資料夾裡看到的檔案:'+got.map(function(f){return h(f.name)+(f.kind?'':'(認不出來)');}).join('、'):'')+'<br>可能是長榮改了檔案內容或搬了資料夾,把這段截圖給系統管理員處理。';
+    }
     var html='';
     if(ok){
       html+='<span>最後成功同步 <b class="ok">'+h(stamp(ok.finished_at))+'</b></span>';
-      var files=(ok.files||[]).filter(function(f){return KIND_LABEL[f.kind];});
+      var files=Object.keys(KIND_LABEL).map(latestFile).filter(Boolean);
       if(files.length){
         html+='<span class="egsp-files">'+files.map(function(f){
           return '<button type="button" class="egsp-file" title="下載長榮原始 Excel:'+h(f.name||'')+'" onclick="egspDownload(\''+h(f.kind)+'\')">'+h(KIND_LABEL[f.kind])+' <span class="egsp-src">'+h(String(f.modified||'').replace(/^\d{4}-0?(\d+)-0?(\d+).*$/,'$1/$2'))+' 版</span></button>';
@@ -7805,9 +7841,9 @@ window.normalizeFullWidth=function(value){
       if(q){var a=z.proj+'-'+z.zone,b=z.proj+z.zone;if(a.indexOf(q)<0&&b.indexOf(q)<0)return false;}
       return true;
     });
-    var counts={data:0,plan:0,bom:0,none:0,all:base.length};
-    base.forEach(function(z){var st=state(S.ov[zkey(z.proj,z.zone)]);counts[st]++;if(st!=='none')counts.data++;});
-    var list=base.filter(function(z){var st=state(S.ov[zkey(z.proj,z.zone)]);return S.filter==='all'||(S.filter==='data'?st!=='none':st===S.filter);});
+    var counts={data:0,plan:0,bom:0,alldone:0,none:0,all:base.length};
+    base.forEach(function(z){var st=state(S.ov[zkey(z.proj,z.zone)]);counts[st]++;if(st!=='none')counts.data++;if(allDone(S.ov[zkey(z.proj,z.zone)]))counts.alldone++;});
+    var list=base.filter(function(z){var st=state(S.ov[zkey(z.proj,z.zone)]);if(S.filter==='alldone')return allDone(S.ov[zkey(z.proj,z.zone)]);return S.filter==='all'||(S.filter==='data'?st!=='none':st===S.filter);});
     return {list:list,counts:counts};
   }
 
@@ -7837,10 +7873,11 @@ window.normalizeFullWidth=function(value){
       var er=g(s,'吊裝日期'),dd=daysTo(er);
       if(er)meta.push('吊裝 <b>'+fmtDate(er)+'</b>'+(dd!=null?'('+(dd>=0?'剩 '+dd+' 天':'已過 '+(-dd)+' 天')+')':''));
     }
-    if(o&&(o.parts||o.shiwen||o.boan))meta.push('構件 '+(o.parts||0)+'｜月計畫 '+((o.shiwen||0)+(o.boan||0)));
+    if(o&&o.parts)meta.push('構件 '+o.parts);
+    if(o&&(o.shiwen||o.boan))meta.push(planText(o));
     var pr=s?String(g(s,'優先順序')).trim():'';
-    return '<button type="button" class="egsp-card'+(st==='none'?' none':'')+'" onclick="egspOpen(\''+h(z.proj)+'\',\''+h(z.zone)+'\')">'
-      +'<span class="egsp-code">'+h(z.zone)+'</span>'+pill(st)+(pr?'<span class="egsp-pill'+(HOT_RE.test(pr)?' hot':'')+'">'+h(pr)+'</span>':'')
+    return '<button type="button" class="egsp-card'+(st==='none'?' none':'')+(allDone(o)?' all-done':'')+'" onclick="egspOpen(\''+h(z.proj)+'\',\''+h(z.zone)+'\')">'
+      +'<span class="egsp-code">'+h(z.zone)+'</span>'+(allDone(o)?'<span class="egsp-st done">月計畫全部完成</span>':pill(st))+(pr?'<span class="egsp-pill'+(HOT_RE.test(pr)?' hot':'')+'">'+h(pr)+'</span>':'')
       +(meta.length?'<span class="egsp-meta">'+meta.join('<br>')+'</span>':'')+'</button>';
   }
   window.egspFilter=function(f){S.filter=f;egspRender();};
@@ -7863,6 +7900,7 @@ window.normalizeFullWidth=function(value){
     // 長榮有時寫民國年 116/1/13
     if(t==='d'){var m=String(v).trim().match(/^(1\d\d)[\/.-](\d{1,2})[\/.-](\d{1,2})$/);if(m)return fmtDate((+m[1]+1911)+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2));}
     if(t==='f'){var s=String(v).trim();return /^[xXvV✓○●oO]$/.test(s)?'<span class="egsp-dot" title="完成"></span><span class="egsp-dot-t">完成</span>':'<span class="egsp-tag">'+h(s)+'</span>';}
+    if(t==='s')return '<span class="egsp-st '+(v==='完成'||v==='待補KEY'?'done':v==='未完成'?'todo':'moved')+'">'+(v==='待補KEY'?'完成·待補KEY':h(v))+'</span>';
     if(t==='n'&&(typeof v==='number'||/^-?[\d.]+$/.test(String(v).trim())))return fmtNum(v,dec);
     if(String(v).trim()==='-')return '<span class="dim">—</span>';
     return fmtCell(v);
@@ -7878,8 +7916,9 @@ window.normalizeFullWidth=function(value){
     var body=rows.map(function(r,ri){
       var gk=opt.group?cellVal(r,opt.group):null,same=opt.group&&gk!==''&&gk===prev,first=opt.group&&ri>0&&!same;prev=gk;
       var hidden=opt.limit&&ri>=opt.limit?' hidden data-more="1"':'';
-      return '<tr'+(first?' class="gs"':'')+hidden+'>'+(opt.src?'<td class="dim egsp-src">'+h(r.sheet||'')+'</td>':'')+cols.map(function(c){
-        var v=fmtTyped(cellVal(r,c[1]),c[2],c[4]);
+      var rc=((first?'gs ':'')+(opt.row?opt.row(r):'')).trim();
+      return '<tr'+(rc?' class="'+rc+'"':'')+hidden+'>'+(opt.src?'<td class="dim egsp-src">'+h(r.sheet||'')+'</td>':'')+cols.map(function(c){
+        var v=fmtTyped(c[2]==='s'?(rowStatus(r)||'未完成'):cellVal(r,c[1]),c[2],c[4]);
         if(same&&opt.group.indexOf(c[1][0])>=0)v='<span class="rep">'+v+'</span>';
         return '<td'+cls(c)+'>'+v+'</td>';
       }).join('')+'</tr>';
@@ -7914,7 +7953,7 @@ window.normalizeFullWidth=function(value){
       var rows=Array.isArray(res.data)?res.data:[];
       if(!res.ok)throw new Error('讀取失敗('+res.status+')');
       var o=S.ov[zkey(proj,zone)],st=state(o);
-      el('egsp-z-pill').innerHTML=pill(st);
+      el('egsp-z-pill').innerHTML=pill(st)+(allDone(o)?' <span class="egsp-st done">月計畫全部完成</span>':'');
       var seen='';
       if(o&&o.first_seen){
         var base=Object.keys(S.ov).reduce(function(m,k){var f=S.ov[k].first_seen;return f&&(!m||f<m)?f:m;},null);
@@ -7941,14 +7980,14 @@ window.normalizeFullWidth=function(value){
       html+='<div class="egsp-sec">構件清單<small>缺料追蹤表 '+by.parts.length+' 支</small></div>';
       html+=table([['構件編號',['構件編號'],'k'],['規格',['規格']],['圖號',['圖號']],['數量',['數量'],'n'],['總重 (kg)',['總重'],'n',0,2],['加工機',['加工機']],['日期',['日期'],'d'],['分包',['分包']]],by.parts,{sum:['數量','總重'],limit:15});
 
-      html+='<div class="egsp-sec">月計畫·世文<small>'+by.shiwen.length+' 筆(最新兩個月的工作表,同一筆以新的為準)</small></div>';
+      html+='<div class="egsp-sec">月計畫·世文<small>'+(by.shiwen.length?'完成 '+(o&&o.shiwen_done||0)+' / 共 ':'')+by.shiwen.length+' 筆(最新兩個月的工作表,同一筆以新的為準)</small></div>';
       if(by.shiwen.length)html+='<div class="egsp-legend"><span class="egsp-dot"></span> ＝該站已完成;灰底文字是長榮填的備註(例如 12/18涵)</div>';
       by.shiwen.sort(function(a,b){var x=String(g(a.data,'編號')),y=String(g(b.data,'編號'));return x<y?-1:x>y?1:(a.row_no||0)-(b.row_no||0);});
-      html+=table([['編號',['編號'],'k'],['需求完成',['需求完成日'],'d'],['吊裝日',['吊裝日'],'d'],['二次廠商',['二次廠商']],['項目',['備註']],['淨重 (T)',['總淨重'],'n',0,3],
-        ['排版',['排版'],'f'],['切割',['切割'],'f'],['加工',['加工'],'f'],['完工 KEY IN',['完工KEYIN'],'f'],['E 打包',['E打包'],'f'],['發包回廠',['發包回廠'],'f'],['簽收',['簽收'],'f']],by.shiwen,{src:true,group:['編號','需求完成日','吊裝日','二次廠商'],sum:['總淨重']});
+      html+=table([['編號',['編號'],'k'],['狀態',['完成狀態'],'s',1],['需求完成',['需求完成日'],'d'],['吊裝日',['吊裝日'],'d'],['二次廠商',['二次廠商']],['項目',['備註']],['淨重 (T)',['總淨重'],'n',0,3],
+        ['排版',['排版'],'f'],['切割',['切割'],'f'],['加工',['加工'],'f'],['完工 KEY IN',['完工KEYIN'],'f'],['E 打包',['E打包'],'f'],['發包回廠',['發包回廠'],'f'],['簽收',['簽收'],'f']],by.shiwen,{src:true,group:['編號','需求完成日','吊裝日','二次廠商'],sum:['總淨重'],row:rowClass});
 
-      html+='<div class="egsp-sec">月計畫·博安<small>'+by.boan.length+' 筆</small></div>';
-      html+=table([['CP 編號',['CP編號'],'k'],['類別',['類別']],['製作項目',['製作項目']],['製作廠商',['製作廠商']],['預計完成',['預計完成時間'],'d'],['工單完成',['工單完成'],'d'],['吊裝日',['吊裝日'],'d'],['總重 (T)',['總重(T)'],'n',0,3],['備註',['備註']]],by.boan,{src:true,sum:['總重(T)']});
+      html+='<div class="egsp-sec">月計畫·外包<small>'+(by.boan.length?'完成 '+(o&&o.boan_done||0)+(o&&o.boan_moved?'、轉廠內／取消 '+o.boan_moved:'')+' / 共 ':'')+by.boan.length+' 筆</small></div>';
+      html+=table([['CP 編號',['CP編號'],'k'],['狀態',['完成狀態'],'s',1],['類別',['類別']],['製作項目',['製作項目']],['製作廠商',['製作廠商']],['預計完成',['預計完成時間'],'d'],['工單完成',['工單完成'],'d'],['吊裝日',['吊裝日'],'d'],['總重 (T)',['總重(T)'],'n',0,3],['備註',['備註']]],by.boan,{src:true,sum:['總重(T)'],row:rowClass});
       el('egsp-z-body').innerHTML=html;
     }catch(e){
       el('egsp-z-body').innerHTML='<div class="egsp-empty">載入失敗：'+h(e.message)+'</div>';
@@ -7965,7 +8004,7 @@ window.normalizeFullWidth=function(value){
       if(!res.ok||!d||!(d.signedURL||d.signedUrl))throw new Error('('+res.status+')');
       var u=d.signedURL||d.signedUrl;
       // 檔名跟按鈕一樣:缺料追蹤表 12-19 版.xlsx(檔名不能有 /,日期改用 -)
-      var ok=S.runs.find(function(r){return r.ok;}),f=ok&&(ok.files||[]).find(function(x){return x.kind===kind;});
+      var f=latestFile(kind);
       var ver=f?String(f.modified||'').replace(/^\d{4}-0?(\d+)-0?(\d+).*$/,'$1-$2'):'';
       var ext=f&&/\.(xls[xmb]?)$/i.test(f.name||'')?(f.name.match(/\.(xls[xmb]?)$/i)[0]):'.xlsx';
       var fname=(KIND_LABEL[kind]||kind)+(ver?' '+ver+' 版':'')+ext;
