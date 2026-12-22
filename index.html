@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.22.5"/>
+<meta name="sc-version" content="2026.12.22.6"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7555,6 +7555,9 @@ window.normalizeFullWidth=function(value){
         @media(prefers-reduced-motion:reduce){#page-egsp .egsp-req button.run svg{animation:none}}
         #page-egsp .egsp-files{display:flex;flex-wrap:wrap;gap:6px}
         #page-egsp .egsp-file{cursor:pointer;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:3px 9px;font-size:12px;color:var(--text2)}
+        #page-egsp .egsp-share{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+        #page-egsp .egsp-share code{font-size:12px;color:var(--text2);user-select:all;overflow-wrap:anywhere}
+        @media(max-width:768px){#page-egsp .egsp-share{display:none}}
         #page-egsp .egsp-file:hover{border-color:var(--accent2)}
         #page-egsp .egsp-alert{margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--egsp-bad-bg);color:var(--egsp-bad);font-size:13px;line-height:1.6}
         #page-egsp .egsp-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
@@ -7641,6 +7644,7 @@ window.normalizeFullWidth=function(value){
             <li><b>紅字「沒抓到」：</b>長榮改了檔名不影響；工作表名稱改了，程式會改看欄位標題。還是認不出來時，上方會用紅字寫出缺哪一份、資料夾裡看到哪些檔案，畫面先保留上次的資料。</li>
             <li><b>第一次出現：</b>記錄長榮檔案第一次出現這個工程區的日期，可以看出大概什麼時候發包。</li>
             <li><b>原始檔：</b>上方的按鈕可以下載長榮原始 Excel（只留最新一份），按鈕上的日期是長榮那份檔案的修改日。</li>
+            <li><b>共用資料夾：</b>每次同步也會把三份 Excel 存到公司的鎮山共用資料夾，電腦可以直接開，不用下載。按「複製路徑」後，Windows 貼到檔案總管的網址列；Mac 在 Finder 按 Command＋K 貼上。只留最新版而且是唯讀，要寫東西請另存一份；檔案開著時不會自動更新，關掉重開才是新的。放檔案的那台 Mac 沒開機時會連不到，請改用上方按鈕下載。手機也請用按鈕下載。</li>
             <li><b>這頁只能看：</b>資料以長榮檔案為準，有錯要請長榮修正；這頁的資料不會影響系統其他頁面。</li>
           </ul>
         </details>
@@ -7723,7 +7727,8 @@ window.normalizeFullWidth=function(value){
       var r=await Promise.all([
         sbFetchAll('/rest/v1/zones?select=id,zone_code,status,projects(proj_num,status)'),
         sbFetchAll('/rest/v1/eg_sp_zone_overview?select=proj,zone,parts,shiwen,boan,shiwen_done,boan_done,boan_moved,summary,first_seen,plan_first_seen&order=proj,zone'),
-        sbFetch('/rest/v1/eg_sp_runs?select=id,started_at,finished_at,ok,message,files&order=id.desc&limit=30')
+        sbFetch('/rest/v1/eg_sp_runs?select=id,started_at,finished_at,ok,message,files&order=id.desc&limit=30'),
+        sbFetch('/rest/v1/eg_sp_share?select=share_win,share_mac&limit=1')
       ]);
       if(!r[1].ok)throw new Error(r[1].status===404?'資料表還沒建立':'讀取失敗('+r[1].status+')');
       S.zones=(Array.isArray(r[0].data)?r[0].data:[]).map(function(z){
@@ -7735,6 +7740,7 @@ window.normalizeFullWidth=function(value){
       S.zones=S.zones.filter(function(z){return !S.done[zkey(z.proj,z.zone)];});
       S.ov={};(r[1].data||[]).forEach(function(o){S.ov[zkey(o.proj,o.zone)]=o;});
       S.runs=Array.isArray(r[2].data)?r[2].data:[];
+      S.share=(Array.isArray(r[3].data)&&r[3].data[0])||{};
       S.loaded=true;
     })();
     try{await S.loading;}finally{S.loading=null;}
@@ -7766,8 +7772,22 @@ window.normalizeFullWidth=function(value){
         }).join('')+'</span>';
       }
     }else html+='<span class="bad">還沒有成功同步過</span>';
+    // 共用資料夾:瀏覽器不能直接開,給路徑複製。手機開不了,CSS 藏起來
+    var sp=sharePath();
+    if(sp){
+      var bad=ok&&/共用資料夾沒存到:([^;]+)/.exec(ok.message||'');
+      html+='<span class="egsp-share">共用資料夾 <code>'+h(sp)+'</code><button type="button" class="egsp-file" onclick="egspCopyShare(this)">複製路徑</button>'
+        +(bad?'<span class="bad">'+h(bad[1])+'這次沒存到，請用按鈕下載</span>':'')+'</span>';
+    }
     box.innerHTML=html;
   }
+  function sharePath(){var a=S.share||{};return /Mac/i.test(navigator.platform||navigator.userAgent)?a.share_mac:a.share_win;}
+  window.egspCopyShare=async function(btn){
+    var t=sharePath(),ok=false;if(!t)return;
+    try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(t);ok=true;}}catch(e){}
+    if(!ok){var ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy');}catch(e){}ta.remove();}
+    btn.textContent=ok?'已複製':'複製失敗，請手動選取';setTimeout(function(){btn.textContent='複製路徑';},2000);
+  };
 
   // ── 立即同步(只有 eg_sp_sync_allowed 裡的帳號看得到;資料庫函式也會再擋一次)──
   // 按下去 → eg_sp_sync_requests 一筆 → 虛擬機待命程式隨時在等,1～2 秒就領走 → 跑完回報
