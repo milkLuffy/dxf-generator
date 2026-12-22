@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.22.10"/>
+<meta name="sc-version" content="2026.12.22.11"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -8160,7 +8160,13 @@ window.normalizeFullWidth=function(value){
   // 電腦用 Office 的開檔連結直接叫出 Excel(唯讀);手機平板不一定有裝,維持下載
   function canExcel(){return /Windows|Macintosh/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/i.test(navigator.userAgent));}
   window.egspOpenExcel=async function(kind){
-    try{location.href='ms-excel:ofv%7Cu%7C'+await fileUrl(kind);}
+    // Excel 的檔案位置最多 218 個字,Storage 簽名網址太長 → 用 eg-xl 函式換短網址(10 分鐘有效)
+    try{
+      var res=await fetch(SUPA_URL+'/functions/v1/eg-xl',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+(currentSession?currentSession.access_token:''),'Content-Type':'application/json'},body:JSON.stringify({kind:kind})});
+      var d=await res.json().catch(function(){return null;});
+      if(!res.ok||!d||!d.url)throw new Error(':'+(d&&d.error||res.status));
+      location.href='ms-excel:ofv%7Cu%7C'+d.url;
+    }
     catch(e){alert('開啟失敗'+(e&&e.message?e.message:''));}
   };
   window.egspDownload=async function(kind){
