@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.22.1"/>
+<meta name="sc-version" content="2026.12.22.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -66337,7 +66337,7 @@ async function ldDashPlan(){
   function renderList(){
     var host=el('spc-list');if(!host)return;
     if(!spc.list){host.innerHTML='<div class="spc-empty">載入中…</div>';return;}
-    var sum={};(spc.counts||[]).forEach(function(c){if(c.actual_qty==null)return;var k=up(c.project_no)+'|'+up(c.zone_code),s=sum[k]||(sum[k]={n:0,short:0,keys:{}});s.n++;s.keys[key(c.part_no,c.spec)]=1;if(num(c.actual_qty)<num(c.need_qty))s.short++;});
+    var sum={};(spc.counts||[]).forEach(function(c){if(c.actual_qty==null)return;var k=up(c.project_no)+'|'+up(c.zone_code),s=sum[k]||(sum[k]={n:0,short:0,keys:{}});s.n++;s.keys[key(c.part_no,c.spec)]=num(c.actual_qty);if(num(c.actual_qty)<num(c.need_qty))s.short++;});
     setTimeout(function(){listAutoCheck(sum).catch(function(e){console.warn('SP清點:自動完成檢查失敗',e);});listStaleCheck().catch(function(e){console.warn('SP清點:多階更新檢查失敗',e);});},0);
     var q=up(spc.listQ),rows=spc.list.filter(function(a){return !q||(up(a.project_no)+' '+up(a.zone_code||a.mother_no)+' '+up(a.project_no)+'-'+up(a.zone_code||a.mother_no)).indexOf(q)>=0;});
     if(!rows.length){host.innerHTML='<div class="spc-empty">'+(spc.list.length?'沒有符合的工程區':'還沒有任何已儲存的多階資料分析。請先到「多階資料分析」匯入並儲存。')+'</div>';renderPickBar();return;}
@@ -66355,7 +66355,7 @@ async function ldDashPlan(){
         return '<div class="spc-zone-card'+(n>=0?' picked':'')+(isDone?' done':'')+'" role="button" tabindex="0" onclick="spcOpenZone('+args+')" onkeydown="if(event.key===\'Enter\')spcOpenZone('+args+')"><span class="spc-zone-code">'+h(z||'—')+'</span>'+badge+
           (who?'<span class="spc-done-who">'+h(who)+'</span>':'')+
           '<div class="spc-card-opts"><label class="spc-pick" onclick="event.stopPropagation()" title="勾選同工程編號的多個工程區一起清點"><input type="checkbox" '+(n>=0?'checked ':'')+'onchange="spcTogglePick('+args+',this.checked,this)">'+(n>=0?'第 '+(n+1)+' 區':'合併')+'</label>'+
-          (zm?'<label class="spc-pick done-pick" onclick="event.stopPropagation()" title="這區已經清點完成(全部點完會自動打勾)"><input type="checkbox" '+(isDone?'checked ':'')+(canEdit()?'':'disabled ')+'onchange="spcSetDone('+args+',this.checked,this)">清點完成</label>':'')+
+          (zm?'<label class="spc-pick done-pick" onclick="event.stopPropagation()" title="這區已經清點完成(全部點完且沒有缺料會自動打勾)"><input type="checkbox" '+(isDone?'checked ':'')+(canEdit()?'':'disabled ')+'onchange="spcSetDone('+args+',this.checked,this)">清點完成</label>':'')+
           '</div></div>';
       }).join('')+'</div></div>';
     }).join('');
@@ -66380,14 +66380,14 @@ async function ldDashPlan(){
     if(!await setDone(proj,zone,on)&&box)box.checked=!on;
     renderList();
   };
-  // 全部零件都點完 → 自動打勾。force=false(開頁/清單檢查)只補沒設定過的;force=true(剛存檔點完)連手動取消過的也打勾
+  // 全部零件都點完而且沒有缺料 → 自動打勾(有缺料的要自己手動勾)。force=false(開頁/清單檢查)只補沒設定過的;force=true(剛存檔點完)連手動取消過的也打勾
   async function autoDone(proj,zone,force){
     var zm=spc.zmeta&&spc.zmeta[pickKey(proj,zone)];if(!zm||!spc.doneCols||zm.spc_done===true)return false;
     if(zm.spc_done===false&&!force)return false;
     if(!canEdit())return false;
     return setDone(proj,zone,true,true);
   }
-  // 清單:有點過、還沒標記的區,抓多階資料算總種數,已全部點完就自動打勾(只檢查一次)
+  // 清單:有點過、還沒標記的區,抓多階資料比應有數量,全部點完且沒有缺料就自動打勾(只檢查一次)
   async function listAutoCheck(sum){
     if(!spc.doneCols||!canEdit()||typeof window.maFlatParts!=='function')return;
     var cand=spc.list.filter(function(a){var k=pickKey(a.project_no,a.zone_code||a.mother_no),zm=spc.zmeta[k];return zm&&zm.spc_done==null&&sum[k]&&!(spc.autoChecked||(spc.autoChecked={}))[k];});
@@ -66398,10 +66398,9 @@ async function ldDashPlan(){
     var changed=false;
     for(var i=0;i<cand.length;i++){
       var a=cand[i],row=r.data.find(function(x){return String(x.id)===String(a.id);});if(!row)continue;
-      var flat=window.maFlatParts(row.raw_text||'');if(!flat)continue;
-      var keys={};flat.items.forEach(function(it){var pn=String(it.partNo||'').trim();if(!pn||/^E/i.test(pn)||it.category==='E')return;keys[key(pn,it.specification)]=1;});
-      var total=Object.keys(keys).length,k=pickKey(a.project_no,a.zone_code||a.mother_no);
-      if(total&&sum[k].keys&&Object.keys(keys).every(function(x){return sum[k].keys[x];})){if(await autoDone(a.project_no,a.zone_code||a.mother_no,false))changed=true;}
+      var need=needMap(row.raw_text);if(!need)continue;
+      var keys=Object.keys(need),k=pickKey(a.project_no,a.zone_code||a.mother_no),got=sum[k].keys;
+      if(keys.length&&keys.every(function(x){return got[x]!=null&&got[x]>=need[x]-0.00001;})){if(await autoDone(a.project_no,a.zone_code||a.mother_no,false))changed=true;}
     }
     if(changed&&active())renderList();
   }
@@ -66688,10 +66687,10 @@ async function ldDashPlan(){
 
   // ── 連動 CP 看板的 SP 狀態(各區各自算) ─────────────────────────────
   function scheduleSync(){clearTimeout(spc.syncTimer);spc.syncTimer=setTimeout(function(){zonesAutoDone(true);syncAll();},1500);}
-  // 目前開著的區(合併時各區各算)全部點完 → 清點完成打勾
+  // 目前開著的區(合併時各區各算)全部點完且沒有缺料 → 清點完成打勾
   function zonesAutoDone(force){
     var proj=spc.proj;
-    spc.zones.slice().forEach(function(z){var s=zoneSummary(z);if(s.total&&s.counted===s.total)autoDone(proj,z,force).catch(function(){});});
+    spc.zones.slice().forEach(function(z){var s=zoneSummary(z);if(s.total&&s.counted===s.total&&!s.short)autoDone(proj,z,force).catch(function(){});});
   }
   // sums={工程區:{total,counted,short}};回傳說明文字陣列,CP 看板資料載不到回 null
   async function syncZones(proj,sums){
