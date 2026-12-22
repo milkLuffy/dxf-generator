@@ -4,7 +4,8 @@
 //  ・GET  ?action=last       → 上一次成功同步的 files(exe 比對雜湊,沒變的原始檔不重傳)
 //  ・POST {action:'upload', run, sources, rows} → eg_sp_replace(一個交易整批取代)
 //  ・POST {action:'log', run} → 只記一筆同步紀錄(失敗時用)
-//  ・POST {action:'poll', host}  → 虛擬機待命程式每 30 秒報到,領網頁「立即同步」的請求(request_id 或 null)
+//  ・POST {action:'poll', host, wait}  → 虛擬機待命程式報到,領網頁「立即同步」的請求(request_id 或 null);
+//      wait=最多等幾秒(≤25):先不回應,有人按就馬上回,按下去 1～2 秒就收到,呼叫次數跟每 30 秒問一次一樣
 //  ・POST {action:'finish', id, ok, message} → 回報那一筆的結果
 //  ・POST {action:'file_urls', kinds:['parts','shiwen','boan']} → 原始 Excel 的覆蓋上傳網址
 // 部署:supabase functions deploy eg-sp-sync --project-ref eblatxdgcxyjvrpixbnr --no-verify-jwt --use-api
@@ -92,7 +93,14 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'poll') {
-      const r = await rest('/rest/v1/rpc/eg_sp_sync_poll', { method: 'POST', body: JSON.stringify({ p_host: String(body.host || '') }) });
+      const claim = () => rest('/rest/v1/rpc/eg_sp_sync_poll', { method: 'POST', body: JSON.stringify({ p_host: String(body.host || '') }) });
+      let r = await claim();
+      const until = Date.now() + Math.min(Math.max(Number(body.wait) || 0, 0), 25) * 1000;
+      while (r.ok && r.data == null && Date.now() < until) {
+        await new Promise((res) => setTimeout(res, 1500));
+        const p = await rest('/rest/v1/eg_sp_sync_requests?select=id&status=eq.pending&limit=1');
+        if (Array.isArray(p.data) && p.data.length) r = await claim();
+      }
       if (!r.ok) return json({ ok: false, error: '讀取同步請求失敗(' + r.status + ')' }, 500);
       return json({ ok: true, request_id: r.data ?? null });
     }

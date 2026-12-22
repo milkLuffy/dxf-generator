@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.22.3"/>
+<meta name="sc-version" content="2026.12.22.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7621,7 +7621,7 @@ window.normalizeFullWidth=function(value){
           <summary>📖 這頁怎麼看（點此展開）</summary>
           <ul>
             <li><b>資料來源：</b>長榮遠端公佈欄「製造二課\SP加工」（世文、博安月計畫）和「製造二課\加工機」（黃曉妘缺料追蹤表）裡的 Excel，由虛擬機上的長榮一鍵登入程式自動抓下來。</li>
-            <li><b>更新時間：</b>每天 07:30、12:30 自動同步，也可以在虛擬機的程式按「SP 檔案同步… → 立即同步」。有權限的帳號，這頁上方會多一個「立即同步」按鈕，手機也能按：虛擬機約 30 秒內開始，跑完約 2 分鐘，這段時間虛擬機的滑鼠鍵盤會被佔用；虛擬機沒有待命時不能按。虛擬機沒開、畫面鎖定或 Mac 睡眠時不會更新；上方會顯示最後成功同步時間，失敗會出現紅色提示。</li>
+            <li><b>更新時間：</b>每天 07:30、12:30 自動同步，也可以在虛擬機的程式按「SP 檔案同步… → 立即同步」。有權限的帳號，這頁上方會多一個「立即同步」按鈕，手機也能按：虛擬機幾秒內開始，跑完約 2～3 分鐘，這段時間虛擬機的滑鼠鍵盤會被佔用；虛擬機沒有待命時不能按。虛擬機沒開、畫面鎖定或 Mac 睡眠時不會更新；上方會顯示最後成功同步時間，失敗會出現紅色提示。</li>
             <li><b>只看自己進行中的工程區：</b>工程或工程區在系統裡是「已完成」「轉包」或「異常」的，這頁不顯示，同步時也不保存它的長榮資料。</li>
             <li><b>三種狀態：</b>「已發包」＝長榮世文或博安月計畫有排到；「已有 BOM，尚未發包」＝缺料追蹤表有構件但月計畫還沒排；「長榮尚無資料」＝長榮檔案裡還找不到這個工程區，等長榮檔案出現後下次同步會自動帶進來。</li>
             <li><b>讀取範圍：</b>缺料追蹤表讀全部構件和總表；世文、博安只讀最新兩個月的工作表，同一筆出現在兩個月時以新的為準。長榮一格寫多個分區（例如 3D2G、3D2H）會拆開分別對到各工程區。</li>
@@ -7734,7 +7734,7 @@ window.normalizeFullWidth=function(value){
   }
 
   // ── 立即同步(只有 eg_sp_sync_allowed 裡的帳號看得到;資料庫函式也會再擋一次)──
-  // 按下去 → eg_sp_sync_requests 一筆 → 虛擬機待命程式每 30 秒來領 → 跑完回報
+  // 按下去 → eg_sp_sync_requests 一筆 → 虛擬機待命程式隨時在等,1～2 秒就領走 → 跑完回報
   var R={uid:null,allowed:false,req:null,agent:null,timer:null,sending:false,err:'',watch:0};
   var SYNC_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12A9 9 0 0 1 18.5 5.8L21 8"/><path d="M21 3v5h-5"/><path d="M3 21v-5h5"/></svg>';
   function reqBusy(){return !!(R.req&&(R.req.status==='pending'||R.req.status==='running'));}
@@ -7745,8 +7745,8 @@ window.normalizeFullWidth=function(value){
     var online=age<180||(q&&q.status==='running'),t='';
     if(R.err)t='<span class="bad">'+h(R.err)+'</span>';
     else if(R.sending)t='送出中…';
-    else if(q&&q.status==='pending')t='已送出，等虛擬機開始（約 30 秒內）…';
-    else if(q&&q.status==='running')t='虛擬機同步中，約 2 分鐘（'+h(stamp(q.picked_at))+' 開始）';
+    else if(q&&q.status==='pending')t='已送出，等虛擬機開始…';
+    else if(q&&q.status==='running')t='虛擬機同步中，約 2～3 分鐘（'+h(stamp(q.picked_at))+' 開始）';
     else if(!online)t='<span class="bad">虛擬機沒有待命</span>'+(R.agent?'（最後連線 '+h(stamp(R.agent.last_seen))+'）':'，請在虛擬機的程式按「開啟網頁同步」');
     else if(q&&R.watch===q.id)t=q.status==='done'?'<span class="ok">同步完成 '+h(stamp(q.finished_at))+'</span>'+(q.message?'：'+h(q.message):''):'<span class="bad">同步沒有成功：'+h(q.message||'')+'</span>';
     else t='虛擬機待命中';
@@ -7773,7 +7773,7 @@ window.normalizeFullWidth=function(value){
     renderReq();
     if(was&&r[0].ok&&!reqBusy())load(true).then(function(){if(!S.cur)egspRender();}).catch(function(){});
     clearTimeout(R.timer);
-    if(active())R.timer=setTimeout(pollReq,reqBusy()?5000:30000);
+    if(active())R.timer=setTimeout(pollReq,!reqBusy()?30000:R.req.status==='pending'?2000:5000);
   }
   function pollReq(){
     if(!active())return;   // 離開這頁就停,回來時 showList 會再開始
