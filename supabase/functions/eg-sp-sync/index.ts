@@ -7,6 +7,8 @@
 //  ・POST {action:'poll', host, wait}  → 虛擬機待命程式報到,領網頁「立即同步」的請求(request_id 或 null);
 //      wait=最多等幾秒(≤25):先不回應,有人按就馬上回,按下去 1～2 秒就收到,呼叫次數跟每 30 秒問一次一樣
 //  ・POST {action:'finish', id, ok, message} → 回報那一筆的結果
+//  ・POST {action:'sheets', projects, missing, sheets:[{proj,zone,file,labels}]} → 圖面快搜的圖號表:沒有的補上;
+//      已有而內容不同的不直接換,另存 ds_sheet_new_<zoneId>,由使用者在圖面快搜決定
 //  ・POST {action:'file_urls', kinds:['parts','shiwen','boan','order']} → 原始 Excel 的覆蓋上傳網址
 // 部署:supabase functions deploy eg-sp-sync --project-ref eblatxdgcxyjvrpixbnr --no-verify-jwt --use-api
 
@@ -43,16 +45,49 @@ async function rest(path: string, init: RequestInit = {}) {
 async function zones() {
   // 已完成/轉包/異常的工程或工程區不再比對、不再存(長榮 SP 進度頁也不顯示)
   const SKIP = new Set(['已完成', '轉包', '異常']);
-  const r = await rest('/rest/v1/zones?select=zone_code,status,projects(proj_num,status)&limit=20000');
+  const r = await rest('/rest/v1/zones?select=id,zone_code,status,projects(proj_num,status)&limit=20000');
   if (!r.ok || !Array.isArray(r.data)) throw new Error('讀工程區失敗(' + r.status + ')');
-  const out: { proj: string; zone: string }[] = [];
-  for (const z of r.data as { zone_code: string; status: string | null; projects: { proj_num: string; status: string | null } | null }[]) {
+  const out: { id: number; proj: string; zone: string }[] = [];
+  for (const z of r.data as { id: number; zone_code: string; status: string | null; projects: { proj_num: string; status: string | null } | null }[]) {
     if (SKIP.has(String(z.status || '').trim()) || SKIP.has(String(z.projects?.status || '').trim())) continue;
     const proj = String(z.projects?.proj_num || '').trim().toUpperCase();
     const zone = String(z.zone_code || '').trim().toUpperCase();
-    if (proj && zone) out.push({ proj, zone });
+    if (proj && zone) out.push({ id: z.id, proj, zone });
   }
   return out;
+}
+
+async function saveSheets(body: Record<string, unknown>) {
+  const ids = new Map((await zones()).map((z) => [z.proj + '|' + z.zone, z.id]));
+  const now = new Map<string, unknown>();
+  const cur = await rest('/rest/v1/app_config?select=key,value&key=like.ds_sheet_*&limit=5000');
+  if (!cur.ok || !Array.isArray(cur.data)) throw new Error('讀現有圖號表失敗(' + cur.status + ')');
+  for (const row of cur.data as { key: string; value: string }[]) { try { now.set(row.key, JSON.parse(row.value)); } catch { /* 壞掉的當作沒有 */ } }
+  const at = new Date().toISOString();
+  const text = (v: unknown, n: number) => String(v ?? '').slice(0, n);
+  const list = (v: unknown) => (Array.isArray(v) ? v : []).slice(0, 100).map((x) => text(x, 60));
+  const fresh: { key: string; value: string }[] = [], proposals: { key: string; value: string }[] = [], stale: string[] = [];
+  let same = 0;
+  for (const item of (Array.isArray(body.sheets) ? body.sheets : []).slice(0, 2000) as Record<string, unknown>[]) {
+    const id = ids.get(text(item.proj, 20).toUpperCase() + '|' + text(item.zone, 40).toUpperCase());
+    const labels = (Array.isArray(item.labels) ? item.labels : []).slice(0, 1000).map((x) => text(x, 60).trim()).filter(Boolean);
+    if (!id || !labels.length) continue;
+    const value = JSON.stringify(labels), have = now.get('ds_sheet_' + id), newKey = 'ds_sheet_new_' + id;
+    const proposal = now.get(newKey) as { labels?: string[] } | undefined;
+    if (!Array.isArray(have) || !have.length) fresh.push({ key: 'ds_sheet_' + id, value });
+    else if (JSON.stringify(have) === value) { same++; if (proposal) stale.push(newKey); }
+    else if (JSON.stringify(proposal?.labels) !== value) proposals.push({ key: newKey, value: JSON.stringify({ labels, file: text(item.file, 120), at }) });
+  }
+  const put = async (rows: { key: string; value: string }[], how: string) => {
+    if (!rows.length) return;
+    const r = await rest('/rest/v1/app_config?on_conflict=key', { method: 'POST', headers: { Prefer: `resolution=${how}-duplicates,return=minimal` }, body: JSON.stringify(rows) });
+    if (!r.ok) throw new Error('圖號表寫入失敗(' + r.status + ')');
+  };
+  await put(fresh, 'ignore');   // 剛好有人同時存了就不蓋
+  await put(proposals, 'merge');
+  if (stale.length) await rest('/rest/v1/app_config?key=in.(' + stale.join(',') + ')', { method: 'DELETE' });
+  await put([{ key: 'ds_sheet_sync', value: JSON.stringify({ at, projects: list(body.projects), missing: list(body.missing) }) }], 'merge');
+  return { added: fresh.length, changed: proposals.length, same };
 }
 
 Deno.serve(async (req) => {
@@ -91,6 +126,8 @@ Deno.serve(async (req) => {
       if (!r.ok) return json({ ok: false, error: '寫入失敗(' + r.status + ')', detail: r.data }, 500);
       return json({ ok: true, run_id: r.data, rows: rows.length });
     }
+
+    if (action === 'sheets') return json({ ok: true, ...await saveSheets(body) });
 
     if (action === 'poll') {
       const claim = () => rest('/rest/v1/rpc/eg_sp_sync_poll', { method: 'POST', body: JSON.stringify({ p_host: String(body.host || '') }) });
