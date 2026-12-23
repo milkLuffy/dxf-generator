@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.23.2"/>
+<meta name="sc-version" content="2026.12.23.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -5931,6 +5931,10 @@ window.normalizeFullWidth=function(value){
     #page-drawingsearch .ds-print-chip button{border:0;background:transparent;color:var(--text3);cursor:pointer;padding:0 2px;font-size:15px;line-height:1}
     #page-drawingsearch .ds-progress{height:7px;background:var(--bg3);border-radius:20px;overflow:hidden;margin-top:10px}
     #page-drawingsearch .ds-progress>i{display:block;height:100%;width:0;background:var(--accent2);transition:width .2s}
+    #page-drawingsearch .ds-keep-note{margin-top:4px;color:var(--text2)}
+    #page-drawingsearch .ds-keep-note b{color:var(--accent);font-weight:600}
+    #page-drawingsearch .ds-meta.ds-keep{color:var(--accent)}
+    #page-drawingsearch .ds-card-item.is-removed{opacity:.6}
     #page-drawingsearch .ds-usage{margin-bottom:12px;padding:10px 14px}
     #page-drawingsearch .ds-usage-head{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;font-size:13px;color:var(--text2)}
     #page-drawingsearch .ds-usage-head b{color:var(--text);font-weight:600}
@@ -6023,7 +6027,9 @@ window.normalizeFullWidth=function(value){
         <summary>📘 使用規則（點此展開）</summary>
         <ul>
           <li><b>誰能刪除：</b>管理員可以刪全部圖面；上傳者可以刪自己上傳的（電腦、手機都可以）；其他人只能看。刪除前會再確認一次，<span class="warn">刪了無法復原</span>。</li>
-          <li><b>自動刪除：</b>工程區所有構件（非本公司製作的不算）在線上進度表都填了出貨日期，或工程區／工程改成「轉包」時，該區圖面會<span class="warn">自動刪除、無法復原</span>。只有「已完成」（A202 都登記了）不會刪。</li>
+          <li><b>出貨後圖面留 14 天：</b>構件在線上進度表填了出貨日期，圖面會再留 <b>14 天</b>，卡片上會寫「圖面留到哪一天」。過了那天的半夜<span class="warn">自動移除、無法復原</span>，卡片改成「已出貨，圖面已移除」；頁碼和標記不變，其他構件不受影響。
+            <br>同一張圖有好幾支構件時，全部出貨才開始算；出貨後才上傳或換頁的，從上傳那天算 14 天。出貨日期填錯，14 天內改掉就不會移除；補登很久以前的日期，也至少會再留 3 天。已移除的圖還要用，可以用「換這頁」重新上傳那一頁。</li>
+          <li><b>整份自動刪除：</b>工程區所有構件（非本公司製作的不算）都出貨、而且最後一支也滿 14 天，整份圖面會自動刪除。工程區或工程改成「轉包」時<span class="warn">不會等 14 天，馬上刪除</span>。只有「已完成」（A202 都登記了）不會刪。</li>
           <li><b>上傳：</b>只能用電腦上傳（手機不顯示上傳區），而且只能上傳到「進行中」的工程區。</li>
           <li><b>自動壓縮：</b>上傳的彩色掃描圖超過 300 dpi 時，會先在電腦上自動壓到 300 dpi 再上傳（檔案約剩四到六成，字和尺寸仍清楚）；本來就小的檔案、黑白掃描和電腦直接轉出的 PDF 不會動。單頁更新用 PDF 換頁也一樣。以前上傳的圖面不會改。</li>
           <li><b>容量條：</b>顯示整個系統的雲端檔案空間（圖面、手機預覽圖、驗貨報告都算）。快滿時會變色，請先刪掉用不到的圖面。</li>
@@ -6047,6 +6053,7 @@ window.normalizeFullWidth=function(value){
         <div class="ds-title">搜尋構件編號</div>
         <input id="ds-search" class="ds-input" autocomplete="off" placeholder="打字即時篩選，例如：B6B01" oninput="dsSearchInput()" oncompositionend="dsSearchInput()" onkeyup="dsSearchInput()">
         <div class="ds-status">已列出本區所有可查閱構件（BOM 白名單）；在上方輸入即可即時篩選。點卡片可單張開圖；勾選多張後按「開啟」，會合併成同一個分頁，依下方清單順序翻頁（手機可雙指縮放）。</div>
+        <div class="ds-status ds-keep-note"><b>構件出貨後，圖面只留 14 天</b>，到期會自動移除；還要用的請先下載。</div>
         <div id="ds-print-tray" class="ds-print-tray" hidden></div>
         <div id="ds-results" class="ds-list"><div class="ds-empty">請先選擇工程與區域</div></div>
       </section>
@@ -35443,11 +35450,12 @@ async function inspMergeDrawingAttachment(checked, zoneId, title) {
   const files = Array.isArray(fileResult.data) ? fileResult.data : [];
   // 同一圖號若有多份上傳(改版重傳),只用最新上傳那份 PDF 的頁
   const fileRank = new Map(files.map((f, i) => [f.id, i]));
-  const pagesByDrawing = new Map();
+  const pagesByDrawing = new Map(), removedKeys = new Set();
   (pageResult.data || []).forEach(p => {
     if (!fileRank.has(p.file_id)) return;
     const k = dsNorm(p.drawing_no);
     if (!k) return;
+    if (dsIsRemoved(files[fileRank.get(p.file_id)], p.page_no)) { removedKeys.add(k); return; }   // 出貨滿 14 天已移除的頁只剩說明,不附
     if (!pagesByDrawing.has(k)) pagesByDrawing.set(k, []);
     pagesByDrawing.get(k).push(p);
   });
@@ -35455,7 +35463,7 @@ async function inspMergeDrawingAttachment(checked, zoneId, title) {
   checked.forEach(c => {
     const k = dsNorm(c && c.drawing_no);
     const list = k ? pagesByDrawing.get(k) : null;
-    if (!list || !list.length) { if (c && c.part_no) missing.push(c.part_no + (c.drawing_no ? '（圖號 ' + c.drawing_no + '）' : '（BOM 沒填圖號）')); return; }
+    if (!list || !list.length) { if (c && c.part_no) missing.push(c.part_no + (removedKeys.has(k) ? '（已出貨，圖面已移除）' : c.drawing_no ? '（圖號 ' + c.drawing_no + '）' : '（BOM 沒填圖號）')); return; }
     const newest = Math.min(...list.map(p => fileRank.get(p.file_id)));
     list.filter(p => fileRank.get(p.file_id) === newest)
       .sort((a, b) => a.page_no - b.page_no)
@@ -60468,7 +60476,7 @@ function dsRenderUsage(data) {
   dsEl('ds-usage-bar').style.width = Math.min(100, percent) + '%';
   const note = dsEl('ds-usage-note');
   note.hidden = percent < 80;
-  note.textContent = percent >= 95 ? '空間快用完了，再上傳可能會失敗；請先刪掉用不到的圖面。' : '空間快滿了；整區出貨後圖面會自動刪除，用不到的圖面也可以先刪。';
+  note.textContent = percent >= 95 ? '空間快用完了，再上傳可能會失敗；請先刪掉用不到的圖面。' : '空間快滿了；構件出貨滿 14 天會自動移除圖面，用不到的也可以先刪。';
 }
 async function dsLoadUsage() {
   if (isGuest || !currentSession) return;
@@ -60550,6 +60558,15 @@ async function dsProjectChanged() {
     dsZones.map(zone => '<option value="' + zone.id + '">' + dsEsc(zone.zone_code || '') + ' ' + dsEsc(zone.zone_name || '') + '</option>').join('');
 }
 
+/* 出貨後圖面留 14 天:日期由資料庫函式 drawing_ship_state 算,半夜由 drawing-ship-clean 移除 */
+let dsShipState = new Map();
+const dsIsRemoved = (file, pageNo) => !!(file?.page_removed && file.page_removed[pageNo]);
+function dsKeepText(row, file) {
+  const s = dsShipState.get(row.file_id + '|' + row.page_no);
+  const md = d => { const m = String(d || '').match(/^\d+-(\d+)-(\d+)/); return m ? Number(m[1]) + '/' + Number(m[2]) : ''; };
+  if (dsIsRemoved(file, row.page_no)) return '已出貨' + (s?.ship_on ? ' ' + md(s.ship_on) : '') + '，圖面已移除';
+  return s?.due_on ? '已出貨 ' + md(s.ship_on) + '，圖面留到 ' + md(s.due_on) : '';
+}
 async function dsZoneChanged() {
   const zoneId = dsZoneId();
   dsActiveFileId = '';
@@ -60563,15 +60580,17 @@ async function dsZoneChanged() {
     return;
   }
   dsEl('ds-bom-status').textContent = '載入 BOM 圖號與圖面頁碼…';
-  const [bomResult, fileResult, pageResult, sheetResult] = await Promise.all([
+  const [bomResult, fileResult, pageResult, sheetResult, shipResult] = await Promise.all([
     sbFetchAll('/rest/v1/components?select=part_no,drawing_no&zone_id=eq.' + encodeURIComponent(zoneId)),
     sbFetch('/rest/v1/drawing_files?select=*&zone_id=eq.' + encodeURIComponent(zoneId) + '&order=created_at.desc'),
     sbFetchAll('/rest/v1/drawing_page_drawings?select=id,file_id,drawing_no,page_no&zone_id=eq.' + encodeURIComponent(zoneId)),
-    sbFetch('/rest/v1/app_config?select=value&key=eq.' + encodeURIComponent(dsSheetKey(zoneId)))
+    sbFetch('/rest/v1/app_config?select=value&key=eq.' + encodeURIComponent(dsSheetKey(zoneId))),
+    sbFetch('/rest/v1/rpc/drawing_ship_state', { method: 'POST', body: JSON.stringify({ p_zone: Number(zoneId) }) })
   ]);
   if (zoneId !== dsZoneId()) return;   // 載入途中換了工程區
   dsBom = bomResult.ok && Array.isArray(bomResult.data) ? bomResult.data : [];
   dsBuildDrawingGroups();
+  dsShipState = new Map((shipResult.ok && Array.isArray(shipResult.data) ? shipResult.data : []).map(s => [s.file_id + '|' + s.page_no, s]));
   dsSheet = null;
   try { const raw = sheetResult.ok && sheetResult.data?.[0]?.value; const list = raw ? JSON.parse(raw) : null; if (Array.isArray(list) && list.length) dsSheet = list.map(String); } catch (_) {}
   dsRenderSheetStatus();
@@ -61364,10 +61383,12 @@ function dsSearch() {
     const keys = g.rows.map(dsPrintKey);
     const sheet = g.rows.length > 1 ? '（共 ' + g.rows.length + ' 張）' : sheetNo(row);
     const pagesText = g.rows.map(r => r.page_no).join('、');
-    return '<div class="ds-card-item" role="button" tabindex="0" title="點卡片以原始畫質開啟（手機可雙指縮放）" onclick="dsResultCardOpen(event,' + gi + ')" onkeydown="dsResultCardKey(event,' + gi + ')">' +
+    const keep = dsKeepText(row, file), gone = g.rows.every(r => dsIsRemoved(file, r.page_no));
+    return '<div class="ds-card-item' + (gone ? ' is-removed' : '') + '" role="button" tabindex="0" title="點卡片以原始畫質開啟（手機可雙指縮放）" onclick="dsResultCardOpen(event,' + gi + ')" onkeydown="dsResultCardKey(event,' + gi + ')">' +
       '<div class="ds-code">' + dsEsc(row.part_no) + '</div>' +
       '<div class="ds-meta">圖號 ' + dsEsc(row.drawing_no) + sheet + '</div>' +
       '<div class="ds-meta">' + dsEsc(file?.original_name || 'PDF') + ' · 第 ' + pagesText + ' 頁</div>' +
+      (keep ? '<div class="ds-meta' + (gone ? '' : ' ds-keep') + '">' + keep + '</div>' : '') +
       '<div class="ds-card-actions"><label class="ds-print-check" title="勾選可一次開啟／列印多張"><input type="checkbox" data-ds-group="' + gi + '"' + (keys.every(k => dsPrintQueue.has(k)) ? ' checked' : '') + ' onchange="dsToggleGroupPrint(' + gi + ',this.checked)"><span>選取</span></label>' +
       '<button class="btn" onclick="dsPrintGroup(' + gi + ')">列印</button></div></div>';
   }).join('');
