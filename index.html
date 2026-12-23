@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.23.1"/>
+<meta name="sc-version" content="2026.12.23.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -5931,6 +5931,14 @@ window.normalizeFullWidth=function(value){
     #page-drawingsearch .ds-print-chip button{border:0;background:transparent;color:var(--text3);cursor:pointer;padding:0 2px;font-size:15px;line-height:1}
     #page-drawingsearch .ds-progress{height:7px;background:var(--bg3);border-radius:20px;overflow:hidden;margin-top:10px}
     #page-drawingsearch .ds-progress>i{display:block;height:100%;width:0;background:var(--accent2);transition:width .2s}
+    #page-drawingsearch .ds-usage{margin-bottom:12px;padding:10px 14px}
+    #page-drawingsearch .ds-usage-head{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;font-size:13px;color:var(--text2)}
+    #page-drawingsearch .ds-usage-head b{color:var(--text);font-weight:600}
+    #page-drawingsearch .ds-usage .ds-progress{margin-top:7px}
+    #page-drawingsearch .ds-usage .ds-status{margin-top:5px}
+    #page-drawingsearch .ds-usage.warn .ds-progress>i{background:var(--accent)}
+    #page-drawingsearch .ds-usage.full .ds-progress>i{background:var(--red)}
+    #page-drawingsearch .ds-usage.full .ds-status{color:var(--red)}
     #page-drawingsearch .ds-list{display:grid;gap:8px;margin-top:10px}
     #page-drawingsearch .ds-item{border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--bg3);display:flex;align-items:center;justify-content:space-between;gap:10px}
     #page-drawingsearch .ds-file-card{cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
@@ -6017,10 +6025,17 @@ window.normalizeFullWidth=function(value){
           <li><b>誰能刪除：</b>管理員可以刪全部圖面；上傳者可以刪自己上傳的（電腦、手機都可以）；其他人只能看。刪除前會再確認一次，<span class="warn">刪了無法復原</span>。</li>
           <li><b>自動刪除：</b>工程區所有構件（非本公司製作的不算）在線上進度表都填了出貨日期，或工程區／工程改成「轉包」時，該區圖面會<span class="warn">自動刪除、無法復原</span>。只有「已完成」（A202 都登記了）不會刪。</li>
           <li><b>上傳：</b>只能用電腦上傳（手機不顯示上傳區），而且只能上傳到「進行中」的工程區。</li>
+          <li><b>自動壓縮：</b>上傳的彩色掃描圖超過 300 dpi 時，會先在電腦上自動壓到 300 dpi 再上傳（檔案約剩四到六成，字和尺寸仍清楚）；本來就小的檔案、黑白掃描和電腦直接轉出的 PDF 不會動。單頁更新用 PDF 換頁也一樣。以前上傳的圖面不會改。</li>
+          <li><b>容量條：</b>顯示整個系統的雲端檔案空間（圖面、手機預覽圖、驗貨報告都算）。快滿時會變色，請先刪掉用不到的圖面。</li>
           <li><b>手機看圖：</b>手機看的是預覽圖（不是原始 PDF，才不會當機）。電腦上傳完、或任何人用電腦登入系統時會在背景自動產生（中斷了下次會從停下的那頁接著做）；還沒產生的頁手機會提示「還在產生中」。可兩指縮放、點兩下放大，直向橫向都能看。</li>
           <li><b>原始畫質、列印、合併多張：</b>請用電腦。</li>
         </ul>
       </details>
+      <div id="ds-usage" class="ds-card ds-usage" hidden>
+        <div class="ds-usage-head"><span id="ds-usage-used"></span><span id="ds-usage-left"></span></div>
+        <div class="ds-progress"><i id="ds-usage-bar"></i></div>
+        <div id="ds-usage-note" class="ds-status" hidden></div>
+      </div>
       <div class="proj-section ds-row ds-sel-row">
         <span class="section-label">工程</span>
         <select id="ds-project" class="filter-select" onchange="dsProjectChanged()"></select>
@@ -59450,7 +59465,7 @@ async function scUploadSharedDrawing(file){
   try{
     scLoadMsg('準備上傳共用圖面…');
     await dsEnsureStorageReady(); await scEnsurePdfjs();
-    const uploadParts=await dsPreparePdfParts(file); let totalPages=0;
+    const uploadParts=await dsPreparePdfParts(await dsShrinkPdf(file,(n,total)=>scLoadMsg('壓縮圖面 '+n+' / '+total+' 頁…'))); let totalPages=0;
     for(const part of uploadParts){
       const doc=await pdfjsLib.getDocument({data:await part.file.arrayBuffer()}).promise;
       part.page_start=totalPages+1; totalPages+=doc.numPages; part.page_end=totalPages;
@@ -60237,10 +60252,99 @@ async function dsStorageUpload(path, file, onProgress) {
   });
 }
 
+/* 上傳前自動壓縮:A3 彩色 600 dpi 掃描一頁 2~3 MB,雲端空間很快就滿。
+   只處理「一張圖蓋滿整頁」的 JPEG 掃描圖(掃描機存的 DCTDecode,有的外面再包一層 Flate),超過 330 dpi 的縮到 300 dpi;
+   黑白(CCITT)、向量圖、有遮罩或 CMYK 的都不動。縮完沒省到一成、或中途出錯就用原檔,不擋上傳。
+   size_bytes 仍記原檔大小(比對重複上傳用),實際存放大小看 storage_parts。 */
+const DS_SHRINK_DPI = 300, DS_SHRINK_OVER_DPI = 330, DS_SHRINK_QUALITY = 0.8;
+let dsShrinkNote = '';
+function dsStoredBytes(file) {
+  const parts = Array.isArray(file?.storage_parts) ? file.storage_parts : [];
+  return parts.reduce((sum, part) => sum + (Number(part.size_bytes) || 0), 0) || Number(file?.size_bytes) || 0;
+}
+async function dsShrinkImage(context, ref, longPt, shortPt) {
+  const { PDFName, PDFRawStream, PDFNumber, PDFArray } = PDFLib;
+  const stream = context.lookup(ref);
+  if (!(stream instanceof PDFRawStream)) return false;
+  const get = key => stream.dict.lookup(PDFName.of(key));
+  if (String(get('Subtype')) !== '/Image' || get('SMask') || get('Mask') || get('Decode') || get('DecodeParms')) return false;
+  const filter = get('Filter');
+  const filters = filter instanceof PDFArray ? filter.asArray().map(String) : [String(filter)];
+  if (filters.join() !== '/DCTDecode' && filters.join() !== '/FlateDecode,/DCTDecode') return false;
+  const w = Number(String(get('Width'))), h = Number(String(get('Height')));
+  const dpi = Math.min(Math.max(w, h) / (longPt / 72), Math.min(w, h) / (shortPt / 72));
+  if (!(dpi > DS_SHRINK_OVER_DPI)) return false;
+  let cs = get('ColorSpace');
+  let gray = String(cs) === '/DeviceGray', rgb = String(cs) === '/DeviceRGB';
+  if (cs instanceof PDFArray && String(cs.lookup(0)) === '/ICCBased') {
+    const n = Number(String(cs.lookup(1)?.dict?.lookup(PDFName.of('N'))));
+    gray = n === 1; rgb = n === 3;
+  }
+  if (!gray && !rgb) return false;
+  let blob = new Blob([stream.contents]);
+  if (filters.length === 2) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate'))).blob();
+  const tw = Math.round(w * DS_SHRINK_DPI / dpi), th = Math.round(h * DS_SHRINK_DPI / dpi);
+  const bitmap = await createImageBitmap(new Blob([blob], { type: 'image/jpeg' }), { imageOrientation: 'none', colorSpaceConversion: 'none', resizeWidth: tw, resizeHeight: th, resizeQuality: 'high' });
+  const canvas = document.createElement('canvas');
+  let out;
+  try {
+    canvas.width = tw; canvas.height = th;
+    canvas.getContext('2d', { alpha: false }).drawImage(bitmap, 0, 0);
+    out = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', DS_SHRINK_QUALITY));
+  } finally { bitmap.close(); canvas.width = canvas.height = 0; }
+  if (!out || out.type !== 'image/jpeg' || out.size > stream.contents.length * 0.9) return false;
+  const dict = stream.dict.clone(context);
+  dict.set(PDFName.of('Width'), PDFNumber.of(tw));
+  dict.set(PDFName.of('Height'), PDFNumber.of(th));
+  dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+  dict.set(PDFName.of('BitsPerComponent'), PDFNumber.of(8));
+  if (gray) dict.set(PDFName.of('ColorSpace'), PDFName.of('DeviceRGB'));   // canvas 只會輸出三色 JPEG
+  context.assign(ref, PDFRawStream.of(dict, new Uint8Array(await out.arrayBuffer())));
+  return true;
+}
+/* 直接改 doc 裡的圖;回傳縮了幾張 */
+async function dsShrinkDoc(doc, say) {
+  const { PDFName, PDFRef, PDFDict } = PDFLib;
+  const sizes = new Map(), pages = doc.getPages();
+  pages.forEach(page => {
+    const box = page.getSize(), xobj = page.node.Resources()?.lookup(PDFName.of('XObject'));
+    if (!(xobj instanceof PDFDict)) return;
+    xobj.entries().forEach(([, ref]) => {
+      if (!(ref instanceof PDFRef)) return;
+      const old = sizes.get(ref) || [0, 0];
+      sizes.set(ref, [Math.max(old[0], box.width, box.height), Math.max(old[1], Math.min(box.width, box.height))]);
+    });
+  });
+  let done = 0, index = 0;
+  for (const [ref, [longPt, shortPt]] of sizes) {
+    say?.(++index, sizes.size);
+    try { if (await dsShrinkImage(doc.context, ref, longPt, shortPt)) done++; }
+    catch (error) { console.warn('圖面壓縮：有一頁壓不了，保留原樣', error); }
+  }
+  return done;
+}
+async function dsShrinkPdf(file, say) {
+  dsShrinkNote = '';
+  if (dsTouchTab() || typeof DecompressionStream === 'undefined' || typeof createImageBitmap === 'undefined') return file;
+  try {
+    await scLoadLib('pdf-lib', 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
+    const doc = await PDFLib.PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+    if (doc.isEncrypted) return file;
+    if (!await dsShrinkDoc(doc, say)) return file;
+    const bytes = await doc.save({ useObjectStreams: true, addDefaultPage: false, objectsPerTick: 50 });
+    if (bytes.length > file.size * 0.9) return file;
+    dsShrinkNote = '已自動壓縮 ' + (file.size / 1048576).toFixed(1) + ' MB → ' + (bytes.length / 1048576).toFixed(1) + ' MB。';
+    return new File([bytes], file.name, { type: 'application/pdf', lastModified: file.lastModified });
+  } catch (error) {
+    console.warn('圖面壓縮失敗，改用原檔上傳', error);
+    return file;
+  }
+}
+
 async function dsPreparePdfParts(file) {
   if (file.size <= DS_PART_TARGET_BYTES) return [{ file, page_start: 1, page_end: null }];
 
-  dsSetProgress(5, 'PDF 超過 50 MB，正在保留原始清晰度並自動分卷…');
+  dsSetProgress(5, 'PDF 超過 45 MB，正在自動分卷…');
   await scLoadLib('pdf-lib', 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
   const sourceBytes = await file.arrayBuffer();
   const source = await PDFLib.PDFDocument.load(sourceBytes, { ignoreEncryption: true });
@@ -60346,7 +60450,36 @@ function dsSetSelectedFileName(name = '') {
   label.title = text;
 }
 
+/* 雲端檔案空間:總用量由資料庫函式 drawing_storage_usage 算,上限也在那支函式裡 */
+function dsFmtSize(bytes) {
+  const mb = Math.max(0, Number(bytes) || 0) / 1048576;
+  return mb >= 1024 ? (mb / 1024).toFixed(2).replace(/\.?0+$/, '') + ' GB' : Math.round(mb) + ' MB';
+}
+function dsRenderUsage(data) {
+  const box = dsEl('ds-usage'); if (!box) return;
+  const used = Number(data?.used), limit = Number(data?.limit);
+  if (!Number.isFinite(used) || !(limit > 0)) { box.hidden = true; return; }
+  const percent = used / limit * 100;
+  box.hidden = false;
+  box.classList.toggle('warn', percent >= 80 && percent < 95);
+  box.classList.toggle('full', percent >= 95);
+  dsEl('ds-usage-used').innerHTML = '雲端檔案空間　已用 <b>' + dsFmtSize(used) + '</b>／' + dsFmtSize(limit) + '（' + Math.round(percent) + '%）';
+  dsEl('ds-usage-left').innerHTML = used > limit ? '<b>已超過 ' + dsFmtSize(used - limit) + '</b>' : '還剩 <b>' + dsFmtSize(limit - used) + '</b>';
+  dsEl('ds-usage-bar').style.width = Math.min(100, percent) + '%';
+  const note = dsEl('ds-usage-note');
+  note.hidden = percent < 80;
+  note.textContent = percent >= 95 ? '空間快用完了，再上傳可能會失敗；請先刪掉用不到的圖面。' : '空間快滿了；整區出貨後圖面會自動刪除，用不到的圖面也可以先刪。';
+}
+async function dsLoadUsage() {
+  if (isGuest || !currentSession) return;
+  try {
+    const r = await sbFetch('/rest/v1/rpc/drawing_storage_usage', { method: 'POST', body: '{}' });
+    if (r.ok) dsRenderUsage(r.data);
+  } catch (error) { console.warn('容量讀取失敗', error); }
+}
+
 async function dsLoadAllUploaded(render = true) {
+  if (dsEl('page-drawingsearch')?.classList.contains('active')) dsLoadUsage();   // 不 await
   const [fileResult, pageResult, zoneResult] = await Promise.all([
     sbFetchAll('/rest/v1/drawing_files?select=*&order=created_at.desc'),
     sbFetchAll('/rest/v1/drawing_page_drawings?select=id,file_id,drawing_no,page_no'),
@@ -60767,7 +60900,7 @@ async function dsFileSelected(input) {
     dsSetProgress(1, '正在檢查 PDF 與 Supabase Storage…');
     await dsEnsureStorageReady();
     await scEnsurePdfjs();
-    const uploadParts = await dsPreparePdfParts(file);
+    const uploadParts = await dsPreparePdfParts(await dsShrinkPdf(file, (n, total) => dsSetProgress(Math.max(1, Math.round(n / total * 60)), '壓縮圖面 ' + n + ' / ' + total + ' 頁…（請不要關閉頁面）')));
     let totalPages = 0;
     for (let index = 0; index < uploadParts.length; index++) {
       const part = uploadParts[index];
@@ -60794,12 +60927,12 @@ async function dsFileSelected(input) {
     dsApplyDefaultMapping();
     if (dsPendingBlocked()) {
       dsPending.needSheet = true;   // 跳過要貼圖號表,這次就一定要貼才能上傳
-      dsSetProgress(100, 'PDF 準備完成，但' + dsPendingCountText() + '，頁數對不起來；請先貼上圖號表再上傳。');
+      dsSetProgress(100, 'PDF 準備完成，' + dsShrinkNote + '但' + dsPendingCountText() + '，頁數對不起來；請先貼上圖號表再上傳。');
       input.value = '';
       dsSheetAskPaste();
       return;
     }
-    dsSetProgress(100, 'PDF 準備完成，已依' + (dsSheet ? '圖號表' : ' BOM 圖號') + '順序預填；請預覽並修正後按「上傳並儲存頁碼標記」。');
+    dsSetProgress(100, 'PDF 準備完成，' + dsShrinkNote + '已依' + (dsSheet ? '圖號表' : ' BOM 圖號') + '順序預填；請預覽並修正後按「上傳並儲存頁碼標記」。');
     input.value = '';
   } catch (error) {
     console.error(error);
@@ -61143,7 +61276,7 @@ function dsRenderFiles() {
     const isActive = file.id === dsActiveFileId;
     return '<div class="ds-item ds-file-card' + (isActive ? ' is-active' : '') + '" role="button" tabindex="0" aria-label="選擇 ' + dsEsc(file.original_name) + ' 進行搜尋" onclick="if(!event.target.closest(\'button\'))dsActivateFile(\'' + file.id + '\')" onkeydown="dsFileCardKeydown(event,\'' + file.id + '\')"><div class="ds-item-main"><div>' + dsEsc(file.original_name) + (isActive ? ' · 搜尋中' : '') + '</div>' +
       '<div class="ds-meta">' + dsEsc(locationText) + '</div><div class="ds-meta">' +
-      file.page_count + ' 頁 · 已標記 ' + rows.length + ' 頁／' + drawingCount + ' 個圖號 · ' + (Number(file.size_bytes || 0) / 1048576).toFixed(1) + ' MB' +
+      file.page_count + ' 頁 · 已標記 ' + rows.length + ' 頁／' + drawingCount + ' 個圖號 · ' + (dsStoredBytes(file) / 1048576).toFixed(1) + ' MB' +
       (uploadedAt ? ' · ' + dsEsc(uploadedAt) : '') + dsReplacedText(file) + '</div></div><div class="ds-row">' +
       '<button class="btn" onclick="dsOpenFile(\'' + file.id + '\',1)">開啟</button>' +
       (canManage ? '<button class="btn" onclick="' + (sameZone ? 'dsEditFileMappings' : 'dsSelectFileZone') + '(\'' + file.id + '\')">' + (sameZone ? '編輯標記' : '切換並編輯') + '</button>' : '') +
@@ -62361,7 +62494,11 @@ async function dsReplaceRun() {
     if (s.srcBytes) {
       const src = await PDFLib.PDFDocument.load(s.srcBytes, { ignoreEncryption: true });
       const srcIndex = Math.max(1, Math.min(s.srcPages, Number(dsEl('ds-replace-srcpage').value) || 1)) - 1;
-      [newPage] = await out.copyPages(src, [srcIndex]);
+      const one = await PDFLib.PDFDocument.create();   // 先抽出那一頁再壓,不動其他頁
+      one.addPage((await one.copyPages(src, [srcIndex]))[0]);
+      await one.flush();
+      if (!src.isEncrypted) await dsShrinkDoc(one);
+      [newPage] = await out.copyPages(one, [0]);
     }
     let c = 0;
     for (let i = 0; i < count; i++) {
