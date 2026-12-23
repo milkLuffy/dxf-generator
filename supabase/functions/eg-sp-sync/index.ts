@@ -1,13 +1,14 @@
 // 長榮 SP 檔案同步的上傳入口(給 Windows 登入程式 EvergreenOneClickLogin.exe 的同步模式用)
 //  ・不用登入 JWT,改用標頭 x-eg-sync-key 比對 secret EG_SYNC_KEY(exe 裡不放 service_role)
 //  ・GET  ?action=zones      → 系統裡全部工程區 [{proj, zone}],exe 只留對得到的資料列
+//  ・GET  ?action=sheet_plan → 圖號表這次要不要抓:need=還沒有圖號表的工程區;full=滿 7 天,該整個檢查一次改版
 //  ・GET  ?action=last       → 上一次成功同步的 files(exe 比對雜湊,沒變的原始檔不重傳)
 //  ・POST {action:'upload', run, sources, rows} → eg_sp_replace(一個交易整批取代)
 //  ・POST {action:'log', run} → 只記一筆同步紀錄(失敗時用)
 //  ・POST {action:'poll', host, wait}  → 虛擬機待命程式報到,領網頁「立即同步」的請求(request_id 或 null);
 //      wait=最多等幾秒(≤25):先不回應,有人按就馬上回,按下去 1～2 秒就收到,呼叫次數跟每 30 秒問一次一樣
 //  ・POST {action:'finish', id, ok, message} → 回報那一筆的結果
-//  ・POST {action:'sheets', projects, missing, sheets:[{proj,zone,file,labels}]} → 圖面快搜的圖號表:沒有的補上;
+//  ・POST {action:'sheets', full, projects, missing, sheets:[{proj,zone,file,labels}]} → 圖面快搜的圖號表:沒有的補上;
 //      已有而內容不同的不直接換,另存 ds_sheet_new_<zoneId>,由使用者在圖面快搜決定
 //  ・POST {action:'file_urls', kinds:['parts','shiwen','boan','order']} → 原始 Excel 的覆蓋上傳網址
 // 部署:supabase functions deploy eg-sp-sync --project-ref eblatxdgcxyjvrpixbnr --no-verify-jwt --use-api
@@ -57,6 +58,17 @@ async function zones() {
   return out;
 }
 
+const SHEET_FULL_DAYS = 7;
+async function sheetPlan() {
+  const [all, cur] = await Promise.all([zones(), rest('/rest/v1/app_config?select=key,value&key=like.ds_sheet_*&limit=5000')]);
+  if (!cur.ok || !Array.isArray(cur.data)) throw new Error('讀現有圖號表失敗(' + cur.status + ')');
+  const now = new Map((cur.data as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+  let last = 0;
+  try { const s = JSON.parse(now.get('ds_sheet_sync') || '{}'); last = Date.parse(s.full_at || s.at) || 0; } catch { /* 沒有紀錄＝該檢查 */ }
+  const has = (id: number) => { try { const v = JSON.parse(now.get('ds_sheet_' + id) || 'null'); return Array.isArray(v) && v.length > 0; } catch { return false; } };
+  return { need: all.filter((z) => !has(z.id)).map((z) => ({ proj: z.proj, zone: z.zone })), full: Date.now() - last > (SHEET_FULL_DAYS * 24 - 2) * 3600e3 };
+}
+
 async function saveSheets(body: Record<string, unknown>) {
   const ids = new Map((await zones()).map((z) => [z.proj + '|' + z.zone, z.id]));
   const now = new Map<string, unknown>();
@@ -86,7 +98,15 @@ async function saveSheets(body: Record<string, unknown>) {
   await put(fresh, 'ignore');   // 剛好有人同時存了就不蓋
   await put(proposals, 'merge');
   if (stale.length) await rest('/rest/v1/app_config?key=in.(' + stale.join(',') + ')', { method: 'DELETE' });
-  await put([{ key: 'ds_sheet_sync', value: JSON.stringify({ at, projects: list(body.projects), missing: list(body.missing) }) }], 'merge');
+  // 只補幾個工程的那種:工程清單和整個檢查的時間沿用上次的
+  const prev = (now.get('ds_sheet_sync') || {}) as { at?: string; full_at?: string; projects?: string[]; missing?: string[] };
+  const projects = list(body.projects), missing = list(body.missing), full = body.full !== false;
+  const info = full ? { at, full_at: at, projects, missing } : {
+    at, full_at: prev.full_at || prev.at || at,
+    projects: [...new Set([...(prev.projects || []), ...projects])].sort(),
+    missing: [...new Set([...(prev.missing || []).filter((p) => !projects.includes(p)), ...missing])].sort(),
+  };
+  await put([{ key: 'ds_sheet_sync', value: JSON.stringify(info) }], 'merge');
   return { added: fresh.length, changed: proposals.length, same };
 }
 
@@ -98,6 +118,7 @@ Deno.serve(async (req) => {
     if (req.method === 'GET') {
       const action = new URL(req.url).searchParams.get('action');
       if (action === 'zones') return json({ ok: true, zones: await zones() });
+      if (action === 'sheet_plan') return json({ ok: true, ...await sheetPlan() });
       if (action === 'last') {
         const r = await rest('/rest/v1/eg_sp_runs?select=id,finished_at,files&ok=is.true&order=id.desc&limit=1');
         const row = Array.isArray(r.data) ? (r.data as unknown[])[0] : null;
