@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.23.4"/>
+<meta name="sc-version" content="2026.12.23.5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -5967,6 +5967,16 @@ window.normalizeFullWidth=function(value){
     #page-drawingsearch .ds-map-row{display:grid;grid-template-columns:64px minmax(180px,1fr) minmax(140px,1.2fr) auto auto auto;gap:7px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg3)}
     #page-drawingsearch .ds-map-page{font-size:13px;font-weight:600;white-space:nowrap}.ds-map-select{width:100%;min-width:0}.ds-map-detail{font-size:11px;color:var(--text3);min-width:0;overflow-wrap:anywhere}
     #page-drawingsearch .ds-sheet-box{padding:10px;border:1px dashed var(--border);border-radius:8px;margin:8px 0}
+    #page-drawingsearch .ds-sheet-new{margin-top:8px;padding:9px 11px;border:1px solid var(--warn,#d97706);border-radius:8px;font-size:13px;line-height:1.7}
+    #ds-sheet-dlg{margin:auto;width:min(720px,94vw);max-height:88vh;padding:0;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text)}
+    #ds-sheet-dlg::backdrop{background:rgba(0,0,0,.45)}
+    #ds-sheet-dlg .hd{padding:14px 16px 8px;font-weight:700}
+    #ds-sheet-dlg .bd{padding:0 16px;max-height:58vh;overflow:auto;font-size:13px;line-height:1.7}
+    #ds-sheet-dlg table{width:100%;border-collapse:collapse;margin:6px 0 10px}
+    #ds-sheet-dlg th,#ds-sheet-dlg td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+    #ds-sheet-dlg th{position:sticky;top:0;background:var(--bg2)}
+    #ds-sheet-dlg .ft .btn{flex:0 0 auto;width:auto}
+    #ds-sheet-dlg .ft{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px}
     #page-drawingsearch .ds-sheet-box textarea{width:100%;box-sizing:border-box;font-family:var(--mono);font-size:12px;margin-top:8px;resize:vertical}
     #page-drawingsearch .ds-sheet-label{color:var(--accent2);font-family:var(--mono)}
     #page-drawingsearch .ds-map-warn{padding:9px 11px;border:1px solid #d29922;border-radius:8px;background:rgba(210,153,34,.12);color:#d29922;font-size:12px;line-height:1.6}
@@ -6036,6 +6046,8 @@ window.normalizeFullWidth=function(value){
             <br>同一張圖有好幾支構件時，全部出貨才開始算；出貨後才上傳或換頁的，從上傳那天算 14 天。出貨日期填錯，14 天內改掉就不會移除；補登很久以前的日期，也至少會再留 3 天。已移除的圖還要用，可以用「換這頁」重新上傳那一頁。</li>
           <li><b>整份自動刪除：</b>工程區所有構件（非本公司製作的不算）都出貨、而且最後一支也滿 14 天，整份圖面會自動刪除。工程區或工程改成「轉包」時<span class="warn">不會等 14 天，馬上刪除</span>。只有「已完成」（A202 都登記了）不會刪。</li>
           <li><b>上傳：</b>只能用電腦上傳（手機不顯示上傳區），而且只能上傳到「進行中」的工程區。</li>
+          <li><b>圖號表：</b>上傳區可以直接選長榮的「工程圖號表」Excel，一次選好幾本也行，系統會分到各工程區，之後上傳 PDF 就自動照順序對頁碼。還沒有圖號表的會先打勾；已經有而內容不同的，要換才打勾。同一區同時有一次加工和二次加工時，用二次加工的；作廢、取消的圖號不算。
+            <br>系統只比對<b>頁數和順序</b>，不會讀圖上的圖號，上傳前還是要預覽確認。</li>
           <li><b>自動壓縮：</b>上傳的彩色掃描圖超過 300 dpi 時，會先在電腦上自動壓到 300 dpi 再上傳（檔案約剩四到六成，字和尺寸仍清楚）；本來就小的檔案、黑白掃描和電腦直接轉出的 PDF 不會動。單頁更新用 PDF 換頁也一樣。以前上傳的圖面不會改。</li>
           <li><b>容量條：</b>顯示整個系統的雲端檔案空間（圖面、手機預覽圖、驗貨報告都算）。快滿時會變色，請先刪掉用不到的圖面。</li>
           <li><b>手機看圖：</b>手機看的是預覽圖（不是原始 PDF，才不會當機）。電腦上傳完、或任何人用電腦登入系統時會在背景自動產生（中斷了下次會從停下的那頁接著做）；還沒產生的頁手機會提示「還在產生中」。可兩指縮放、點兩下放大，直向橫向都能看。</li>
@@ -6079,17 +6091,19 @@ window.normalizeFullWidth=function(value){
           <div class="ds-sheet-box">
             <div class="ds-row">
               <span class="ds-title" style="font-size:13px;margin:0">圖號表（選填）</span>
-              <input id="ds-sheet-file" class="ds-file-native" type="file" accept=".xlsx,.xls,.csv,.txt" onchange="dsSheetFileSelected(this)">
-              <label class="btn" for="ds-sheet-file">選擇 Excel／CSV</label>
+              <input id="ds-sheet-file" class="ds-file-native" type="file" accept=".xlsx,.xls,.xlsm,.csv,.txt" multiple onchange="dsSheetFileSelected(this)">
+              <label class="btn" for="ds-sheet-file">選擇 Excel／CSV（可多選）</label>
               <button class="btn" onclick="dsSheetTogglePaste()">貼上圖號表(圖號欄位)</button>
               <button id="ds-sheet-clear" class="btn" onclick="dsSheetClear()" hidden>清除圖號表</button>
               <span id="ds-sheet-status" class="ds-status" style="margin:0"></span>
             </div>
+            <div id="ds-sheet-new" class="ds-sheet-new" hidden></div>
             <div id="ds-sheet-paste" hidden>
               <textarea id="ds-sheet-text" class="ds-input" rows="5" placeholder="從 Excel 複製貼上（可含「圖號」標題列，也可連前面的欄位一起貼），或一行一個圖號，例如：&#10;2D2G&#9;S4-D22001(1/2)&#10;2D2G&#9;S4-D22001(2/2)&#10;2D2G&#9;S4-D22002(1/2)&#10;2D2G&#9;S4-D22002(2/2)&#10;2D2G&#9;S4-D22004"></textarea>
               <div class="ds-row" style="margin-top:6px"><button class="btn btn-gen" onclick="dsSheetApplyText()">套用圖號表</button></div>
             </div>
-            <div class="ds-status" style="margin:4px 0 0">有圖號表就照圖號表的順序一頁一頁對；S4-D21041(1/2)、(2/2) 兩頁都會對到 BOM 的 S4-D21041。沒有圖號表就照 BOM 圖號順序。圖號表依工程區存起來，下次上傳同一區不用再貼。</div>
+            <div class="ds-status" style="margin:4px 0 0">有圖號表就照圖號表的順序一頁一頁對；S4-D21041(1/2)、(2/2) 兩頁都會對到 BOM 的 S4-D21041。沒有圖號表就照 BOM 圖號順序。圖號表依工程區存起來，下次上傳同一區不用再貼。<br>長榮整本的「工程圖號表」（一個 Excel 含整個工程）可以直接選，一次選好幾本也行：系統會照「工程分區」分到各區，存之前先列出來給你看。</div>
+            <div id="ds-sheet-sync" class="ds-status" style="margin:4px 0 0" hidden></div>
           </div>
           <div class="ds-progress"><i id="ds-progress-bar"></i></div>
           <div id="ds-progress-text" class="ds-status">選擇 PDF 後，系統會依 BOM 圖號順序預填每一頁。只要預覽並修正封面、缺頁或重複圖號，再一次儲存即可。</div>
@@ -60181,6 +60195,7 @@ let dsViewerFileId = '', dsViewerPartIndex = -1;
 let dsViewerPageNumber = 1, dsViewerPdf = null, dsViewerRenderTask = null, dsActiveFileId = '';
 let dsSearchResults = [], dsPrintSelection = new Set(), dsPrintBusy = false, dsOpenBusy = false;
 let dsPrintQueue = new Map();
+let dsSheetNew = null;   // 長榮有新版、還沒決定要不要換的圖號表 {labels,file,at}
 let dsSheet = null;   // 圖號表(依工程區存 app_config.ds_sheet_<zoneId>):PDF 頁序的圖號清單,例 S4-D21041(1/2)、S4-D21041(2/2)
 let dsViewerPageCache = new Map(), dsViewerPrefetchTask = null, dsViewerPrefetchTimer = 0;
 
@@ -60551,7 +60566,7 @@ async function dsProjectChanged() {
   zoneSelect.innerHTML = '<option value="">載入中…</option>';
   dsEl('ds-file').value = '';
   dsSetSelectedFileName();
-  dsBom = []; dsDrawingGroups = []; dsFiles = []; dsPageDrawings = []; dsPending = null; dsSheet = null; dsRenderSheetStatus(); dsRenderAll();
+  dsBom = []; dsDrawingGroups = []; dsFiles = []; dsPageDrawings = []; dsPending = null; dsSheet = null; dsSheetNew = null; dsRenderSheetStatus(); dsRenderAll();
   if (!projectId) {
     zoneSelect.innerHTML = '<option value="">請先選擇工程</option>';
     return;
@@ -60599,7 +60614,7 @@ async function dsZoneChanged() {
   dsEl('ds-save').disabled = true;
   dsEl('ds-save').textContent = '上傳並儲存頁碼標記';
   if (!zoneId) {
-    dsBom = []; dsDrawingGroups = []; dsFiles = []; dsPageDrawings = []; dsSheet = null; dsRenderSheetStatus(); dsRenderAll();
+    dsBom = []; dsDrawingGroups = []; dsFiles = []; dsPageDrawings = []; dsSheet = null; dsSheetNew = null; dsRenderSheetStatus(); dsRenderAll();
     return;
   }
   dsEl('ds-bom-status').textContent = '載入 BOM 圖號與圖面頁碼…';
@@ -60607,7 +60622,7 @@ async function dsZoneChanged() {
     sbFetchAll('/rest/v1/components?select=part_no,drawing_no&zone_id=eq.' + encodeURIComponent(zoneId)),
     sbFetch('/rest/v1/drawing_files?select=*&zone_id=eq.' + encodeURIComponent(zoneId) + '&order=created_at.desc'),
     sbFetchAll('/rest/v1/drawing_page_drawings?select=id,file_id,drawing_no,page_no&zone_id=eq.' + encodeURIComponent(zoneId)),
-    sbFetch('/rest/v1/app_config?select=value&key=eq.' + encodeURIComponent(dsSheetKey(zoneId))),
+    sbFetch('/rest/v1/app_config?select=key,value&key=in.(' + [dsSheetKey(zoneId), dsSheetNewKey(zoneId), 'ds_sheet_sync'].map(encodeURIComponent).join(',') + ')'),
     sbFetch('/rest/v1/rpc/drawing_ship_state', { method: 'POST', body: JSON.stringify({ p_zone: Number(zoneId) }) }),
     dsLoadInsp(zoneId).catch(error => { console.warn('報驗資料讀取失敗', error); return new Map(); })
   ]);
@@ -60616,8 +60631,13 @@ async function dsZoneChanged() {
   dsBuildDrawingGroups();
   dsInspMap = inspMap;
   dsShipState = new Map((shipResult.ok && Array.isArray(shipResult.data) ? shipResult.data : []).map(s => [s.file_id + '|' + s.page_no, s]));
-  dsSheet = null;
-  try { const raw = sheetResult.ok && sheetResult.data?.[0]?.value; const list = raw ? JSON.parse(raw) : null; if (Array.isArray(list) && list.length) dsSheet = list.map(String); } catch (_) {}
+  const sheetConf = {};
+  for (const row of (sheetResult.ok && Array.isArray(sheetResult.data) ? sheetResult.data : [])) { try { sheetConf[row.key] = JSON.parse(row.value); } catch (_) {} }
+  const savedSheet = sheetConf[dsSheetKey(zoneId)];
+  dsSheet = Array.isArray(savedSheet) && savedSheet.length ? savedSheet.map(String) : null;
+  const newSheet = sheetConf[dsSheetNewKey(zoneId)];
+  dsSheetNew = newSheet && !newSheet.dismissed && Array.isArray(newSheet.labels) && newSheet.labels.length ? newSheet : null;
+  dsRenderSheetSync(sheetConf.ds_sheet_sync);
   dsRenderSheetStatus();
   if (!fileResult.ok || !pageResult.ok) {
     dsFiles = []; dsPageDrawings = [];
@@ -60821,6 +60841,7 @@ function dsSequenceFromPage(index) {
 
 /* 圖號表:從 Excel 整張複製貼上、或選 xlsx/csv。找「圖號」標題那一欄;沒有標題就挑最多格對得上 BOM 圖號的那一欄 */
 const dsSheetKey = zoneId => 'ds_sheet_' + zoneId;
+const dsSheetNewKey = zoneId => 'ds_sheet_new_' + zoneId;
 const dsSheetBase = label => String(label || '').replace(/[（(]\s*\d+\s*[/／]\s*\d+\s*[)）]\s*$/, '').trim();
 
 function dsSheetMatch(label) {
@@ -60867,6 +60888,7 @@ async function dsSheetSet(labels, sourceText) {
 function dsRenderSheetStatus(extra = '') {
   const status = dsEl('ds-sheet-status');
   if (!status) return;
+  dsRenderSheetNew();
   dsEl('ds-sheet-clear').hidden = !dsSheet;
   if (!dsSheet) { status.textContent = dsZoneId() ? '本區沒有圖號表，照 BOM 圖號順序' : ''; return; }
   const missing = dsSheet.filter(label => !dsSheetMatch(label));
@@ -60885,27 +60907,186 @@ function dsSheetApplyText() {
   dsSheetSet(dsSheetParseRows(rows), '貼上').then(() => { if (dsSheet) dsEl('ds-sheet-text').value = ''; });
 }
 
+/* 長榮整本的工程圖號表:每個工作表有「工程分區」「圖號」兩欄。回傳 工程區→圖號清單;不是這種格式回 null
+   同一區出現在好幾個工作表時:二次加工優先,其次其他,最後一次加工;最後一次發行寫作廢/取消的不算(跟 EgSpSheets.cs 同一套規則) */
+function dsSheetParseBook(sheets) {
+  const clean = value => String(value ?? '').trim();
+  const rank = name => /二次加工/.test(name) ? 0 : /一次加工/.test(name) ? 2 : 1;
+  let found = false;
+  const zones = new Map();
+  for (const sheet of sheets.map((item, order) => ({ ...item, order })).sort((x, y) => rank(x.name) - rank(y.name) || x.order - y.order)) {
+    let head = -1, zoneCol = -1, noCol = -1;
+    for (let r = 0; r < Math.min(10, sheet.rows.length) && head < 0; r++) {
+      const cells = (sheet.rows[r] || []).map(cell => clean(cell).replace(/\s/g, ''));
+      zoneCol = cells.indexOf('工程分區'); noCol = cells.indexOf('圖號');
+      if (zoneCol >= 0 && noCol >= 0) head = r;
+    }
+    if (head < 0) continue;
+    found = true;
+    const own = new Map();
+    for (const row of sheet.rows.slice(head + 1)) {
+      const zone = clean(row?.[zoneCol]).toUpperCase(), label = clean(row?.[noCol]);
+      if (!zone || !label || label.length > 60 || !/\d/.test(label)) continue;
+      let voided = -1, issued = -1;   // 作廢後面又有新的發圖單號＝重新發行,照算
+      row.forEach((cell, c) => { if (c <= noCol) return; const text = clean(cell); if (/作廢|取消/.test(text)) voided = c; else if (/^[A-Z]\d{2}-\d+/.test(text)) issued = c; });
+      if (voided > issued) continue;
+      if (!own.has(zone)) own.set(zone, []);
+      if (!own.get(zone).includes(label)) own.get(zone).push(label);
+    }
+    for (const [zone, labels] of own) if (!zones.has(zone)) zones.set(zone, labels);
+  }
+  return found ? zones : null;
+}
+
+const dsSheetSame = (x, y) => Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((label, i) => label === y[i]);
+function dsSheetDiffText(now, next) {
+  const some = list => list.slice(0, 4).join('、') + (list.length > 4 ? '…等 ' + list.length + ' 張' : '');
+  const add = next.filter(label => !now.includes(label)), cut = now.filter(label => !next.includes(label));
+  return '現在 ' + now.length + ' 張 → 新的 ' + next.length + ' 張' + (add.length ? '；多了 ' + some(add) : '') + (cut.length ? '；少了 ' + some(cut) : '') + (!add.length && !cut.length ? '；只有順序不同' : '');
+}
+
 async function dsSheetFileSelected(input) {
-  const file = input.files?.[0];
+  const files = Array.from(input.files || []);
   input.value = '';
-  if (!file) return;
+  if (!files.length) return;
   try {
-    let labels = [];
-    if (/\.(csv|txt)$/i.test(file.name)) {
-      const text = await file.text();
-      labels = dsSheetParseRows(text.split(/\r?\n/).map(line => line.split(line.includes('\t') ? '\t' : ',')));
-    } else {
+    const books = [], failed = [];
+    for (const file of files) {
+      if (/\.(csv|txt)$/i.test(file.name)) {
+        if (files.length > 1) { failed.push(file.name + '：CSV／文字檔請單獨選'); continue; }
+        const text = await file.text();
+        await dsSheetSet(dsSheetParseRows(text.split(/\r?\n/).map(line => line.split(line.includes('\t') ? '\t' : ','))), file.name);
+        return;
+      }
       if (typeof XLSX === 'undefined') throw new Error('Excel 函式庫尚未載入');
-      const book = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      for (const name of book.SheetNames) {   // 多個工作表就接著讀(一區分好幾頁籤的情況)
-        labels = labels.concat(dsSheetParseRows(XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, raw: false, defval: '' })));
+      dsSetProgress(0, '讀取 ' + file.name + ' …');
+      await new Promise(resolve => setTimeout(resolve, 30));   // 先讓畫面顯示,大檔要讀幾秒
+      try {
+        const book = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        const readSheets = raw => book.SheetNames.map(name => ({ name, rows: XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, raw, defval: '' }) }));
+        const zones = dsSheetParseBook(readSheets(true));   // 要原始值:長榮有些格子的顯示格式會多出「(一次BOX)」
+        if (zones) { books.push({ file, zones }); continue; }
+        if (files.length > 1) { failed.push(file.name + '：沒有「工程分區」和「圖號」欄位'); continue; }
+        await dsSheetSet(readSheets(false).flatMap(sheet => dsSheetParseRows(sheet.rows)), file.name);   // 只有一區的圖號表:照舊
+        return;
+      } catch (error) {
+        if (files.length === 1) throw error;
+        failed.push(file.name + '：' + error.message);
       }
     }
-    await dsSheetSet(labels, file.name);
+    await dsSheetPreviewBooks(books, failed);
   } catch (error) {
     console.error(error);
     alert('讀取圖號表失敗：' + error.message);
   }
+}
+
+async function dsSheetPreviewBooks(books, notes) {
+  const zoneResult = await sbFetchAll('/rest/v1/zones?select=id,zone_code,status,project_id,projects(proj_num,status)');
+  if (!zoneResult.ok) throw new Error('讀不到工程區清單');
+  const skip = new Set(['已完成', '轉包', '異常']);
+  const active = zoneResult.data.filter(zone => !skip.has(String(zone.status || '').trim()) && !skip.has(String(zone.projects?.status || '').trim()));
+  const picked = new Map();
+  for (const { file, zones } of books.sort((x, y) => x.file.lastModified - y.file.lastModified)) {   // 同工程選了兩本:用比較新的
+    const proj = (file.name.match(/[A-Z]\d{3}/i)?.[0] || '').toUpperCase();
+    if (!proj) { notes.push(file.name + '：檔名看不出工程編號（例如 B824）'); continue; }
+    const mine = active.filter(zone => String(zone.projects?.proj_num || '').trim().toUpperCase() === proj);
+    if (!mine.length) { notes.push(file.name + '：' + proj + ' 沒有進行中的工程區，不用存'); continue; }
+    const none = [];
+    for (const zone of mine) {
+      const labels = zones.get(String(zone.zone_code || '').trim().toUpperCase());
+      if (labels?.length) picked.set(zone.id, { id: zone.id, proj, zone: zone.zone_code, labels, file: file.name });
+      else none.push(zone.zone_code);
+    }
+    if (none.length) notes.push(proj + ' 這幾區在 Excel 裡找不到：' + none.join('、'));
+  }
+  const saved = new Map();
+  const savedResult = await sbFetchAll('/rest/v1/app_config?select=key,value&key=like.ds_sheet_*&order=key');
+  if (!savedResult.ok) throw new Error('讀不到現有的圖號表');
+  for (const row of savedResult.data) { try { saved.set(row.key, JSON.parse(row.value)); } catch (_) {} }
+  const items = Array.from(picked.values()), same = [];
+  const list = items.filter(item => {
+    item.now = saved.get(dsSheetKey(item.id));
+    if (dsSheetSame(item.now, item.labels)) { same.push(item); return false; }
+    return true;
+  }).sort((x, y) => dsDrawingCollator.compare(x.proj + ' ' + x.zone, y.proj + ' ' + y.zone));
+  dsSetProgress(0, '圖號表讀取完成。');
+
+  dsEl('ds-sheet-dlg')?.remove();
+  const dialog = document.createElement('dialog');
+  dialog.id = 'ds-sheet-dlg';
+  dialog.innerHTML = '<div class="hd">要存哪些工程區的圖號表？</div><div class="bd">' +
+    '<div>' + (list.length ? '還沒有圖號表的已先打勾；已經有而內容不同的，要換才打勾。' : '沒有需要更新的工程區。') + (same.length ? '另外 ' + same.length + ' 區和現在存的一樣，不用動。' : '') + '</div>' +
+    (list.length ? '<table><thead><tr><th><input type="checkbox" id="ds-sheet-all" aria-label="全選"></th><th>工程區</th><th>張數</th><th>說明</th></tr></thead><tbody>' + list.map((item, i) =>
+      '<tr><td><input type="checkbox" data-i="' + i + '" aria-label="' + dsEsc(item.proj + ' ' + item.zone) + '"' + (Array.isArray(item.now) ? '' : ' checked') + '></td><td>' + dsEsc(item.proj + ' ' + item.zone) + '</td><td>' + item.labels.length + '</td><td>' +
+      dsEsc(Array.isArray(item.now) ? dsSheetDiffText(item.now, item.labels) : '新的：' + item.labels[0] + ' ～ ' + item.labels[item.labels.length - 1]) + '</td></tr>').join('') + '</tbody></table>' : '') +
+    notes.map(note => '<div>・' + dsEsc(note) + '</div>').join('') +
+    '</div><div class="ft"><button class="btn" data-k="close">關閉</button>' + (list.length ? '<button class="btn btn-gen" data-k="save"></button>' : '') + '</div>';
+  document.body.appendChild(dialog);
+  const boxes = Array.from(dialog.querySelectorAll('input[data-i]')), all = dialog.querySelector('#ds-sheet-all'), save = dialog.querySelector('[data-k=save]');
+  const sync = () => {
+    const n = boxes.filter(box => box.checked).length;
+    if (save) { save.textContent = '儲存 ' + n + ' 區'; save.disabled = !n; }
+    if (all) { all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; }
+  };
+  boxes.forEach(box => box.addEventListener('change', sync));
+  all?.addEventListener('change', () => { boxes.forEach(box => { box.checked = all.checked; }); sync(); });
+  dialog.querySelector('[data-k=close]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove());
+  save?.addEventListener('click', async () => {
+    const chosen = boxes.filter(box => box.checked).map(box => list[Number(box.dataset.i)]);
+    save.disabled = true; save.textContent = '儲存中…';
+    const result = await sbFetch('/rest/v1/app_config?on_conflict=key', {
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(chosen.map(item => ({ key: dsSheetKey(item.id), value: JSON.stringify(item.labels) })))
+    });
+    if (!result.ok) { sync(); alert('圖號表儲存失敗，請再試一次。'); return; }
+    await sbFetch('/rest/v1/app_config?key=in.(' + chosen.map(item => dsSheetNewKey(item.id)).join(',') + ')', { method: 'DELETE' });
+    dialog.close();
+    const current = chosen.find(item => String(item.id) === String(dsZoneId()));
+    if (current) dsSheetUse(current.labels);
+    dsSetProgress(0, '已儲存 ' + chosen.length + ' 個工程區的圖號表。');
+  });
+  sync();
+  dialog.showModal();
+}
+
+/* 目前這一區換成新的圖號表(已經存好雲端):畫面和還沒上傳的 PDF 一起重排 */
+function dsSheetUse(labels) {
+  dsSheet = labels; dsSheetNew = null;
+  dsRenderSheetStatus();
+  if (dsPending) { if (!dsPending.existingFile) dsPending.sheetApplied = true; dsApplyDefaultMapping(); }
+}
+
+function dsRenderSheetSync(info) {
+  const line = dsEl('ds-sheet-sync');
+  if (!line) return;
+  line.hidden = !info?.at;
+  if (!info?.at) return;
+  const at = new Date(info.at);
+  line.textContent = '長榮圖號表最近檢查：' + (at.getMonth() + 1) + '/' + at.getDate() + ' ' + String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0') +
+    (info.projects?.length ? '（' + info.projects.join('、') + '）' : '') + (info.missing?.length ? '；沒找到：' + info.missing.join('、') : '');
+}
+
+function dsRenderSheetNew() {
+  const box = dsEl('ds-sheet-new');
+  if (!box) return;
+  if (dsSheetNew && dsSheetSame(dsSheet, dsSheetNew.labels)) dsSheetNew = null;
+  box.hidden = !dsSheetNew;
+  box.innerHTML = dsSheetNew ? '<b>長榮的圖號表有改版</b>（' + dsEsc(dsSheetNew.file || '') + '）<br>' + dsEsc(dsSheetDiffText(dsSheet || [], dsSheetNew.labels)) +
+    '<div class="ds-row" style="margin-top:6px"><button class="btn btn-gen" onclick="dsSheetNewDecide(true)">換成新的</button><button class="btn" onclick="dsSheetNewDecide(false)">保留現在的</button></div>' : '';
+}
+
+async function dsSheetNewDecide(use) {
+  const next = dsSheetNew, zoneId = dsZoneId();
+  if (!next || !zoneId) return;
+  const row = use ? { key: dsSheetKey(zoneId), value: JSON.stringify(next.labels) } : { key: dsSheetNewKey(zoneId), value: JSON.stringify({ ...next, dismissed: true }) };
+  const result = await sbFetch('/rest/v1/app_config?on_conflict=key', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(row) });
+  if (!result.ok) { alert('儲存失敗，請再試一次。'); return; }
+  if (use) await sbFetch('/rest/v1/app_config?key=eq.' + dsSheetNewKey(zoneId), { method: 'DELETE' });
+  if (zoneId !== dsZoneId()) return;
+  if (use) { dsSheetUse(next.labels); dsSetProgress(0, '已換成長榮新版圖號表：' + next.labels.length + ' 張圖。已上傳圖面的頁碼標記不受影響。'); }
+  else { dsSheetNew = null; dsRenderSheetNew(); }
 }
 
 async function dsSheetClear() {
