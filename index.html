@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.23.8"/>
+<meta name="sc-version" content="2026.12.23.9"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -4287,6 +4287,9 @@ table.perm-mx .perm-mx-role{width:104px;max-width:104px;box-sizing:border-box}
           <div class="nav-item" onclick="navTo('audit')" id="nav-audit">
             <span class="nav-icon">🕵️</span><span class="nav-label">操作紀錄</span>
           </div>
+          <div class="nav-item" onclick="navTo('sched')" id="nav-sched">
+            <span class="nav-icon"></span><span class="nav-label">排程</span>
+          </div>
           <div class="nav-item" onclick="navTo('health')" id="nav-health">
             <span class="nav-icon">🩺</span><span class="nav-label">系統健康</span>
           </div>
@@ -4427,6 +4430,7 @@ window.normalizeFullWidth=function(value){
       'nav-accounts':'<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 2 2-2 2 2 2-3 3-2-2-3 3"/>',
       'nav-notify':'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
       'nav-audit':'<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path d="M8 11h8M8 15h8M8 19h4"/>',
+      'nav-sched':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
       'nav-health':'<path d="M3 12h4l2-5 4 10 2-5h6"/>'
     };
     function apply(){Object.keys(icons).forEach(function(id){var item=document.getElementById(id),el=item&&item.querySelector('.nav-icon');if(el)el.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';});}
@@ -8704,6 +8708,52 @@ window.normalizeFullWidth=function(value){
         ※ 時間、IP、裝置由<b>資料庫端</b>蓋章,前端偽造不了;紀錄<b>只能新增不能改也不能刪</b>(連管理員從網頁也刪不掉)。<br>
         ※ 只有<b>管理員</b>看得到本頁;一般帳號連讀取都會被資料庫拒絕。<br>
         ※ 預設保留 <b>180 天</b>。需要先跑 <b>audit_log_migration.sql</b> 本頁才有資料。
+      </div>
+    </div>
+
+    <!-- 排程 (管理員):固定時間自動跑的程式 + 7 天執行紀錄 -->
+    <div class="page" id="page-sched">
+      <style>
+        #page-sched{--sd-ok:#1f9d55;--sd-bad:#d93838;--sd-warn:#c27c0e}
+        #page-sched .sd-card{border:1px solid var(--border);border-radius:10px;background:var(--bg2);padding:13px 15px;margin-bottom:10px}
+        #page-sched .sd-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+        #page-sched .sd-when{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums;min-width:150px}
+        #page-sched .sd-name{font-weight:700;font-size:15px;flex:1 1 200px}
+        #page-sched .sd-st{font-size:13px;font-weight:600}
+        #page-sched .ok{color:var(--sd-ok)}#page-sched .failed,#page-sched .missed{color:var(--sd-bad)}#page-sched .running,#page-sched .warn{color:var(--sd-warn)}
+        #page-sched .sd-what{margin:6px 0 0;font-size:13.5px;line-height:1.7;color:var(--text2)}
+        #page-sched .sd-meta{margin-top:6px;font-size:12.5px;line-height:1.7;color:var(--text3)}
+        #page-sched details summary{cursor:pointer;font-size:13px;color:var(--text2);padding:7px 0 0}
+        #page-sched details ul{margin:6px 0 0;padding-left:20px;font-size:13px;line-height:1.75;color:var(--text2)}
+        #page-sched h3{margin:22px 0 10px;font-size:16px}
+        #page-sched .sd-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px;font-size:13px;color:var(--text2)}
+        #page-sched .sd-bar label{display:inline-flex;align-items:center;gap:6px;min-height:36px}
+        #page-sched .sd-log{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg2)}
+        #page-sched .sd-row{display:grid;grid-template-columns:120px 150px 74px minmax(0,1fr);gap:4px 12px;padding:9px 14px;border-bottom:1px solid var(--border);font-size:13px;line-height:1.6}
+        #page-sched .sd-row:last-child{border-bottom:0}
+        #page-sched .sd-row .t{font-variant-numeric:tabular-nums}
+        #page-sched .sd-row .m{color:var(--text2);overflow-wrap:anywhere;white-space:pre-line}
+        #page-sched .sd-empty{padding:18px;text-align:center;font-size:13px;color:var(--text3)}
+        @media(max-width:768px){#page-sched .sd-row{grid-template-columns:auto 1fr auto}#page-sched .sd-row .m{grid-column:1/-1}#page-sched .sd-when{min-width:0;flex-basis:100%}}
+      </style>
+      <div class="page-header">
+        <div class="page-title" style="margin-bottom:0">排程</div>
+        <button class="btn" onclick="schedLoad()">重新整理</button>
+      </div>
+      <div id="sd-err" class="sd-card failed" hidden></div>
+      <div id="sd-jobs"><div class="sd-empty">載入中…</div></div>
+      <h3>最近 7 天的執行紀錄</h3>
+      <div class="sd-bar">
+        <select class="filter-select" id="sd-f-job" onchange="schedRenderLog()"><option value="">全部排程</option></select>
+        <select class="filter-select" id="sd-f-st" onchange="schedRenderLog()"><option value="">全部結果</option><option value="bad">只看失敗、沒跑</option><option value="ok">只看成功</option></select>
+        <label><input type="checkbox" id="sd-f-idle" onchange="schedRenderLog()"/>也顯示「沒有事要做」的</label>
+        <span id="sd-count"></span>
+      </div>
+      <div id="sd-log" class="sd-log"></div>
+      <div class="note" style="margin-top:10px">
+        ※ 紀錄只留 <b>7 天</b>，更早的不顯示；雲端兩個排程從 2026/12/23 開始記錄。<br>
+        ※ <b>沒跑</b>＝時間到了卻沒有任何紀錄。長榮同步沒跑，多半是虛擬機沒開、Windows 沒登入，或電腦在睡眠。<br>
+        ※ 本頁只能看，不能改時間。只有<b>管理員</b>看得到。
       </div>
     </div>
 
@@ -16897,7 +16947,7 @@ const PAGE_SECTION={
   staff:'staff', egstaff:'staff', giftlist:'staff', yearend:'staff', attend:'staff', attendlog:'staff',
   attendance:'eg', egdaily:'eg',
   emp:'hr', payroll:'hr', leave:'hr', payrollcfg:'hr',
-  output:'admin', pricing:'admin', cost:'admin', projpl:'admin', accounts:'admin', notify:'admin', audit:'admin', health:'admin'
+  output:'admin', pricing:'admin', cost:'admin', projpl:'admin', accounts:'admin', notify:'admin', audit:'admin', sched:'admin', health:'admin'
 };
 // 每個分類的「首頁」(點圖示或觸控時導向)
 const SECTION_FIRST={main:'dashboard',prod:'bom',tools:'bomtool',staff:'staff',eg:'attendance',hr:'emp',admin:'output'};
@@ -16952,9 +17002,10 @@ const PAGE_META=[
   {k:'accounts',     label:'帳號管理',       sec:'admin'},
   {k:'notify',       label:'通知管理',       sec:'admin'},
   {k:'audit',        label:'操作紀錄',       sec:'admin'},
+  {k:'sched',        label:'排程',           sec:'admin'},
   {k:'health',       label:'系統健康',       sec:'admin'},
 ];
-const ADMIN_PAGES=new Set(['output','pricing','cost','projpl','accounts','notify','audit','health']);   // 一般帳號預設隱藏的管理頁
+const ADMIN_PAGES=new Set(['output','pricing','cost','projpl','accounts','notify','audit','sched','health']);   // 一般帳號預設隱藏的管理頁
 // 2026-11 以前就有的頁面:帳號沒設定時照舊「可編輯」(不讓現有帳號突然少頁面)。
 // 之後新增的頁面「不要」加進這裡 → 沒設定的帳號一律隱藏,要給誰再到帳號管理打開。
 const PERM_LEGACY_PAGES=new Set(['dashboard','mypage','sop','todo','evergreen-sys','hardware','labor','deductions',
@@ -17107,7 +17158,7 @@ const MBN_SHORT={dashboard:'主頁',mypage:'個人',sop:'SOP',todo:'待辦','eve
   multilevel:'多階',bomtool:'BOM剖析',sp:'S/P板厚',beveljig:'削翼',dxf:'水電靠模',hazard:'危害告知',weldinv:'焊材盤點',selfcheck:'自檢表',
   namelabels:'姓名條',drawingsearch:'圖面',staff:'名冊',egstaff:'長榮人員',giftlist:'送禮',yearend:'尾牙',attend:'打卡',attendlog:'打卡紀錄',
   attendance:'出勤',egdaily:'長榮日報',egsp:'長榮SP',emp:'薪資設定',payroll:'薪資',leave:'請假',payrollcfg:'費率',output:'產值',pricing:'計價',
-  cost:'成本',projpl:'損益',accounts:'帳號',notify:'通知',audit:'紀錄',health:'健康'};
+  cost:'成本',projpl:'損益',accounts:'帳號',notify:'通知',audit:'紀錄',sched:'排程',health:'健康'};
 let _mbnIcons=null;   // 原本下方 5 顆的專用圖示(第一次重畫前先收起來),其他頁面用側邊欄的圖示
 function mbnShort(k){ const m=PAGE_META.find(p=>p.k===k); return MBN_SHORT[k]||(m?m.label.replace('(外部)',''):k); }
 function mbnOk(k){ return PAGE_META.some(p=>p.k===k)&&navItemVisible(k); }
@@ -17668,6 +17719,7 @@ function navTo(page, viewState) {
   if(page==='accounts') loadAccounts();
   if(page==='notify') notifyInit();
   if(page==='audit') auditInit();
+  if(page==='sched') schedInit();
   if(page==='health') healthInit();
   if(page==='egdaily') egInit();
   if(page==='egsp') egspInit(viewState&&viewState.page===page?viewState:null);
@@ -27635,6 +27687,130 @@ async function saveAccountRow(id, el){
   }
   if(st){ st.textContent='✓ 已儲存'; st.style.color='var(--success)'; setTimeout(()=>{ st.textContent='改完自動儲存'; st.style.color='var(--text3)'; },1600); }
 }
+// ── 排程頁 (管理員):說明寫在這裡,執行紀錄來自 RPC sched_overview(sched_runs_migration.sql) ──
+// 改了排程的時間或內容,SCHED_JOBS 要一起改;cron 是資料庫裡應有的設定(UTC),對不上時頁面會提醒
+const SCHED_JOBS=[
+  {k:'drawing-ship-clean', when:'每天 03:00～03:55', step:'每 5 分鐘一次', name:'出貨圖面清理', where:'雲端(不用開電腦)', cron:'*/5 19 * * *',
+   slots:Array.from({length:12},(_,i)=>180+i*5), grace:4,
+   what:'構件出貨滿 14 天，把那一頁圖面換成「已移除」的說明頁，省雲端空間。',
+   more:['一次處理一段 PDF，所以分 12 次跑，做不完隔天接著做。','頁碼和標記不變，其他構件的圖面不動。','整個工程區都出貨且滿 14 天、或改成轉包的整份刪除，不在這個排程：是有人登入系統時順便做的，沒有固定時間。']},
+  {k:'sync', when:'每天 07:30、12:30', step:'一天兩次', name:'長榮資料同步', where:'這台 Mac 的 Windows 虛擬機(要開著、已登入、沒鎖定)',
+   slots:[450,750], grace:15, since:Date.parse('2026-12-22T12:00:00+08:00'),
+   what:'自動登入長榮，把 SP 進度的 Excel 抓回來更新「長榮 SP 進度」，再看圖號表要不要補。',
+   more:['抓 4 份 Excel：缺料追蹤表、D棟廠內月計畫、外包月計畫、SP 加工順序表；也會存一份到共用資料夾。','圖號表：進行中工程區都有就跳過；有缺才去抓那個工程；每 7 天整個檢查一次有沒有改版。','跑的時候會用到虛擬機的鍵盤，約 2 分鐘，請不要操作虛擬機。','在「長榮 SP 進度」按「立即同步」也會跑，紀錄寫「手動」。']},
+  {k:'push-every-30', when:'每 30 分鐘', step:'整點、30 分', name:'手機推播提醒', where:'雲端(不用開電腦)', cron:'*/30 * * * *',
+   slots:Array.from({length:48},(_,i)=>i*30), grace:6,
+   what:'看這個時段有沒有要推的通知，有才推；大部分時段沒有事要做。',
+   more:['每日提醒：每支手機自己設定的時間，沒設定就是 08:00。內容有待辦、交管料日、公司通知、上線準備紅燈、五金低庫存(週日不推)。','08:00：前一天下午報驗完成、待出貨的構件。','13:00：今天上午報驗完成、待出貨的構件。','每週一和每月 25 日：點工單未請款，跟每日提醒一起推。','每支手機可以設定星期幾不推。']},
+  {k:'agent', when:'每 5 分鐘', step:'一直在背景', name:'「立即同步」待命程式', where:'這台 Mac 的 Windows 虛擬機',
+   what:'確認待命程式有開著，網頁按「立即同步」時才有人接。沒開就自動開。',
+   more:['換新版程式時會自己關掉，最多 5 分鐘內重開。','這個不逐次記錄，只看最後連線時間。']},
+];
+let schedData=null, schedRows=[], schedBusy=false;
+const schedTw=ms=>new Date(ms+8*3600000);   // 用 getUTC* 讀＝台灣時間
+const schedP2=n=>String(n).padStart(2,'0');
+function schedFmt(ms){ const d=schedTw(ms); return (d.getUTCMonth()+1)+'/'+d.getUTCDate()+' '+schedP2(d.getUTCHours())+':'+schedP2(d.getUTCMinutes()); }
+function schedDay0(ms){ return Math.floor((ms+8*3600000)/86400000)*86400000-8*3600000; }
+function schedInit(){
+  const sel=document.getElementById('sd-f-job');
+  if(sel.options.length===1) SCHED_JOBS.filter(j=>j.slots).forEach(j=>sel.add(new Option(j.name,j.k)));
+  schedLoad();
+}
+async function schedLoad(){
+  if(schedBusy) return;
+  schedBusy=true;
+  const box=document.getElementById('sd-err');
+  try{
+    const r=await sbFetch('/rest/v1/rpc/sched_overview',{method:'POST',body:'{}'});
+    if(!r.ok||!r.data||!r.data.now) throw new Error((r.data&&r.data.message)||'連線失敗');
+    schedData=r.data; schedRows=schedBuild(r.data); box.hidden=true;
+    schedRenderJobs(); schedRenderLog();
+  }catch(e){ box.hidden=false; box.textContent='讀不到排程紀錄：'+e.message; if(!schedData) document.getElementById('sd-jobs').innerHTML=''; }
+  finally{ schedBusy=false; }
+}
+// 一次執行唸成一句話;idle=這次沒有事要做
+function schedText(job,run){
+  const d=run.detail||{};
+  if(run.status==='running') return {text:'執行中，還沒有結果'};
+  if(run.status==='failed') return {text:run.error||'失敗，沒有留下原因'};
+  if(job==='push-every-30'){
+    const parts=[], names={todo:'待辦',handover:'交管料日',notice:'公司通知',ready:'上線準備',hwlow:'五金低庫存',laborub:'點工單未請款'};
+    const kinds=Object.keys(d.report||{}).filter(k=>d.report[k]).map(k=>names[k]||k);
+    if(d.ship&&d.ship.title&&d.ship.devices) kinds.push('報驗完成待出貨');
+    if(d.sent) parts.push('推了 '+d.sent+' 則'+(kinds.length?'：'+kinds.join('、'):''));
+    if(d.failed) parts.push(d.failed+' 則沒送到');
+    if(d.removed) parts.push('清掉 '+d.removed+' 台已失效的裝置');
+    return parts.length?{text:parts.join('；')}:{text:'這個時段沒有要推的',idle:true};
+  }
+  if(job==='drawing-ship-clean'){
+    if(!Array.isArray(d.pages)) return {text:'沒有到期的圖面',idle:true};
+    return {text:'移除 '+d.pages.length+' 頁(第 '+d.pages.join('、')+' 頁)，省下 '+Math.max(0,(d.before-d.after)/1048576).toFixed(1)+' MB'};
+  }
+  return {text:''};
+}
+function schedBuild(data){
+  const now=Date.parse(data.now), start=now-7*86400000, rows=[];
+  (data.runs||[]).forEach(r=>rows.push({job:r.job,at:Date.parse(r.at),status:r.status,...schedText(r.job,r)}));
+  (data.cron_failed||[]).forEach(r=>rows.push({job:r.job,at:Date.parse(r.at),status:'failed',text:'資料庫沒有發出去：'+(r.error||'')}));
+  const isSlot=(job,at)=>{ const m=(at-schedDay0(at))/60000; return job.slots.some(t=>m>=t-1&&m<t+job.grace); };
+  const sync=SCHED_JOBS.find(j=>j.k==='sync');
+  (data.sync||[]).forEach(r=>{
+    const at=Date.parse(r.at), end=Date.parse(r.end), req=(data.requests||[]).find(q=>q.picked&&Math.abs(Date.parse(q.picked)-at)<60000);
+    const msg=(req&&req.message)||r.message||'';
+    rows.push({job:'sync',at,status:r.ok?'ok':'failed',manual:!!req||!isSlot(sync,at),text:(r.ok&&end>at?'花了 '+Math.max(1,Math.round(((req&&Date.parse(req.end))||end)-at)/60000).toFixed(0)+' 分鐘；':'')+msg});
+  });
+  (data.requests||[]).filter(q=>q.status!=='done'&&!(data.sync||[]).some(r=>q.picked&&Math.abs(Date.parse(q.picked)-Date.parse(r.at))<60000))
+    .forEach(q=>rows.push({job:'sync',at:Date.parse(q.at),manual:true,status:q.status==='pending'||q.status==='running'?'running':'failed',text:q.message||(q.status==='pending'?'等虛擬機來接':q.status==='running'?'執行中':'虛擬機沒有接到')}));
+  // 時間到了卻沒有紀錄＝沒跑。雲端的從第一筆紀錄之後才算
+  SCHED_JOBS.filter(j=>j.slots).forEach(job=>{
+    const mine=rows.filter(r=>r.job===job.k&&!r.manual), first=mine.reduce((m,r)=>Math.min(m,r.at),Infinity);
+    const from=Math.max(start,job.since||first);
+    if(!isFinite(from)) return;
+    for(let day=schedDay0(from);day<=now;day+=86400000) for(const t of job.slots){
+      const at=day+t*60000;
+      if(at<from||at+job.grace*60000>now) continue;
+      if(!mine.some(r=>r.at>=at-60000&&r.at<at+job.grace*60000)) rows.push({job:job.k,at,status:'missed',text:job.k==='sync'?'時間到了沒有跑，請看虛擬機有沒有開著、Windows 有沒有登入':'時間到了沒有跑'});
+    }
+  });
+  return rows.filter(r=>r.at>=start).sort((a,b)=>b.at-a.at);
+}
+const SCHED_ST={ok:'成功',failed:'失敗',missed:'沒跑',running:'執行中'};
+function schedNext(job,now){
+  for(let day=schedDay0(now);;day+=86400000) for(const t of job.slots) if(day+t*60000>now) return day+t*60000;
+}
+function schedRenderJobs(){
+  const now=Date.parse(schedData.now);
+  document.getElementById('sd-jobs').innerHTML=SCHED_JOBS.map(job=>{
+    let st='', meta='執行的地方：'+job.where;
+    if(job.k==='agent'){
+      const seen=Date.parse((schedData.agent||{}).last_seen||''), on=now-seen<180000;
+      st='<span class="sd-st '+(on?'ok':'failed')+'">'+(on?'連線中':'沒有連線')+'</span>';
+      meta+='<br>最後連線：'+(seen?schedFmt(seen):'沒有紀錄');
+    }else{
+      const mine=schedRows.filter(r=>r.job===job.k&&!r.manual), last=mine[0], bad=mine.filter(r=>r.status==='failed'||r.status==='missed').length;
+      st=last?'<span class="sd-st '+last.status+'">上次 '+schedFmt(last.at)+' '+SCHED_ST[last.status]+'</span>':'<span class="sd-st warn">還沒有紀錄</span>';
+      meta+='<br>下次：'+schedFmt(schedNext(job,now))+'　7 天內：'+mine.filter(r=>r.status==='ok').length+' 次成功'+(bad?'、<b class="failed">'+bad+' 次失敗或沒跑</b>':'、沒有失敗');
+      if(job.cron){
+        const c=(schedData.cron||[]).find(x=>x.name===job.k);
+        if(!c) meta+='<br><b class="failed">資料庫裡找不到這個排程</b>';
+        else if(!c.active) meta+='<br><b class="failed">這個排程被停用了</b>';
+        else if(c.schedule!==job.cron) meta+='<br><b class="warn">實際設定的時間被改過，跟這裡寫的不一樣('+esc(c.schedule)+')</b>';
+      }
+    }
+    return '<div class="sd-card"><div class="sd-top"><span class="sd-when">'+job.when+'</span><span class="sd-name">'+job.name+'</span>'+st+'</div>'
+      +'<div class="sd-what">'+job.what+'</div><div class="sd-meta">'+meta+'</div>'
+      +'<details><summary>詳細內容</summary><ul><li>頻率：'+job.step+'</li>'+job.more.map(t=>'<li>'+t+'</li>').join('')+'</ul></details></div>';
+  }).join('')+(schedData.cron||[]).filter(c=>!SCHED_JOBS.some(j=>j.k===c.name)).map(c=>'<div class="sd-card warn">資料庫裡還有一個這頁沒寫到的排程：'+esc(c.name)+'('+esc(c.schedule)+')</div>').join('');
+}
+function schedRenderLog(){
+  if(!schedData) return;
+  const job=document.getElementById('sd-f-job').value, st=document.getElementById('sd-f-st').value, idle=document.getElementById('sd-f-idle').checked;
+  const pool=schedRows.filter(r=>(!job||r.job===job)&&(!st||(st==='ok'?r.status==='ok':r.status==='failed'||r.status==='missed')));
+  const rows=pool.filter(r=>idle||!r.idle), hidden=pool.length-rows.length;
+  document.getElementById('sd-count').textContent=rows.length+' 筆'+(hidden?'，另有 '+hidden+' 次沒有事要做':'');
+  document.getElementById('sd-log').innerHTML=rows.map(r=>'<div class="sd-row"><span class="t">'+schedFmt(r.at)+'</span><span>'+esc((SCHED_JOBS.find(j=>j.k===r.job)||{name:r.job}).name)+(r.manual?'(手動)':'')+'</span><b class="'+r.status+'">'+SCHED_ST[r.status]+'</b><span class="m">'+esc(String(r.text).trim())+'</span></div>').join('')||'<div class="sd-empty">沒有符合的紀錄</div>';
+}
+
 // ── 操作紀錄頁 (管理員) ──────────────────────────────────────
 const AUDIT_PAGE_SIZE=200;
 let auditRows=[], auditOffset=0, auditHasMore=false, auditInited=false;
