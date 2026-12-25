@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.23.9"/>
+<meta name="sc-version" content="2026.12.25.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -7310,11 +7310,11 @@ window.normalizeFullWidth=function(value){
       #lm-photo-view .lm-pv-stage.grabbing{cursor:grabbing}
       #lm-photo-view .lm-pv-stage img{display:block;margin:auto;max-width:none;user-select:none;-webkit-user-drag:none}   /* grid 裡 margin:auto:小於框時置中、放大超出時從左上可捲動 */
       #page-labor .lm-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
-      #page-labor .lm-photo{position:relative;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg3);cursor:grab;transition:box-shadow .12s,transform .12s,border-color .12s}
+      #page-labor .lm-photo{position:relative;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg3);cursor:grab;user-select:none;-webkit-user-select:none;transition:box-shadow .12s,transform .12s,border-color .12s}
       #page-labor .lm-photo:active{cursor:grabbing}
       #page-labor .lm-photo.dragging{opacity:.4}
-      #page-labor .lm-photo.drop-before{border-left-color:var(--accent2);box-shadow:inset 5px 0 0 var(--accent2)}
-      #page-labor .lm-photo.drop-after{border-right-color:var(--accent2);box-shadow:inset -5px 0 0 var(--accent2)}
+      #page-labor .lm-photo-grid .lm-photo.drop-before{border-left-color:var(--accent2);box-shadow:inset 5px 0 0 var(--accent2)}
+      #page-labor .lm-photo-grid .lm-photo.drop-after{border-right-color:var(--accent2);box-shadow:inset -5px 0 0 var(--accent2)}
       #page-labor .lm-photo img{width:100%;height:110px;object-fit:contain;display:block;pointer-events:none}
       #page-labor .lm-photo .lm-photo-x{position:absolute;top:4px;right:4px;border:0;border-radius:50%;width:22px;height:22px;background:rgba(0,0,0,.55);color:#fff;cursor:pointer}
       #page-labor .lm-photo .lm-photo-n{position:absolute;bottom:4px;left:6px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
@@ -7322,7 +7322,10 @@ window.normalizeFullWidth=function(value){
       #page-labor .lm-photo-grid.selmode .lm-photo-x{display:none}
       #page-labor .lm-photo.selected{border-color:var(--danger,#e0555b);box-shadow:0 0 0 1px var(--danger,#e0555b) inset}
       #page-labor .lm-photo-selmode-on{color:var(--danger,#e0555b);border-color:var(--danger,#e0555b)}
-      #page-labor .lm-photo-selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:6px 10px;border:1px solid var(--danger,#e0555b);border-radius:8px;background:rgba(224,85,91,.06);font-size:13px}
+      #page-labor .lm-photo-selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px}
+      #page-labor .lm-photo-selbar.has{border-color:var(--danger,#e0555b);background:rgba(224,85,91,.06)}
+      #page-labor .lm-photo-selbar button:disabled{opacity:.4;cursor:default}
+      .lm-photo-dragcnt{position:fixed;left:-999px;top:-999px;padding:8px 14px;border-radius:8px;background:#1f6feb;color:#fff;font-size:14px;font-weight:700;white-space:nowrap}
       #page-labor .lm-photo-selbar .lm-photo-seldel{color:var(--danger);border-color:var(--danger)}
       @media print{
         /* 具名頁面:只有未請款列印(body.labor-ub-printing)套直式,不影響全站預設的橫式 @page(床位配置圖等) */
@@ -7471,9 +7474,9 @@ window.normalizeFullWidth=function(value){
             <span id="lm-photo-sortmsg" style="font-size:12px;color:var(--text3)"></span>
             <div class="lm-field" style="min-width:320px;flex:1"><label>照片說明 <span style="color:var(--danger);font-weight:700">＊有照片必填</span>(所有照片格統一顯示)</label><input class="search-input" id="lm-caption" placeholder="輸入照片說明(有放照片就必填)" oninput="lmCaptionCheck(false)"/><div id="lm-caption-warn" class="lm-cap-warn" style="display:none">⚠ 照片說明未填寫,無法產生點工單</div></div>
           </div>
-          <div id="lm-photo-selbar" class="lm-photo-selbar" style="display:none"><span>多選中:點照片選取 · 已選 <b id="lm-photo-selcnt">0</b> 張</span>
-            <button type="button" class="btn-sm" onclick="lmPhotoSelAll(true)">全選</button><button type="button" class="btn-sm" onclick="lmPhotoSelAll(false)">取消選取</button>
-            <button type="button" class="btn-sm lm-photo-seldel" onclick="lmDelSelectedPhotos()">🗑 刪除選取的照片</button></div>
+          <div id="lm-photo-selbar" class="lm-photo-selbar" style="display:none"><span><span id="lm-photo-selhint"></span> · 已選 <b id="lm-photo-selcnt">0</b> 張</span>
+            <button type="button" class="btn-sm" onclick="lmPhotoSelAll(true)">全選</button><button type="button" class="btn-sm" data-needsel onclick="lmPhotoSelAll(false)">取消選取</button>
+            <button type="button" class="btn-sm lm-photo-seldel" data-needsel onclick="lmDelSelectedPhotos()">🗑 刪除選取的照片</button></div>
           <div id="lm-photo-grid" class="lm-photo-grid"></div>
         </div>
         <div class="card" style="margin-bottom:14px">
@@ -58815,9 +58818,13 @@ window.lmSortPhotosByShot=function(){
 };
 function lmPhotoFree(p){ if(p&&p.full&&String(p.full).startsWith('blob:')){ try{ URL.revokeObjectURL(p.full); }catch(e){} } }
 window.lmDelPhoto=function(i){ const [p]=lmPhotos.splice(i,1); lmPhotoFree(p); lmPhotoSel.delete(p); lmRenderPhotos(); };
-// 多選刪除:先按「多選」進入多選模式,點照片選取/取消(選到的用紅色細框框住),再按「刪除選取的照片」。
-// 多選模式中不拖曳、不雙擊放大、不顯示單張 ✕,避免誤操作;按「結束多選」回到一般模式。
+// 多選(選到的用紅色細框框住),選好後可整批拖曳移動或刪除。兩種選法:
+// 1. 一般模式比照檔案總管/Finder:單擊=只選這張、Ctrl(Mac 用 ⌘)+點=加選/取消、Shift+點=連續選、Ctrl/⌘+A=全選、Esc=取消。
+// 2. 按「多選」進入多選模式(手機、平板用):點照片就切換選取;此模式不雙擊放大、不顯示單張 ✕,避免誤操作。
 const lmPhotoSel=new Set();
+const LM_IS_MAC=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'');
+let lmPhotoAnchor=null;      // Shift 連續選的起點(照片物件)
+let lmPhotoKeyOn=false;      // 最後一次點在照片區內,才接管 Ctrl/⌘+A 與 Esc
 let lmPhotoSelOn=false;
 window.lmPhotoSelMode=function(on){
   lmPhotoSelOn=(on==null)?!lmPhotoSelOn:!!on;
@@ -58827,7 +58834,12 @@ window.lmPhotoSelMode=function(on){
 function lmPhotoSelUpdate(){
   if(!lmPhotos.length) lmPhotoSelOn=false;
   const n=lmPhotos.filter(p=>lmPhotoSel.has(p)).length;
-  const bar=document.getElementById('lm-photo-selbar'); if(bar) bar.style.display=lmPhotoSelOn?'':'none';
+  const bar=document.getElementById('lm-photo-selbar'); if(bar){   // 有照片就固定顯示:若選了才出現,版面會跳動,雙擊的第二下會點到別張
+    bar.style.display=lmPhotos.length?'':'none'; bar.classList.toggle('has',n>0);
+    bar.querySelectorAll('[data-needsel]').forEach(b=>{ b.disabled=!n; });
+  }
+  const hint=document.getElementById('lm-photo-selhint'), touch=!!(window.matchMedia&&matchMedia('(hover:none)').matches);
+  if(hint) hint.textContent=lmPhotoSelOn?'多選中:點照片選取,拖曳可整批移動':touch?'按「多選」可一次選多張':((LM_IS_MAC?'⌘':'Ctrl')+'+點可多選、Shift+點連續選,拖曳可整批移動');
   const mb=document.getElementById('lm-photo-selmode');
   if(mb){ mb.style.display=lmPhotos.length?'':'none'; mb.textContent=lmPhotoSelOn?'結束多選':'☑ 多選'; mb.classList.toggle('lm-photo-selmode-on',lmPhotoSelOn); }
   const cnt=document.getElementById('lm-photo-selcnt'); if(cnt) cnt.textContent=n;
@@ -58837,7 +58849,7 @@ function lmPhotoSelUpdate(){
   const el=document.getElementById('lm-photo-grid');
   if(el){
     el.classList.toggle('selmode',lmPhotoSelOn);
-    Array.prototype.forEach.call(el.children,(card,i)=>{ card.classList.toggle('selected',lmPhotoSel.has(lmPhotos[i])); card.draggable=!lmPhotoSelOn; });
+    Array.prototype.forEach.call(el.children,(card,i)=>{ card.classList.toggle('selected',lmPhotoSel.has(lmPhotos[i])); });
   }
 }
 window.lmPhotoSelAll=function(on){ lmPhotoSel.clear(); if(on) lmPhotos.forEach(p=>lmPhotoSel.add(p)); lmPhotoSelUpdate(); };
@@ -58866,16 +58878,42 @@ function lmPhotoRenumber(el){ Array.prototype.forEach.call(el.children,(c,i)=>{ 
 function lmPhotoIndex(node){ const card=node&&node.closest?node.closest('.lm-photo'):null; return card?Array.prototype.indexOf.call(card.parentNode.children,card):-1; }
 // 照片拖曳排序(插入式,不是交換):拖到某張的左半邊=插在它前面、右半邊=插在它後面,藍色直條標出插入位置。
 // 例:1 2 3 4 5 把 2 拖到 4 的右半邊 → 1 3 4 2 5。Word 也照這個順序帶入。
-// 效能:事件委派(格子只綁一次)、dragover 只在「目標或左右半邊改變」時才改樣式、放開時只搬一個節點。
+// 效能:事件委派(格子只綁一次)、dragover 只在「目標或左右半邊改變」時才改樣式、放開時只搬移動的節點。
+// 拖的那張若在選取範圍內,選取的全部一起移動(維持彼此的先後順序);lmPhotoDragFrom=要移動的照片物件陣列。
 let lmPhotoDragFrom=null, lmPhotoDropAt=null, lmPhotoMarked=null;
 function lmPhotoClearMark(){ if(lmPhotoMarked){ lmPhotoMarked.classList.remove('drop-before','drop-after'); lmPhotoMarked=null; } }
+// 把 moving 插到原本第 at 張的前面,回傳新順序;順序沒變回傳 null
+function lmPhotoMoved(moving,at){
+  const set=new Set(moving), out=lmPhotos.slice(0,at).filter(p=>!set.has(p)).concat(moving,lmPhotos.slice(at).filter(p=>!set.has(p)));
+  return out.some((p,i)=>p!==lmPhotos[i])?out:null;
+}
+// 一般模式的點選(比照 OS)
+function lmPhotoPick(p,multi,shift){
+  const a=lmPhotos.indexOf(lmPhotoAnchor), i=lmPhotos.indexOf(p);
+  if(shift&&a>=0){
+    if(!multi) lmPhotoSel.clear();
+    lmPhotos.slice(Math.min(a,i),Math.max(a,i)+1).forEach(x=>lmPhotoSel.add(x));
+  }else{
+    if(!multi){ lmPhotoSel.clear(); lmPhotoSel.add(p); }
+    else if(lmPhotoSel.has(p)) lmPhotoSel.delete(p); else lmPhotoSel.add(p);
+    lmPhotoAnchor=p;
+  }
+  lmPhotoSelUpdate();
+}
 function lmPhotoBind(el){
   if(el._lmBound) return; el._lmBound=true;
   el.addEventListener('dragstart',e=>{
     const i=lmPhotoIndex(e.target); if(i<0) return;
-    lmPhotoDragFrom=i; lmPhotoDropAt=null;
+    const p=lmPhotos[i];
+    if(!lmPhotoSel.has(p)&&!lmPhotoSelOn) lmPhotoPick(p,false,false);   // 拖沒選到的照片=改成只選它
+    const moving=lmPhotoSel.has(p)?lmPhotos.filter(x=>lmPhotoSel.has(x)):[p];
+    lmPhotoDragFrom=moving; lmPhotoDropAt=null;
     e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain',String(i)); }catch(_){}
-    const card=el.children[i]; setTimeout(()=>card.classList.add('dragging'),0);
+    if(moving.length>1&&e.dataTransfer.setDragImage){   // 游標旁顯示「移動 N 張」
+      const g=document.createElement('div'); g.className='lm-photo-dragcnt'; g.textContent='移動 '+moving.length+' 張照片';
+      document.body.appendChild(g); e.dataTransfer.setDragImage(g,-12,-12); setTimeout(()=>g.remove(),0);
+    }
+    const cards=moving.map(x=>el.children[lmPhotos.indexOf(x)]); setTimeout(()=>{ if(lmPhotoDragFrom===moving) cards.forEach(c=>c.classList.add('dragging')); },0);
   });
   el.addEventListener('dragover',e=>{
     if(lmPhotoDragFrom===null) return;
@@ -58885,22 +58923,24 @@ function lmPhotoBind(el){
     const r=card.getBoundingClientRect(), after=e.clientX>r.left+r.width/2, at=after?i+1:i;
     if(at===lmPhotoDropAt) return;   // 位置沒變就不動 DOM
     lmPhotoDropAt=at; lmPhotoClearMark();
-    if(at===lmPhotoDragFrom||at===lmPhotoDragFrom+1) return;   // 放回原位,不標示
+    if(!lmPhotoMoved(lmPhotoDragFrom,at)) return;   // 放回原位,不標示
     card.classList.add(after?'drop-after':'drop-before'); lmPhotoMarked=card;
   });
   el.addEventListener('drop',e=>{
     e.preventDefault();
-    const from=lmPhotoDragFrom; let at=lmPhotoDropAt;
+    const moving=lmPhotoDragFrom, at=lmPhotoDropAt;
     lmPhotoDragFrom=null; lmPhotoDropAt=null; lmPhotoClearMark();
-    if(from===null||at===null||at===from||at===from+1) return;
-    const node=el.children[from], ref=el.children[at]||null;
-    el.insertBefore(node,ref);   // 插到原本第 at 張的前面(ref=null 即最後)
-    const [m]=lmPhotos.splice(from,1); if(at>from) at--; lmPhotos.splice(at,0,m);
+    const next=moving&&at!==null?lmPhotoMoved(moving,at):null; if(!next) return;
+    const nodes=moving.map(p=>el.children[lmPhotos.indexOf(p)]);
+    let k=at; while(k<lmPhotos.length&&moving.includes(lmPhotos[k])) k++;
+    const ref=el.children[k]||null;   // 插入點之後第一張不移動的照片(null 即最後)
+    nodes.forEach(n=>el.insertBefore(n,ref));
+    lmPhotos=next;
     lmPhotoRenumber(el);
   });
   el.addEventListener('dragend',()=>{
     lmPhotoDragFrom=null; lmPhotoDropAt=null; lmPhotoClearMark();
-    const d=el.querySelector('.lm-photo.dragging'); if(d) d.classList.remove('dragging');
+    el.querySelectorAll('.lm-photo.dragging').forEach(d=>d.classList.remove('dragging'));
   });
   el.addEventListener('click',e=>{
     if(lmPhotoSelOn){   // 多選模式:點照片切換選取
@@ -58908,11 +58948,20 @@ function lmPhotoBind(el){
       if(lmPhotoSel.has(p)) lmPhotoSel.delete(p); else lmPhotoSel.add(p);
       lmPhotoSelUpdate(); return;
     }
-    if(!e.target.closest('.lm-photo-x')) return;
-    const i=lmPhotoIndex(e.target); if(i>=0) lmDelPhoto(i);
+    const i=lmPhotoIndex(e.target), multi=LM_IS_MAC?e.metaKey:e.ctrlKey;
+    if(i<0){ if(!multi&&!e.shiftKey) lmPhotoSelAll(false); return; }   // 點空白處=取消選取
+    if(e.target.closest('.lm-photo-x')) lmDelPhoto(i); else lmPhotoPick(lmPhotos[i],multi,e.shiftKey);
+  });
+  document.addEventListener('pointerdown',e=>{ lmPhotoKeyOn=el.contains(e.target); },true);
+  document.addEventListener('keydown',e=>{
+    if(!lmPhotoKeyOn||!lmPhotos.length||!el.offsetParent||e.isComposing) return;
+    const v=document.getElementById('lm-photo-view'); if(v&&v.classList.contains('show')) return;
+    const a=document.activeElement; if(a&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    if((LM_IS_MAC?e.metaKey:e.ctrlKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='a'){ e.preventDefault(); lmPhotoSelAll(true); }
+    else if(e.key==='Escape'&&lmPhotoSel.size) lmPhotoSelAll(false);
   });
   el.addEventListener('dblclick',e=>{
-    if(lmPhotoSelOn||e.target.closest('.lm-photo-x')) return;
+    if(lmPhotoSelOn||e.metaKey||e.ctrlKey||e.shiftKey||e.target.closest('.lm-photo-x')) return;
     const i=lmPhotoIndex(e.target); if(i>=0) lmPhotoView(i);
   });
 }
