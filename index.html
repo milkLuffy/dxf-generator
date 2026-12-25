@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.25.6"/>
+<meta name="sc-version" content="2026.12.25.7"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -4992,12 +4992,16 @@ window.normalizeFullWidth=function(value){
       <div class="zone-qty-sum" id="zone-qty-sum"></div>
       <div class="detail-grid" id="zone-detail-grid"></div>
 
-      <!-- 構件總表 / 成品材與材料 / 托樑 三個分頁(zdTab*) -->
+      <!-- 構件總表 / 成品材與材料 / 托樑 / CP 比對 四個分頁(zdTab*) -->
       <div class="ma-tabs zd-tabs" id="zd-tabs" role="tablist">
         <button type="button" class="ma-tab active" data-zd-tab="comp" onclick="zdTabSet('comp')">構件總表</button>
         <button type="button" class="ma-tab" data-zd-tab="mat" onclick="zdTabSet('mat')">成品材與材料 <span class="ma-tab-count" id="zd-tab-mat-count"></span></button>
         <button type="button" class="ma-tab" data-zd-tab="beam" onclick="zdTabSet('beam')">托樑 <span class="ma-tab-count" id="zd-tab-beam-count"></span></button>
+        <button type="button" class="ma-tab" data-zd-tab="cp" onclick="zdTabSet('cp')">CP 比對 <span class="ma-tab-count" id="zd-tab-cp-count"></span></button>
       </div>
+
+      <!-- CP 比對:長榮發的(圖號表 A15/A16＋單子上寫的 C 料單) 對 我收到的(CP 收圖登記) -->
+      <div class="zd-pane" id="zd-pane-cp"><div id="zone-cp"></div></div>
 
       <div class="zd-pane active" id="zd-pane-comp">
       <div class="bom-result-bar">
@@ -5186,6 +5190,22 @@ window.normalizeFullWidth=function(value){
 .zd-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .zd-act .pmc-actsel{min-width:260px}.zd-act .pmc-acts{margin-top:0}
 .zd-card .zd-act{margin-top:8px}.zd-card .zd-act .pmc-actsel{width:100%;min-width:0;padding:7px 8px;font-size:13px}.zd-card .zd-act .pmc-acts{width:100%}.zd-card .zd-act .pmc-acts .btn{flex:1;font-size:13px;padding:6px 8px}
+.zdcp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:4px 0 12px;font-size:13px;color:var(--text2)}
+.zdcp-go{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:7px 15px;border:0;border-radius:9px;background:var(--accent2);color:#fff;font-size:13.5px;font-weight:600;cursor:pointer}
+.zdcp-go:disabled{opacity:.5;cursor:default}.zdcp-go svg{width:16px;height:16px;flex:none}
+.zdcp-bar code{font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+.zdcp-warn{border:1px solid color-mix(in srgb,var(--yellow) 45%,var(--border));border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:13px;line-height:1.7;color:var(--text2)}
+.zdcp-list{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg2);margin-bottom:16px}
+.zdcp-row{display:grid;grid-template-columns:150px 118px 200px minmax(0,1fr);gap:4px 14px;align-items:baseline;padding:10px 14px;border-bottom:1px solid var(--border);font-size:13px;line-height:1.6}
+.zdcp-row:last-child{border-bottom:0}
+.zdcp-row.miss{background:color-mix(in srgb,var(--red) 9%,transparent)}
+.zdcp-row .no{font-family:var(--mono);font-weight:700;font-size:14px}
+.zdcp-row.sub .no{padding-left:18px;font-weight:600}
+.zdcp-row .st{font-weight:700}.zdcp-row .st.got{color:var(--green)}.zdcp-row .st.miss{color:var(--red)}.zdcp-row .st.other{color:var(--yellow)}.zdcp-row .st.mine{color:var(--text3)}
+.zdcp-row .dt{color:var(--text2)}.zdcp-row .ex{color:var(--text3);overflow-wrap:anywhere}
+.zdcp-h{font-size:14px;font-weight:700;margin:0 0 8px;color:var(--text)}.zdcp-h small{font-weight:400;color:var(--text3);margin-left:8px}
+.zdcp-more{margin-bottom:16px;font-size:13px}.zdcp-more summary{cursor:pointer;color:var(--text2);padding:6px 0}
+@media(max-width:768px){.zdcp-row{grid-template-columns:1fr auto}.zdcp-row .st{text-align:right}.zdcp-row .dt,.zdcp-row .ex{grid-column:1/-1}.zdcp-row .ex:empty,.zdcp-row .dt:empty{display:none}.zdcp-path{display:none}}
 .zd-mat-foot{margin-top:10px;font-size:11px;color:var(--text3);line-height:1.7}
 .zd-mat-foot .zd-link{font-size:11px;font-weight:400}
 .zd-rules{display:inline}.zd-rules summary{display:inline;cursor:pointer;color:var(--text3)}.zd-rules[open]{display:block;margin-top:4px}
@@ -7967,7 +7987,7 @@ window.normalizeFullWidth=function(value){
     if(!R.allowed){renderReq();return;}
     var was=reqBusy();
     var r=await Promise.all([
-      sbFetch('/rest/v1/eg_sp_sync_requests?select=id,status,requested_at,picked_at,finished_at,message&order=id.desc&limit=1'),
+      sbFetch('/rest/v1/eg_sp_sync_requests?select=id,status,requested_at,picked_at,finished_at,message&kind=eq.sp&order=id.desc&limit=1'),
       sbFetch('/rest/v1/eg_sp_sync_agent?select=last_seen&limit=1')
     ]);
     if(r[0].ok)R.req=(r[0].data||[])[0]||null;
@@ -23802,6 +23822,7 @@ async function showZoneDetail(id) {
   document.getElementById('page-zone-detail').classList.add('active');
   document.getElementById('zone-back-btn').onclick=()=>showProjectDetail(currentProjectId);
   zdMatZoneOpened(p?.proj_num||'', z.zone_code||'');
+  zdCpZoneOpened(id, p?.proj_num||'', z.zone_code||'');
   await loadComponents(id);
   zdTabCounts();
 }
@@ -23814,8 +23835,9 @@ let zdTab = 'comp';
 function zdTabSet(t) {
   zdTab = t;
   document.querySelectorAll('#zd-tabs .ma-tab').forEach(b => b.classList.toggle('active', b.dataset.zdTab === t));
-  ['comp', 'mat', 'beam'].forEach(k => { const p = document.getElementById('zd-pane-' + k); if (p) p.classList.toggle('active', k === t); });
+  ['comp', 'mat', 'beam', 'cp'].forEach(k => { const p = document.getElementById('zd-pane-' + k); if (p) p.classList.toggle('active', k === t); });
   if (t === 'mat') zdMatEnsure();
+  if (t === 'cp') zdCpShow();
   // 隱藏時量不到欄寬/固定欄位置:切回來重算一次
   const host = document.getElementById(t === 'beam' ? 'zone-beam' : t === 'comp' ? 'zone-components' : '');
   const tb = host && host.querySelector('.layout-table');
@@ -23830,6 +23852,160 @@ function zdTabCounts() {
     m.textContent = zdMat.analysis ? s + ' 項' + (c && c.short ? ' · 漏單 ' + c.short : '') : '';
     m.classList.toggle('zd-cnt-red', !!(c && c.short));
   }
+}
+
+// ── CP 比對 ──
+// 長榮那一邊:虛擬機程式從圖號表抓這一區的 A15/A16 發圖單,再讀單子第 1 頁寫的 C 料單(eg_cp_zones、eg_cp_docs,只能看)
+// 我這一邊:直接讀「CP 收圖登記」cp_receipts,不另外輸入
+let zdCp = { id: null, proj: '', zone: '', seq: 0, loaded: false, loading: false, err: '', base: null, docs: new Map(), mine: [], share: '', allowed: false, req: null, agent: null, sending: false, sendErr: '', timer: null };
+const zdCpUp = v => String(v == null ? '' : v).trim().toUpperCase();
+function zdCpZoneOpened(id, proj, zone) {
+  clearTimeout(zdCp.timer);
+  zdCp = { id, proj: zdCpUp(proj), zone: zdCpUp(zone), seq: zdCp.seq + 1, loaded: false, loading: false, err: '', base: null, docs: new Map(), mine: [], share: '', allowed: false, req: null, agent: null, sending: false, sendErr: '', timer: null };
+  const box = document.getElementById('zone-cp'); if (box) box.innerHTML = '';
+  zdCpCount();
+  zdCpLoad();
+  if (zdTab === 'cp') zdCpPoll();
+}
+function zdCpShow() { if (!zdCp.loaded && !zdCp.loading) zdCpLoad(); else zdCpRender(); zdCpPoll(); }
+async function zdCpLoad() {
+  const c = zdCp; if (!c.proj || !c.zone || c.loading) return;
+  c.loading = true; c.err = ''; zdCpRender();
+  try {
+    const pj = encodeURIComponent(c.proj);
+    const [b, d, m, s] = await Promise.all([
+      sbFetch('/rest/v1/eg_cp_zones?select=issues,sheet_file,checked_at,files_at&proj=eq.' + pj + '&zone=eq.' + encodeURIComponent(c.zone)),
+      sbFetchAll('/rest/v1/eg_cp_docs?select=cp_no,state,file_name,pages,refs,read_state,note&proj=eq.' + pj + '&order=cp_no'),
+      sbFetchAll('/rest/v1/cp_receipts?select=id,cp_no,received_date,zone_scope,zone_text,categories,is_subcontract&project_no=eq.' + pj + '&order=id'),
+      sbFetch('/rest/v1/eg_sp_share?select=share_win,share_mac&limit=1')
+    ]);
+    if (zdCp !== c) return;
+    if (!b.ok || !d.ok || !m.ok) throw new Error('讀取失敗(' + (!b.ok ? b.status : !d.ok ? d.status : m.status) + ')');
+    c.base = (b.data || [])[0] || null;
+    c.docs = new Map((d.data || []).map(x => [zdCpUp(x.cp_no), x]));
+    c.mine = (m.data || []).filter(r => !r.is_subcontract).map(r => ({ no: zdCpUp(r.cp_no), date: String(r.received_date || '').slice(0, 10), cats: r.categories || [], all: r.zone_scope === 'all' || r.zone_text === '全區', zones: cprNormalizeZone(r.zone_text).split('.').filter(Boolean) }));
+    const sh = (s.ok && (s.data || [])[0]) || {}, mac = /Mac/i.test(navigator.platform || navigator.userAgent), path = String((mac ? sh.share_mac : sh.share_win) || '');
+    c.share = path ? path.replace(/[\\/][^\\/]+[\\/]?$/, '') + ['', 'CP發圖單', c.proj, c.zone].join(mac ? '/' : '\\') : '';
+    c.loaded = true;
+  } catch (e) { if (zdCp === c) c.err = e.message || '讀取失敗'; }
+  finally { c.loading = false; if (zdCp === c) { zdCpRender(); zdCpCount(); } }
+}
+// 比對:長榮有的一列一列看我有沒有登記;剩下我登記了但長榮清單沒有的另外列
+function zdCpRows() {
+  const c = zdCp, here = r => r.all || r.zones.includes(c.zone), byNo = new Map();
+  c.mine.forEach(r => { if (!byNo.has(r.no)) byNo.set(r.no, []); byNo.get(r.no).push(r); });
+  const seen = new Set(), rows = [];
+  const add = (no, sub, from) => {
+    if (seen.has(no)) return; seen.add(no);
+    const all = byNo.get(no) || [], got = all.filter(here);
+    rows.push({ no, sub, from, doc: c.docs.get(no) || null, got, others: all.filter(r => !here(r)), st: got.length ? 'got' : all.length ? 'other' : 'miss' });
+  };
+  ((c.base && c.base.issues) || []).slice().sort().forEach(no => { add(no, false, ''); const d = c.docs.get(no); (d && d.refs || []).slice().sort().forEach(x => add(x, true, no)); });
+  const rest = new Map();
+  c.mine.filter(r => here(r) && !seen.has(r.no)).forEach(r => { if (!rest.has(r.no)) rest.set(r.no, []); rest.get(r.no).push(r); });
+  const extra = [...rest].map(([no, got]) => ({ no, got, common: got.every(r => r.all || r.zones.length >= 8 || r.cats.includes('通圖')) })).sort((a, b) => a.no < b.no ? -1 : 1);
+  return { rows, extra };
+}
+function zdCpCount() {
+  const el = document.getElementById('zd-tab-cp-count'); if (!el) return;
+  const miss = zdCp.loaded && zdCp.base ? zdCpRows().rows.filter(r => r.st === 'miss').length : 0;
+  el.textContent = miss ? '少 ' + miss : ''; el.classList.toggle('zd-cnt-red', !!miss);
+}
+const ZDCP_ST = { got: '已收到', miss: '少收到', other: '登記在別區' };
+function zdCpWhen(v) { const d = new Date(v); return v && !isNaN(d) ? (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; }
+function zdCpMineText(list) { return list.map(r => (r.date ? r.date.slice(5).replace('-', '/') : '沒填日期') + (r.cats.length ? '(' + r.cats.join('、') + ')' : '')).join('、'); }
+function zdCpDocText(r) {
+  const d = r.doc, t = [];
+  if (r.sub) t.push('寫在 ' + r.from + ' 上');
+  if (!d) t.push('檔案還沒去長榮找');
+  else {
+    if (d.state === 'ok') t.push(d.file_name + (d.pages ? '，' + d.pages + ' 頁' : ''));
+    else t.push(d.state === 'missing' ? '長榮資料夾找不到這份檔案' : '這次沒抓到檔案');
+    if (!r.sub && d.read_state === 'blank') t.push('單子上的 C 編號看起來沒填');
+    if (d.read_state === 'unsure') t.push('第 1 頁的編號讀不清楚，請打開檔案看');
+    if (d.note) t.push(d.note);
+  }
+  return t.join('；');
+}
+function zdCpRender() {
+  const box = document.getElementById('zone-cp'); if (!box || zdTab !== 'cp') return;
+  const c = zdCp;
+  if (!c.loaded) { box.innerHTML = '<div class="empty-state">' + (c.err ? esc(c.err) + ' <button type="button" class="btn" onclick="zdCpLoad()">再試一次</button>' : '載入中...') + '</div>'; return; }
+  const { rows, extra } = zdCpRows(), cnt = k => rows.filter(r => r.st === k).length, order = { miss: 0, other: 1, got: 2 };
+  let h = '<div class="zdcp-bar">' + zdCpBtnHtml() + '</div>';
+  if (c.share && c.base && c.base.files_at) h += '<div class="zdcp-bar zdcp-path"><span>檔案放在共用資料夾</span><code>' + esc(c.share) + '</code><button type="button" class="btn btn-sm" onclick="zdCpCopy(this)">複製路徑</button></div>';
+  if (!c.base) h += '<div class="zdcp-warn">這一區還沒去長榮找過，所以還不能比對。' + (c.allowed ? '按「去長榮找這一區的 CP」就會開始。' : '') + '下面先列出已經登記收到的。</div>';
+  else {
+    const unsure = rows.filter(r => r.doc && r.doc.read_state === 'unsure').map(r => r.no);
+    if (!c.base.files_at) h += '<div class="zdcp-warn">目前只有圖號表上的編號，單子裡的 C 料單還沒找，所以可能不只這些。</div>';
+    if (unsure.length) h += '<div class="zdcp-warn">' + esc(unsure.join('、')) + ' 第 1 頁的編號讀不清楚，可能還有 C 料單沒列出來，請打開檔案確認。</div>';
+    h += '<div class="zdcp-h">長榮發的<small>' + rows.length + ' 份，已收到 ' + cnt('got') + (cnt('miss') ? '，少收到 ' + cnt('miss') : '') + (cnt('other') ? '，登記在別區 ' + cnt('other') : '') + '　圖號表 ' + esc(zdCpWhen(c.base.checked_at)) + ' 讀的</small></div>';
+    // 少收到的那一組(發圖單＋它的 C 料單)排前面,組內不拆開
+    const groups = []; rows.forEach(r => { if (!r.sub || !groups.length) groups.push([]); groups[groups.length - 1].push(r); });
+    groups.sort((a, b) => Math.min(...a.map(r => order[r.st])) - Math.min(...b.map(r => order[r.st])));
+    h += '<div class="zdcp-list">' + groups.flat().map(r => '<div class="zdcp-row' + (r.sub ? ' sub' : '') + (r.st === 'miss' ? ' miss' : '') + '"><span class="no">' + esc(r.no) + '</span><span class="st ' + r.st + '">' + ZDCP_ST[r.st] + '</span><span class="dt">'
+      + esc(r.st === 'got' ? zdCpMineText(r.got) : r.st === 'other' ? '登記在 ' + [...new Set(r.others.flatMap(x => x.zones))].join('、') : '') + '</span><span class="ex">' + esc(zdCpDocText(r)) + '</span></div>').join('') + '</div>';
+  }
+  const mineRow = r => '<div class="zdcp-row"><span class="no">' + esc(r.no) + '</span><span class="st mine">只有我登記</span><span class="dt">' + esc(zdCpMineText(r.got)) + '</span><span class="ex"></span></div>';
+  const own = extra.filter(r => !r.common), common = extra.filter(r => r.common);
+  if (own.length) h += '<div class="zdcp-h">只有我登記的<small>' + own.length + ' 份，這一區的圖號表沒有，不一定是錯</small></div><div class="zdcp-list">' + own.map(mineRow).join('') + '</div>';
+  if (common.length) h += '<details class="zdcp-more"><summary>通圖、很多工程區共用的 ' + common.length + ' 份</summary><div class="zdcp-list">' + common.map(mineRow).join('') + '</div></details>';
+  h += '<div class="zd-mat-foot"><details class="zd-rules"><summary>說明</summary>'
+    + '<br>・「長榮發的」：圖號表上這一區用到的 A15（初版）、A16（修正），加上這些單子第 1 頁寫的 C 料單。<br>・「已收到」看的是 CP 收圖登記，這裡不用再輸入；轉包的登記不算。<br>・一次找一個工程區，會用到虛擬機；長榮同步正在跑時會排隊。<br>・同一份發圖單很多區共用時，系統有的、還沒完成的工程區各放一份檔案；系統沒有的工程區不建。<br>・檔案依 A15、A16 分資料夾，C 料單跟著放。長榮換了新檔，再找一次就會更新。<br>・手寫的編號電腦可能讀錯，讀不清楚會標出來。</details></div>';
+  box.innerHTML = h;
+}
+function zdCpBtnHtml() {
+  const c = zdCp; if (!c.allowed) return c.base && c.base.files_at ? '<span>上次去長榮找：' + esc(zdCpWhen(c.base.files_at)) + '</span>' : '';
+  const q = c.req, busy = c.sending || !!(q && (q.status === 'pending' || q.status === 'running')), online = busy || (c.agent && Date.now() - Date.parse(c.agent) < 180000);
+  let t = c.base && c.base.files_at ? '上次 ' + zdCpWhen(c.base.files_at) : '';
+  if (c.sendErr) t = '沒有送出：' + c.sendErr;
+  else if (c.sending) t = '送出中…';
+  else if (q && q.status === 'pending') t = '已送出，等虛擬機開始（前面有別的在跑會排隊）';
+  else if (q && q.status === 'running') t = '虛擬機正在找，' + zdCpWhen(q.picked_at) + ' 開始，請先不要操作虛擬機';
+  else if (!online) t = '虛擬機沒有待命';
+  else if (q && q.status === 'done') t = zdCpWhen(q.finished_at) + ' 完成：' + (q.message || '');
+  else if (q) t = '上次沒有成功：' + (q.message || '');
+  return '<button type="button" class="zdcp-go" onclick="zdCpGo()"' + (busy || !online ? ' disabled' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>' + (busy ? '正在找' : '去長榮找這一區的 CP') + '</button><span role="status">' + esc(t) + '</span>';
+}
+async function zdCpPoll() {
+  const c = zdCp; clearTimeout(c.timer);
+  const on = () => zdCp === c && zdTab === 'cp' && document.getElementById('page-zone-detail').classList.contains('active');
+  if (!on()) return;
+  if (document.hidden) { c.timer = setTimeout(zdCpPoll, 5000); return; }
+  const uid = currentSession && currentSession.user && currentSession.user.id; if (!uid) return;
+  const busy = () => !!(c.req && (c.req.status === 'pending' || c.req.status === 'running'));
+  try {
+    if (!c.allowed) {
+      const a = await sbFetch('/rest/v1/eg_sp_sync_allowed?select=user_id&user_id=eq.' + encodeURIComponent(uid));
+      if (!a.ok) throw new Error(); if (!(a.data || []).length) return; c.allowed = true;
+    }
+    const was = busy(), [q, g] = await Promise.all([
+      sbFetch('/rest/v1/eg_sp_sync_requests?select=id,status,picked_at,finished_at,message&kind=eq.cp&proj=eq.' + encodeURIComponent(c.proj) + '&zone=eq.' + encodeURIComponent(c.zone) + '&order=id.desc&limit=1'),
+      sbFetch('/rest/v1/eg_sp_sync_agent?select=last_seen&limit=1')]);
+    if (q.ok) c.req = (q.data || [])[0] || null;
+    if (g.ok) c.agent = ((g.data || [])[0] || {}).last_seen || null;
+    if (!on()) return;
+    if (was && !busy()) await zdCpLoad(); else zdCpBar();
+    c.timer = setTimeout(zdCpPoll, busy() ? 4000 : 30000);
+  } catch (e) { if (on()) c.timer = setTimeout(zdCpPoll, 15000); }
+}
+function zdCpBar() { const b = document.querySelector('#zone-cp .zdcp-bar'); if (b && zdCp.loaded) b.innerHTML = zdCpBtnHtml(); }
+async function zdCpGo() {
+  const c = zdCp; if (c.sending) return;
+  c.sending = true; c.sendErr = ''; zdCpBar();
+  try {
+    // 不用 sbFetch:這頁可能設成唯讀,會擋 POST;能不能按由資料庫函式決定
+    const res = await fetch(SUPA_URL + '/rest/v1/rpc/eg_cp_request', { method: 'POST', headers: { apikey: SUPA_KEY, Authorization: 'Bearer ' + currentSession.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_zone_id: Number(c.id) }) });
+    const d = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((d && d.message) || '(' + res.status + ')');
+    c.req = { id: d, status: 'pending' };
+  } catch (e) { c.sendErr = e.message || '請再試一次'; }
+  c.sending = false; if (zdCp !== c) return;
+  zdCpBar(); clearTimeout(c.timer); c.timer = setTimeout(zdCpPoll, 2000);
+}
+async function zdCpCopy(btn) {
+  let ok = false; try { await navigator.clipboard.writeText(zdCp.share); ok = true; } catch (e) {}
+  btn.textContent = ok ? '已複製' : '請手動選取'; setTimeout(() => { btn.textContent = '複製路徑'; }, 2000);
 }
 
 const ZD_MAT_KINDS = [
