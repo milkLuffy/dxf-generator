@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.25.1"/>
+<meta name="sc-version" content="2026.12.25.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2119,7 +2119,7 @@ body.lc-dragging *{cursor:grabbing!important}
 .cell-selected{background:rgba(255,159,10,.10) !important;box-shadow:inset 0 0 0 1px rgba(255,159,10,.65)}
 .touch-cell-selecting,.touch-cell-selecting *{user-select:none!important;-webkit-user-select:none!important}
 .touch-cell-selecting{touch-action:none}
-#excel-selection-stats{position:fixed;right:18px;bottom:16px;z-index:9997;display:none;align-items:center;gap:14px;padding:8px 13px;background:rgba(22,27,38,.94);border:1px solid rgba(255,255,255,.16);border-radius:9px;box-shadow:0 6px 22px rgba(0,0,0,.28);backdrop-filter:blur(8px);font-family:var(--mono);font-size:12px;color:#d8dde8;pointer-events:none}
+#excel-selection-stats{position:fixed;right:18px;bottom:16px;z-index:12100;display:none;align-items:center;gap:14px;padding:8px 13px;background:rgba(22,27,38,.94);border:1px solid rgba(255,255,255,.16);border-radius:9px;box-shadow:0 6px 22px rgba(0,0,0,.28);backdrop-filter:blur(8px);font-family:var(--mono);font-size:12px;color:#d8dde8;pointer-events:none}
 #excel-selection-stats b{color:#fff;font-size:13px}#excel-selection-stats .sum{color:#7dd3c0}
 [data-theme="light"] #excel-selection-stats{background:rgba(255,255,255,.96);border-color:#cfd5df;color:#596273}[data-theme="light"] #excel-selection-stats b{color:#172033}[data-theme="light"] #excel-selection-stats .sum{color:#147d6c}
 /* Excel 式目前列：滑鼠移入、點擊或方向鍵 focus 時，以微量疊色提示整列，不覆蓋原本水電/狀況底色。 */
@@ -36864,7 +36864,9 @@ document.addEventListener('mousedown', e => {
 });
 
 // ── Excel 式多選複製貼上 ──
-let tblSel = { table:null, anchor:null, focus:null, selecting:false };
+let tblSel = { table:null, anchor:null, focus:null, selecting:false, multi:false };   // multi:目前選取是用 Ctrl/⌘ 加選出來的
+const SC_IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+const scModKey = e => SC_IS_MAC ? (e.metaKey && !e.ctrlKey) : e.ctrlKey;   // 多選鍵比照作業系統:Mac=⌘、Windows=Ctrl
 
 function selectionStatsValue(node){
   const ctl=node.matches&&node.matches('input,select')?node:node.querySelector&&node.querySelector('input,select');
@@ -36874,7 +36876,7 @@ function selectionStatsValue(node){
 function selectionStatsNumber(raw){
   let s=String(raw||'').trim(); if(!s||/^[-—]+$/.test(s)) return null;
   if(/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/.test(s)||/^\d{1,2}:\d{2}/.test(s)) return null;
-  s=s.replace(/NT\$|[$,，]/gi,'').replace(/\s/g,'').replace(/(公斤|小時|元|支|筆|區|kg|KG|t)$/,'');
+  s=s.replace(/NT\$|[$,，]/gi,'').replace(/\s/g,'').replace(/(公斤|公噸|小時|元|支|筆|區|噸|工|人|天|片|張|個|次|台|件|包|kg|KG|t)$/,'');
   if(!/^[-+]?\d+(?:\.\d+)?$/.test(s)) return null;
   const n=Number(s); return Number.isFinite(n)?n:null;
 }
@@ -36922,6 +36924,7 @@ function cellRC(td) {
 }
 
 function tblClearSel() {
+  tblSel.multi = false;
   if (!tblSel.table) return;
   tblSel.table.querySelectorAll('td.cell-selected').forEach(td => td.classList.remove('cell-selected'));
   updateExcelSelectionStats();
@@ -36990,6 +36993,7 @@ function tblExtendToPoint() {
   if (!tblSel.selecting || !tblSel.table || !tblSel.focus) return;
   const td = tblCellAtPoint(tblSel.table, tblAuto.x, tblAuto.y);
   if (!td) return;
+  if (tblMulti) { tblMultiPaint(td); return; }
   const rc = cellRC(td);
   if (rc.r < 0) return;
   if (rc.r !== tblSel.focus.r || rc.c !== tblSel.focus.c) {
@@ -37064,7 +37068,7 @@ function tblInitSelection(table) {
     tblAutoStart(table, e);
   });
   table.addEventListener('mousemove', e => {
-    if (!tblSel.selecting || tblSel.table !== table) return;
+    if (tblMulti || !tblSel.selecting || tblSel.table !== table) return;
     const td = e.target.closest('td');
     if (!td || !table.contains(td) || !tblSel.focus) return;
     const rc = cellRC(td);
@@ -37161,6 +37165,98 @@ function tblInitSelection(table) {
   // #5 床位/數量 等 <select>: 比照 Excel,單擊即可直接打開下拉選單(不再需要雙擊)。
   // 多格選取改用「拖曳一般欄位」或「Shift+方向鍵」即可,不必攔截下拉。
 }
+
+// ═══════════ 全站表格:Ctrl(Mac 用 ⌘)跳格多選 → 右下角合計 ═══════════
+// 按著 Ctrl/⌘ 點一格=加選(再點一次取消),按著拖曳=加選一整塊;可以分好幾次選不相鄰的格子。
+// 對所有 <table> 生效,包含沒有接 tblInitSelection 的純顯示表;選取一律用 td.cell-selected 表示。
+// 例外:計價請款核對(td.bl-cell)自己有一套跳格多選;上線配置圖(.layout-chart-table)是拖曳排床位,不是數字表。
+// 跳格選取不是矩形,而各表的 Delete/貼上都以「外框矩形」處理 → 會動到沒選的格,所以跳格時擋下,只能合計與複製。
+let tblMulti = null;            // 按住拖曳中:{ from, last, base:Set, add }
+let tblMultiSkipClick = false;  // 這次按下是用來選格的 → 吃掉隨後的 click,不要觸發該格/該列原本的動作
+function tblMultiRect(table, a, b) {   // 兩格圍出的所有 td(看不到的列不算);用整張表的列序,多個 tbody/tfoot 也適用
+  const ia = a.parentElement.rowIndex, ib = b.parentElement.rowIndex, ca = cellRC(a).c, cb = cellRC(b).c, out = [];
+  for (let r = Math.min(ia, ib); r <= Math.max(ia, ib); r++) {
+    const tr = table.rows[r]; if (!tr) continue;
+    for (let c = Math.min(ca, cb); c <= Math.max(ca, cb); c++) {
+      const td = tr.children[c]; if (td && td.tagName === 'TD' && td.offsetParent) out.push(td);
+    }
+  }
+  return out;
+}
+function tblMultiPaint(td) {
+  const m = tblMulti; if (!m || td === m.last || td.closest('table') !== tblSel.table) return;
+  m.last = td;
+  const want = new Set(m.base);
+  tblMultiRect(tblSel.table, m.from, td).forEach(x => { if (m.add) want.add(x); else want.delete(x); });
+  tblSel.table.querySelectorAll('td.cell-selected').forEach(x => { if (!want.has(x)) x.classList.remove('cell-selected'); });
+  want.forEach(x => x.classList.add('cell-selected'));
+  tblSel.anchor = tblSel.focus = cellRC(td);   // 之後按方向鍵/Shift+方向鍵從最後點的格子接著走
+  tblSel.multi = true;
+  updateExcelFocusRow(td); updateExcelSelectionStats();
+}
+// 選取的格子整理成「列 → 欄 → td」;sparse=外框矩形內有沒選到的格
+function tblMultiGrid() {
+  const cells = Array.from(tblSel.table.querySelectorAll('td.cell-selected')), rows = new Map();
+  let c1 = Infinity, c2 = -1, r1 = Infinity, r2 = -1;
+  cells.forEach(td => {
+    const r = td.parentElement.rowIndex, c = cellRC(td).c;
+    if (!rows.has(r)) rows.set(r, new Map());
+    rows.get(r).set(c, td);
+    c1 = Math.min(c1, c); c2 = Math.max(c2, c); r1 = Math.min(r1, r); r2 = Math.max(r2, r);
+  });
+  let box = 0;
+  for (let r = r1; r <= r2; r++) { const tr = tblSel.table.rows[r]; for (let c = c1; tr && c <= c2; c++) if (tr.children[c]) box++; }
+  return { rows, c1, c2, count: cells.length, sparse: box !== cells.length };
+}
+window.addEventListener('mousedown', e => {
+  tblMultiSkipClick = false;
+  if (e.button !== 0 || e.altKey || !scModKey(e) || !e.target.closest) return;
+  const td = e.target.closest('td'), table = td && td.closest('table');
+  if (!table || td.classList.contains('bl-cell') || table.classList.contains('layout-chart-table')) return;
+  const hot = e.target.closest('a[href],button,label,input[type=checkbox],input[type=radio],input[type=file]');
+  if (hot && td.contains(hot)) return;   // 連結、按鈕、勾選框維持原本行為
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (tblSel.table !== table) tblClearSel();
+  tblSel.table = table; tblSel.selecting = true; tblMultiSkipClick = true;
+  tblMulti = { from: td, last: null, add: !td.classList.contains('cell-selected'), base: new Set(table.querySelectorAll('td.cell-selected')) };
+  tblMultiPaint(td);
+  tblAutoStart(table, e);
+}, true);
+window.addEventListener('mouseup', () => { if (tblMulti) { tblMulti = null; tblSel.selecting = false; tblAutoStop(); } }, true);
+['click', 'dblclick'].forEach(ev => window.addEventListener(ev, e => {
+  if (!tblMultiSkipClick) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+}, true));
+window.addEventListener('copy', e => {   // 只複製有選到的格;整列都沒選的略過,同列中間沒選的欄留空白
+  if (!tblSel.multi || !tblSel.table || !tblSel.table.isConnected) return;
+  const g = tblMultiGrid(); if (!g.count) return;
+  const lines = Array.from(g.rows.keys()).sort((a, b) => a - b).map(r => {
+    const vals = [];
+    for (let c = g.c1; c <= g.c2; c++) {
+      const td = g.rows.get(r).get(c), inp = td && td.querySelector('input,select');
+      vals.push(inp ? inp.value : td ? td.textContent.trim() : '');
+    }
+    return vals.join('\t');
+  });
+  const txt = lines.join('\n');
+  e.clipboardData.setData('text/plain', txt); window.__tblClip = txt;
+  e.preventDefault(); e.stopImmediatePropagation();
+}, true);
+function tblMultiGuard(e) {   // 跳格選取(或純顯示/未接選取系統的表)不給整批清除、貼上
+  if (!tblSel.multi || !tblSel.table || !tblSel.table.isConnected) return;
+  const a = document.activeElement, typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  if (typing && !tblSel.table.contains(a)) { if (e.type === 'keydown') e.stopImmediatePropagation(); return; }   // 正在別的輸入框打字:只動那個框,不清表格
+  const g = tblMultiGrid();
+  if (g.count < 2 || (!g.sparse && tblSel.table._selInit)) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  showToast('跳格多選只能合計與複製;要清除或貼上請先點一下單格,或拖曳選一整塊');
+}
+window.addEventListener('paste', tblMultiGuard, true);
+window.addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') tblMultiGuard(e);
+  else if (e.key === 'Escape' && tblSel.multi) { tblClearSel(); tblSel.anchor = null; tblSel.focus = null; }
+}, true);
 
 // Click outside tables clears selection
 document.addEventListener('mousedown', e => {
@@ -58822,7 +58918,7 @@ window.lmDelPhoto=function(i){ const [p]=lmPhotos.splice(i,1); lmPhotoFree(p); l
 // 1. 一般模式比照檔案總管/Finder:單擊=只選這張、Ctrl(Mac 用 ⌘)+點=加選/取消、Shift+點=連續選、Ctrl/⌘+A=全選、Esc=取消。
 // 2. 按「多選」進入多選模式(手機、平板用):點照片就切換選取;此模式不雙擊放大、不顯示單張 ✕,避免誤操作。
 const lmPhotoSel=new Set();
-const LM_IS_MAC=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'');
+const LM_IS_MAC=SC_IS_MAC;
 let lmPhotoAnchor=null;      // Shift 連續選的起點(照片物件)
 let lmPhotoKeyOn=false;      // 最後一次點在照片區內,才接管 Ctrl/⌘+A 與 Esc
 let lmPhotoSelOn=false;
