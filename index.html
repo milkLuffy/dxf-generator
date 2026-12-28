@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.28.2"/>
+<meta name="sc-version" content="2026.12.28.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -24476,7 +24476,8 @@ function renderCompActions() {
     '<button class="btn-sm btn-export" onclick="compDedupSeq()">🧹 清除重複序號</button>'+
     undoBtn + redoBtn +
     '<button class="btn-sm btn-export" onclick="exportZoneExcel()">⬇ 下載 Excel</button>'+
-    '<button class="btn-sm btn-export" onclick="printZoneComp()">🖨 列印</button>'+expandBtn;
+    '<button class="btn-sm btn-export" onclick="printZoneComp()">🖨 列印</button>'+
+    '<button class="btn-sm btn-export" onclick="printZoneComp(true)" title="跟「列印」同一份，最右邊多一欄進料日期">🖨 列印含進料日期</button>'+expandBtn;
 }
 
 function toggleExcludeMode() {
@@ -31401,7 +31402,17 @@ function exportZoneExcel() {
 }
 
 // ── 構件總表列印(套用目前篩選,版面比照試算表檔案;僅列印 序號～圖號)──
-function printZoneComp() {
+// 列印用的進料日期:全部同一天進齊只印日期;沒進齊或分批進料才附支數;未進料留白
+function compPrintMatText(r) {
+  if (compIsBox(r)) return '—';
+  const by = {};
+  (zoneReceipts[r.part_no] || []).forEach(x => { const q = parseInt(x.qty) || 0; if (x.date && q > 0) { const d = String(x.date).slice(0, 10); by[d] = (by[d] || 0) + q; } });
+  const days = Object.keys(by).sort();
+  if (days.length === 1 && by[days[0]] >= (parseInt(r.qty) || 0)) return zoneDateShort(days[0]);
+  return days.map(d => zoneDateShort(d) + ' ×' + by[d]).join('、');
+}
+// withMat=true:最右邊多一欄「進料日期」,其餘與原本列印相同
+function printZoneComp(withMat) {
   if (!zoneComponents.length) { alert('此工程區無構件資料'); return; }
   const p = allBOM.find(x => x.id === currentProjectId);
   const projNum = p ? p.proj_num : '';
@@ -31451,13 +31462,14 @@ function printZoneComp() {
       '<td>'+esc(r.qty)+'</td>'+
       '<td>'+fmtW(r.net_weight)+'</td>'+
       '<td>'+esc(r.drawing_no)+'</td>'+
+      (withMat ? '<td class="mat">'+esc(compPrintMatText(r))+'</td>' : '')+
     '</tr>'
   ).join('');
   // 合計列放在資料最後一列(不用 tfoot,避免列印時每頁重複顯示)
   const totalRow =
     '<tr class="total">'+
       '<td>合計</td><td></td><td></td><td></td>'+
-      '<td>'+totalQty+'</td><td>'+fmtW(totalW)+'</td><td></td>'+
+      '<td>'+totalQty+'</td><td>'+fmtW(totalW)+'</td><td></td>'+(withMat?'<td></td>':'')+
     '</tr>';
   const latestRev = compLatestRevisionLabel(rows);
 
@@ -31474,12 +31486,13 @@ function printZoneComp() {
     'tr.total td{font-weight:700}'+
     'thead{display:table-header-group}tr{page-break-inside:avoid}'+
     'col.seq{width:6%}col.part{width:15%}col.common{width:13%}col.spec{width:30%}col.qty{width:7%}col.w{width:12%}col.dwg{width:17%}'+
+    (withMat?'col.seq{width:6%}col.part{width:14%}col.common{width:12%}col.spec{width:27%}col.qty{width:6%}col.w{width:10%}col.dwg{width:13%}col.mat{width:12%}table.main td.mat{white-space:normal}':'')+
     '@media print{@page{size:A4;margin:12mm}}'+
     '</style></head><body>'+
     '<div class="doc">'+
     '<div class="hdr">'+hdrText+'</div>'+
-    '<table class="main"><colgroup><col class="seq"><col class="part"><col class="common"><col class="spec"><col class="qty"><col class="w"><col class="dwg"></colgroup>'+
-    '<thead><tr><th>序號</th><th>構件編號</th><th>共通編號</th><th>規格</th><th>數量</th><th>總重</th><th>圖號</th></tr></thead>'+
+    '<table class="main"><colgroup><col class="seq"><col class="part"><col class="common"><col class="spec"><col class="qty"><col class="w"><col class="dwg">'+(withMat?'<col class="mat">':'')+'</colgroup>'+
+    '<thead><tr><th>序號</th><th>構件編號</th><th>共通編號</th><th>規格</th><th>數量</th><th>總重</th><th>圖號</th>'+(withMat?'<th>進料日期</th>':'')+'</tr></thead>'+
     '<tbody>'+bodyRows+totalRow+'</tbody>'+
     '</table>'+
     (latestRev?'<div class="revision">'+esc(latestRev)+'</div>':'')+
@@ -31487,7 +31500,7 @@ function printZoneComp() {
 
   // 手機/平板:iPhone 從主畫面開的 App 呼叫 print() 完全沒反應 → 改把同一份 HTML 排成 A4 PDF,
   // 再由視窗按鈕叫出分享(iPhone 分享選單裡有「列印」)→ 輸出與電腦版相同
-  if (compPrintUseMain()) { compPrintMobilePdf(docHtml, titleMain); return; }
+  if (compPrintUseMain()) { compPrintMobilePdf(docHtml, titleMain + (withMat ? '　含進料日期' : '')); return; }
   // 用隱藏 iframe 直接叫出列印對話框(不另開分頁、不需再按一次列印)
   const oldFrame = document.getElementById('__comp_print_frame');
   if (oldFrame) oldFrame.remove();
