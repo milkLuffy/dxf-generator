@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.28.6"/>
+<meta name="sc-version" content="2026.12.28.7"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -1057,6 +1057,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:
 .axx-time{color:var(--red);font-family:var(--mono);font-size:12px;white-space:nowrap}
 .axx-num{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .axx-serial-input{width:76px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+.axx-date-input{width:58px;padding:4px 3px}
+.axx-date-input.is-changed{color:var(--accent2);font-weight:700;border-color:var(--accent2)}
 .axx-serial-input:focus{outline:none;border-color:var(--accent2);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent2) 18%,transparent)}
 .axx-serial-input:disabled{opacity:.55;cursor:not-allowed}
 .axx-chk{width:17px;height:17px;accent-color:var(--accent2);cursor:pointer}
@@ -6404,7 +6406,7 @@ window.normalizeFullWidth=function(value){
         <div class="axx-hint" id="a201-hint"></div>
         <div class="axx-wrap">
           <table class="axx-table">
-            <thead><tr><th style="width:92px">時間</th><th style="width:76px">輸入完成</th><th style="width:60px">日期</th><th style="width:88px">工程編號</th><th style="width:90px">工程區</th><th style="width:90px">代號</th><th style="width:90px">副號</th><th style="width:88px">流水編號</th><th style="width:52px">支數</th><th>構件編號</th><th style="width:92px">鍵入系統</th></tr></thead>
+            <thead><tr><th style="width:92px">時間</th><th style="width:76px">輸入完成</th><th style="width:72px" title="可手改;只影響這頁與鍵入系統的日期,不會改線上進度表的上線日期">日期</th><th style="width:88px">工程編號</th><th style="width:90px">工程區</th><th style="width:90px">代號</th><th style="width:90px">副號</th><th style="width:88px">流水編號</th><th style="width:52px">支數</th><th>構件編號</th><th style="width:92px">鍵入系統</th></tr></thead>
             <tbody id="a201-body"><tr><td colspan="11" class="axx-empty">載入中…</td></tr></tbody>
           </table>
         </div>
@@ -6425,7 +6427,7 @@ window.normalizeFullWidth=function(value){
         <div class="axx-hint" id="a202-hint"></div>
         <div class="axx-wrap">
           <table class="axx-table">
-            <thead><tr><th style="width:92px">時間</th><th style="width:76px">輸入完成</th><th style="width:60px">日期</th><th style="width:68px" title="送進 Oracle Forms 的日期;只有每月 15 號 +1(遇週日跳週一),其餘同日期">keyin日期</th><th style="width:88px">工程編號</th><th style="width:90px">工程區</th><th style="width:90px">代號</th><th style="width:90px">副號</th><th style="width:88px">流水編號</th><th style="width:52px">支數</th><th>構件編號</th><th style="width:56px">照片</th><th style="width:92px">鍵入系統</th></tr></thead>
+            <thead><tr><th style="width:92px">時間</th><th style="width:76px">輸入完成</th><th style="width:60px">日期</th><th style="width:76px" title="送進 Oracle Forms 的日期;只有每月 15 號 +1(遇週日跳週一),其餘同日期。可手改,清空就恢復自動">keyin日期</th><th style="width:88px">工程編號</th><th style="width:90px">工程區</th><th style="width:90px">代號</th><th style="width:90px">副號</th><th style="width:88px">流水編號</th><th style="width:52px">支數</th><th>構件編號</th><th style="width:56px">照片</th><th style="width:92px">鍵入系統</th></tr></thead>
             <tbody id="a202-body"><tr><td colspan="13" class="axx-empty">載入中…</td></tr></tbody>
           </table>
         </div>
@@ -40112,6 +40114,7 @@ function axxStamp(id) {
 // 頁面開著時每 20 秒自動更新(分頁在背景或未開啟該頁時不打擾)
 setInterval(() => {
   if (document.hidden) return;
+  if (document.activeElement && document.activeElement.matches('.axx-serial-input')) return;   // 正在手改日期／流水編號時不重畫,免得打到一半被清掉
   const p0 = document.getElementById('page-a201a202');
   if (p0 && p0.classList.contains('active')) { a201Load(); a202Load(); }
 }, 20000);
@@ -40122,6 +40125,59 @@ function axxNowStr() {
 function axxMD(iso) {
   const p = String(iso||'').split('-');
   return p.length===3 ? (parseInt(p[1])+'/'+parseInt(p[2])) : (iso||'');
+}
+// ── 鍵入日期手改(A201 日期、A202 keyin日期)──
+// 存在 a201_records／a202_records 的 keyin_date;null=照自動日期。不動線上進度表的上線日期與每日產量。
+function axxManualDate(rec) { const d = String((rec && rec.keyin_date) || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ''; }
+// 接受 12/27、12-27、1227、2026/12/27;沒打年份時取離原日期最近的那一年(跨年也對)。看不懂回 null
+function axxParseDate(text, baseIso) {
+  const s = String(text || '').normalize('NFKC').trim();
+  let m = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})$/.exec(s) || /^(\d{4})(\d{2})(\d{2})$/.exec(s), y = null, mo, d;
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else { m = /^(\d{1,2})[\/.\-](\d{1,2})$/.exec(s) || /^(\d{2})(\d{2})$/.exec(s); if (!m) return null; mo = +m[1]; d = +m[2]; }
+  const make = yy => { const t = new Date(yy, mo - 1, d, 12); return (t.getMonth() === mo - 1 && t.getDate() === d) ? t : null; };
+  const base = new Date(baseIso + 'T12:00:00'), by = base.getFullYear();
+  const t = (y != null ? [y] : [by - 1, by, by + 1]).map(make).filter(Boolean).sort((a, b) => Math.abs(a - base) - Math.abs(b - base))[0];
+  if (!t) return null;
+  return t.getFullYear() + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+}
+function axxDateInput(shown, auto, manual, handler, srcDate) {   // srcDate=該列日期欄;跟它不同天就用藍字標出來
+  const tip = manual ? ('已手改為 ' + shown + '；自動日期 ' + auto + '。清空就恢復自動') : ((shown !== srcDate ? '報驗日期 ' + srcDate + '；Key-in 日期 ' : '') + shown + '；可手改，例如 12/27');
+  return '<input class="axx-serial-input axx-date-input' + (manual || shown !== srcDate ? ' is-changed' : '') + '" type="text" maxlength="10" value="' + axxMD(shown) + '" data-original="' + axxMD(shown) + '" title="' + esc(tip) + '" onkeydown="a201SerialKeydown(event,this)" onchange="' + handler + '"/>';
+}
+// 共用:讀輸入 → 檢查 → save(新日期或 null)。srcDate=該列原本日期(日期欄),auto=自動日期,cur=目前顯示的日期
+async function axxDateEdit(el, srcDate, auto, cur, serial, a201Id, save) {
+  const text = String(el.value || '').trim(), back = () => { el.value = axxMD(cur); };
+  const next = text ? axxParseDate(text, auto) : auto;
+  if (!next) { alert('日期格式不對，請輸入像 12/27 或 2026/12/27'); back(); return; }
+  if (next === cur) { back(); return; }
+  if (Math.abs(new Date(next) - new Date(auto)) > 31 * 86400000 && !await uiConfirm('改成 ' + next + '，跟原本的 ' + auto + ' 差超過一個月，確定嗎？')) { back(); return; }
+  el.disabled = true;
+  try {
+    if (next !== srcDate && next !== auto && await axxSerialUsedOnDate(next, serial, a201Id, true)
+      && !await uiConfirm(next + ' 已經有流水編號 ' + serial + '，仍要改成這天嗎？')) { back(); return; }
+    if (!await save(next === auto ? null : next)) { alert('日期儲存失敗，請確認已登入'); back(); }
+  } catch (err) { alert('日期檢查或儲存失敗，請稍後再試'); back(); }
+  finally { el.disabled = false; }
+}
+async function a201DateEdit(id, el) {
+  const rec = a201Recs.find(r => String(r.id) === String(id)); if (!rec) { a201Render(); return; }
+  await axxDateEdit(el, rec.work_date, rec.work_date, axxManualDate(rec) || rec.work_date, rec.serial_no, rec.id, async v => {
+    const r = await sbFetch('/rest/v1/a201_records?id=eq.' + encodeURIComponent(rec.id), { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ keyin_date: v }) });
+    if (!r.ok) return false;
+    const now = a201Recs.find(x => String(x.id) === String(id)) || rec; now.keyin_date = v; a201Render(); return true;
+  });
+}
+async function a202DateEdit(date, serial, el) {
+  const g = a202Groups.find(x => x.date === date && String(x.serial) === String(serial)); if (!g) { a202Render(); return; }
+  const find = () => a202Recs.find(r => r.date === date && String(r.serial_no).trim() === String(serial));
+  const auto = a202KeyinDate(g.date, g.keyin_date);
+  await axxDateEdit(el, g.date, auto, axxManualDate(find()) || auto, serial, null, async v => {
+    const r = await sbFetch('/rest/v1/a202_records?on_conflict=date,serial_no', { method:'POST', headers:{'Prefer':'resolution=merge-duplicates,return=representation'}, body: JSON.stringify([{ date, serial_no: serial, keyin_date: v }]) });
+    if (!r.ok || !Array.isArray(r.data) || !r.data[0]) return false;
+    const rec = find(); if (rec) Object.assign(rec, r.data[0]); else a202Recs.push(r.data[0]);
+    a202Render(); return true;
+  });
 }
 // 同「報驗」顯示:同一構件多支時合併為「構件編號*支數」(僅 1 支則不加 *n),依首次出現順序排列
 function axxPartsStr(parts) {
@@ -40281,7 +40337,7 @@ function a201Render() {
     return '<tr>' +
       '<td class="axx-time">' + esc((r && r.done_time) || '') + '</td>' +
       '<td><input type="checkbox" class="axx-chk" ' + (r ? '' : 'disabled title="尚未建立紀錄(需登入)" ') + ((r && r.done) ? 'checked ' : '') + 'onchange="a201Toggle(' + (r ? r.id : 'null') + ',this.checked)"/></td>' +
-      '<td class="axx-num">' + axxMD(g.date) + '</td>' +
+      '<td class="axx-num">' + (r ? axxDateInput(axxManualDate(r) || g.date, g.date, !!axxManualDate(r), 'a201DateEdit(' + r.id + ',this)', g.date) : axxMD(g.date)) + '</td>' +
       '<td class="axx-num">' + esc(g.proj) + '</td>' +
       '<td class="axx-num">' + esc(g.zone || '—') + '</td>' +
       '<td class="axx-num">' + esc(g.proc || '—') + '</td>' +
@@ -40354,8 +40410,9 @@ async function a201KeyIn(date, proj) {
   const serial = rec ? rec.serial_no : '';
   if (!serial) { alert('這列還沒有流水編號（需登入後自動產生）'); return; }
   const parts = a202PartsWithQty(g.parts);
+  const keyinDate = axxManualDate(rec) || g.date;   // 手改過就用手改的日期
   const payload = {
-    date: g.date,            // 例 2026-07-24（agent 端轉成 8 碼）
+    date: keyinDate,         // 例 2026-07-24（agent 端轉成 8 碼）
     serial: serial,          // 單據編號＝流水編號
     proj: g.proj,            // 工程
     sub: g.sub,              // 副號（zones.sub_code）
@@ -40366,7 +40423,7 @@ async function a201KeyIn(date, proj) {
     mode: 'A201',            // A201 模式：加工欄不輸入，2 下 Enter 進明細
     parts: parts             // [{part, qty}, ...]
   };
-  const summary = '【A201】日期 ' + g.date + '　單據 ' + serial + '\n工程 ' + g.proj + '　副號 ' + g.sub + '　分區 ' + g.zone +
+  const summary = '【A201】日期 ' + keyinDate + (keyinDate !== g.date ? '（上線日期 ' + g.date + '）' : '') + '　單據 ' + serial + '\n工程 ' + g.proj + '　副號 ' + g.sub + '　分區 ' + g.zone +
     '\n構件 ' + parts.map(p => p.qty > 1 ? p.part + '*' + p.qty : p.part).join(' ') +
     '\n\n確定要自動鍵入 Oracle Forms 嗎？（打完不會自動送出，請自行核對後確認）';
   if (!confirm(summary)) return;
@@ -40465,10 +40522,8 @@ function a202Render() {
   body.innerHTML = rows.map(g => {
     const r = recOf[g.date+'|'+g.serial];
     const arg = "'" + g.date + "','" + g.serial.replace(/'/g,'') + "'";
-    const kd = a202KeyinDate(g.date, g.keyin_date); // 新資料採報驗頁選定值；舊資料才依 15 號規則換算
-    const kdCell = (kd !== g.date)
-      ? '<td class="axx-num" style="color:var(--accent2);font-weight:600" title="報驗日期 ' + esc(g.date) + '；Key-in 日期 ' + esc(kd) + '">' + axxMD(kd) + '</td>'
-      : '<td class="axx-num">' + axxMD(kd) + '</td>';
+    const auto = a202KeyinDate(g.date, g.keyin_date); // 新資料採報驗頁選定值；舊資料才依 15 號規則換算
+    const kdCell = '<td class="axx-num">' + axxDateInput(axxManualDate(r) || auto, auto, !!axxManualDate(r), 'a202DateEdit(' + arg + ',this)', g.date) + '</td>';
     return '<tr>' +
       '<td class="axx-time">' + esc((r && r.done_time) || '') + '</td>' +
       '<td><input type="checkbox" class="axx-chk" ' + ((r && r.done) ? 'checked ' : '') + 'onchange="a202Toggle(' + arg + ',\'done\',this.checked)"/></td>' +
@@ -40510,7 +40565,8 @@ async function a202KeyIn(date, serial) {
   const g = a202Groups.find(x => x.date === date && String(x.serial) === String(serial));
   if (!g) { alert('找不到該列資料'); return; }
   const parts = a202PartsWithQty(g.parts);
-  const keyinDate = a202KeyinDate(g.date, g.keyin_date); // 優先採報驗頁選定的 Key-in 日期
+  const rec = a202Recs.find(r => r.date === date && String(r.serial_no).trim() === String(serial));
+  const keyinDate = axxManualDate(rec) || a202KeyinDate(g.date, g.keyin_date); // 手改優先,其次報驗頁選定的 Key-in 日期
   const payload = {
     date: keyinDate,         // ← 送進 Forms 的日期(15 號自動 +1);agent 端轉成 2026/07/22
     serial: g.serial,        // 單據編號＝流水編號
