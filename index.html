@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.28.3"/>
+<meta name="sc-version" content="2026.12.28.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -31322,11 +31322,7 @@ function exportZoneExcel() {
     const ext = zoneCompExt[r.part_no] || {};
     const base = [r.seq, r.part_no, r.common_no, r.spec, r.qty, parseFloat(r.net_weight)||r.net_weight, r.drawing_no];
     const extVals = extCols.map(c => {
-      if (c === '進料') {
-        if (compIsBox(r)) return '—';
-        const recs = zoneReceipts[r.part_no] || [];
-        return recs.reduce((s,x) => s + (parseInt(x.qty)||0), 0);
-      }
+      if (c === '進料') return compPrintMatText(r);   // 進料日期(跟「列印含進料日期」同一套寫法)
       if (c === '加工機') return compMachineVal(r);
       if (c === 'A201' || c === 'A202' || c === '出貨' || c === '流水編號') return compExtDisplayValue(r,c);
       return ext[c]||'';
@@ -31402,7 +31398,7 @@ function exportZoneExcel() {
 }
 
 // ── 構件總表列印(套用目前篩選,版面比照試算表檔案;僅列印 序號～圖號)──
-// 列印用的進料日期:全部同一天進齊只印日期;沒進齊或分批進料才附支數;未進料留白
+// 列印與下載 Excel 用的進料日期:全部同一天進齊只印日期;沒進齊或分批進料才附支數;未進料留白
 function compPrintMatText(r) {
   if (compIsBox(r)) return '—';
   const by = {};
