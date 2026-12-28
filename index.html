@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.28.4"/>
+<meta name="sc-version" content="2026.12.28.5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -5097,6 +5097,7 @@ window.normalizeFullWidth=function(value){
           <div class="layout-toolbar no-print">
             <span class="layout-hint">每個床位由上往下排列構件</span>
             <button class="btn-sm btn-export" onclick="layoutPrintChart()">🖨 列印 (橫式A4)</button>
+            <button class="btn-sm btn-export" onclick="layoutChartExportExcel()">⬇ 匯出 Excel</button>
           </div>
           <div class="layout-chart-wrap" id="layout-chart"></div>
         </div>
@@ -33870,6 +33871,51 @@ function layoutExportExcel() {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '線上進度');
   XLSX.writeFile(wb, '線上進度表.xlsx');
+}
+
+// ── 配置圖匯出 Excel:版面跟畫面／列印一樣(橫向床位、直向位置),底色＝狀態 ──
+const LAYOUT_XL_FILL = {'上線中':'FFF2CC','待出貨':'DDEBF7','已報驗':'E2EFDA','已出貨':'D9F2EC','未報驗':'EDEDED','預報':'E4DFEC','HOLD':'F8CBCB'};
+function layoutChartExportExcel() {
+  if (typeof XLSX === 'undefined') { alert('Excel 函式庫尚未載入'); return; }
+  const lists = BEDS.map(b => layoutChartBed[b] || []);
+  if (!lists.some(l => l.length)) { alert('配置圖目前沒有構件可匯出'); return; }
+  const qtyOf = r => { const n = parseInt(r.qty); return n > 0 ? n : 1; };
+  const maxRows = Math.max(...lists.map(l => l.length));
+  const data = [['柱位'].concat(BEDS.map((b, i) => b + ' (' + lists[i].reduce((s, r) => s + qtyOf(r), 0) + ')'))];
+  for (let p = 0; p < maxRows; p++) {
+    data.push([p + 1].concat(lists.map(l => { const r = l[p]; return r ? r.part_no + (qtyOf(r) > 1 ? ' ×' + qtyOf(r) : '') + ' ' + (r.status || '') : ''; })));
+  }
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  const line = {style:'thin', color:{rgb:'808080'}};
+  data.forEach((row, R) => row.forEach((v, C) => {
+    const cell = ws[XLSX.utils.encode_cell({r:R, c:C})]; if (!cell) return;
+    const item = R && C ? lists[C - 1][R - 1] : null;
+    const fill = (!R || !C) ? 'EEEEEE' : (item && LAYOUT_XL_FILL[item.status]);
+    cell.s = {font:{name:'Microsoft JhengHei', sz:11, bold:!R}, alignment:{horizontal:'center', vertical:'center'}, border:{top:line, bottom:line, left:line, right:line}};
+    if (fill) cell.s.fill = {patternType:'solid', fgColor:{rgb:fill}};
+  }));
+  // 欄寬依內容(中文算 2 格)
+  ws['!cols'] = data[0].map((_, C) => ({wch: Math.max(C ? 9 : 6, ...data.map(row => [...String(row[C])].reduce((n, ch) => n + (/[\u3000-\u9fff]/.test(ch) ? 2 : 1), 0) + 2))}));
+  ws['!rows'] = data.map(() => ({hpt:24}));
+  ws['!margins'] = {left:0.2, right:0.2, top:0.2, bottom:0.2, header:0, footer:0};
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '床位配置圖');
+  let bytes = new Uint8Array(XLSX.write(wb, {type:'array', bookType:'xlsx'}));
+  // 函式庫不會寫列印設定,直接補進工作表 XML:A4 橫式、整張縮成一頁;補不進去就用沒有列印設定的檔案
+  try {
+    const zip = XLSX.CFB.read(bytes, {type:'array'}), f = XLSX.CFB.find(zip, '/xl/worksheets/sheet1.xml');
+    const xml = new TextDecoder().decode(new Uint8Array(f.content));
+    const out = xml.replace(/<sheetPr\b[^>]*\/>|<sheetPr\b[\s\S]*?<\/sheetPr>/, '')
+      .replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>')
+      .replace(/(<pageMargins\b[^>]*\/>)/, '$1<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/>');
+    f.content = new TextEncoder().encode(out); f.size = f.content.length;
+    bytes = new Uint8Array(XLSX.CFB.write(zip, {type:'array', fileType:'zip', compression:true}));
+  } catch (e) { console.warn('layoutChartExportExcel page setup', e); }
+  const url = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const a = document.createElement('a');
+  a.href = url; a.download = '床位配置圖_' + dashTodayStr() + '.xlsx';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 // ── 申驗單產生器 ──
