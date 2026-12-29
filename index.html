@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.29.1"/>
+<meta name="sc-version" content="2026.12.29.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -5244,6 +5244,7 @@ window.normalizeFullWidth=function(value){
 .zd-card-red:hover{border-color:var(--red);background:color-mix(in srgb,var(--red) 12%,var(--bg3))}
 .zd-card-violet:hover{border-color:var(--purple);background:color-mix(in srgb,var(--purple) 12%,var(--bg3))}
 @media(hover:none){.zd-card:hover{transform:none;box-shadow:none}}
+@media(hover:none){:is(.zone-card,.dash-favorite-card):hover,#page-drawingsearch :is(.ds-file-card,.ds-card-item):hover,#page-labor .labor-project-card:hover{transform:none!important}}   /* 觸控沒有滑過,卡片不要浮動 */
 .zp-tags{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 2px}
 .zp-tag{font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:6px;border:1px solid var(--border);white-space:nowrap;color:var(--text2);background:var(--bg3)}
 .zp-tag.zp-none{color:var(--text3);background:transparent;border-style:dashed}
@@ -61520,7 +61521,9 @@ async function drawingSearchInit() {
   }
 }
 
+let dsProjectSeq = 0;
 async function dsProjectChanged() {
+  const seq = ++dsProjectSeq;
   const projectId = dsProjectId();
   dsActiveFileId = '';
   dsEl('ds-project').querySelectorAll('option[data-done]').forEach(option => { if (option.value !== projectId) option.remove(); });
@@ -61534,6 +61537,7 @@ async function dsProjectChanged() {
     return;
   }
   const result = await sbFetch('/rest/v1/zones?select=id,zone_code,zone_name,status&project_id=eq.' + encodeURIComponent(projectId) + '&order=zone_code');
+  if (seq !== dsProjectSeq) return;   // 載入途中又換了工程:舊的回應不要蓋掉新的
   dsZones = result.ok && Array.isArray(result.data)
     ? result.data.filter(zone => String(zone.status || '').trim() !== '已完成') : [];
   zoneSelect.innerHTML = '<option value="">' + (dsZones.length ? '請選擇工程區' : '此工程沒有工程區') + '</option>' +
@@ -62360,8 +62364,9 @@ async function dsGotoFileZone(file) {
   const zone = dsAllZones.find(item => String(item.id) === zoneId);
   if (!zone) { alert('找不到此圖面的工程區，可能已被刪除。'); return false; }
   ensure(dsEl('ds-project'), projectId, [project.proj_num, project.proj_name].filter(Boolean).join(' '), project.status);
-  await dsProjectChanged();
-  if (dsProjectId() !== projectId) return false;   // 載入途中換了工程
+  const loading = dsProjectChanged(), seq = dsProjectSeq;
+  await loading;
+  if (seq !== dsProjectSeq) return false;   // 載入途中換了工程
   if (!dsZones.some(item => String(item.id) === zoneId)) dsZones.push(zone);
   ensure(dsEl('ds-zone'), zoneId, [zone.zone_code, zone.zone_name].filter(Boolean).join(' '), zone.status);
   await dsZoneChanged();
@@ -62374,12 +62379,30 @@ async function dsSelectFileZone(id) {
   dsEditFileMappings(id);
 }
 
+let dsOpenSeq = 0, dsOpening = '';   // 正在開的圖面檔名(空字串 = 沒有)
+function dsRenderOpening() {
+  dsEl('ds-results').innerHTML = '<div class="ds-empty">正在載入 ' + dsEsc(dsOpening) + '…</div>';
+  dsEl('ds-bom-status').textContent = '正在載入 ' + dsOpening + '…';
+}
+
 async function dsActivateFile(id) {
   const file = dsAllFiles.find(item => item.id === id);
-  if (!file || !await dsGotoFileZone(file)) return;
-  dsActiveFileId = id;
-  dsEl('page-drawingsearch')?.classList.remove('ds-m-files');   // 手機:切到搜尋構件畫面
+  if (!file) return;
+  // 先換畫面再載資料:等資料載完才換,手機上會像「點了沒反應」
+  const seq = ++dsOpenSeq, page = dsEl('page-drawingsearch');
+  dsOpening = file.original_name || 'PDF';
   dsEl('ds-search').value = '';
+  page?.classList.remove('ds-m-files');   // 手機:切到搜尋構件畫面
+  if (window.innerWidth <= 768) window.scrollTo(0, 0);
+  dsRenderOpening();
+  let ok = false;
+  try { ok = await dsGotoFileZone(file); }
+  catch (error) { console.error(error); alert('圖面載入失敗：' + error.message); }
+  if (seq !== dsOpenSeq) return;   // 又點了別份:以最後點的為準
+  dsOpening = '';
+  if (!ok) { page?.classList.add('ds-m-files'); dsSearch(); return; }
+  dsActiveFileId = id;
+  if (page?.classList.contains('ds-m-files')) { dsRenderFiles(); dsSearch(); return; }   // 載入途中按了返回:留在清單
   dsEl('ds-bom-status').textContent = '已選擇 ' + (file.original_name || 'PDF') + '；請輸入構件編號搜尋此圖面。';
   dsRenderFiles();
   dsSearch();
@@ -62398,16 +62421,18 @@ let dsFilesProject = null;   // 目前點進去的工程 id(null = 工程列表)
 function dsFilesOpenProject(pid) {
   dsFilesProject = pid == null ? null : String(pid);
   dsRenderFiles();
-  const sec = dsEl('ds-files'); if (sec && sec.closest('.ds-card')) sec.closest('.ds-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const sec = dsEl('ds-files'); if (sec && sec.closest('.ds-card')) sec.closest('.ds-card').scrollIntoView({ behavior: window.innerWidth <= 768 ? 'auto' : 'smooth', block: 'start' });   // 手機不用滑動動畫:還在捲時點下一張會被當成停止捲動
 }
 function dsZoneCmp(a, b) { return String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' }); }
 function dsRenderFiles() {
   const box = dsEl('ds-files');
   const summary = dsEl('ds-files-summary');
   if (!box) return;
+  // 內容一樣就不重畫:手指按著時卡片被換掉,那一下就點不進去
+  const setHtml = html => { if (box._dsHtml !== html) { box._dsHtml = html; box.innerHTML = html; } };
   if (dsAllLoadError) {
     if (summary) summary.textContent = '載入失敗';
-    box.innerHTML = '<div class="ds-empty">' + dsEsc(dsAllLoadError) + '</div>';
+    setHtml('<div class="ds-empty">' + dsEsc(dsAllLoadError) + '</div>');
     return;
   }
   const pagesByFile = {};
@@ -62425,7 +62450,7 @@ function dsRenderFiles() {
   });
   // 點進去的工程已經沒有圖面(被刪光)→ 回工程列表
   if (dsFilesProject != null && !dsAllFiles.some(f => String(f.project_id) === dsFilesProject)) dsFilesProject = null;
-  if (!dsAllFiles.length) { if (summary) summary.textContent = '共 0 份 PDF'; box.innerHTML = '<div class="ds-empty">目前尚未上傳任何圖面。</div>'; return; }
+  if (!dsAllFiles.length) { if (summary) summary.textContent = '共 0 份 PDF'; setHtml('<div class="ds-empty">目前尚未上傳任何圖面。</div>'); return; }
   const projOf = f => projectsById.get(String(f.project_id));
   const zoneOf = f => zonesById.get(String(f.zone_id));
   const projLabel = pid => { const pj = projectsById.get(String(pid)); return [pj?.proj_num, pj?.proj_name].filter(Boolean).join(' ') || '未知工程'; };
@@ -62438,7 +62463,7 @@ function dsRenderFiles() {
       num: String(projectsById.get(pid)?.proj_num || '')
     })).sort((a, b) => (b.latest > a.latest ? 1 : b.latest < a.latest ? -1 : 0) || dsZoneCmp(a.num, b.num));   // 最近有上傳的工程排前面
     if (summary) summary.textContent = '共 ' + list.length + ' 個工程、' + dsAllFiles.length + ' 份 PDF；點工程看各工程區圖面';
-    box.innerHTML = list.map(g => {
+    setHtml(list.map(g => {
       const pj = projectsById.get(g.pid);
       const zoneCodes = Array.from(new Set(g.files.map(f => zoneOf(f)?.zone_code || '').filter(Boolean))).sort(dsZoneCmp);
       const pages = g.files.reduce((s, f) => s + (Number(f.page_count) || 0), 0);
@@ -62449,7 +62474,7 @@ function dsRenderFiles() {
         '<div class="ds-meta">' + g.files.length + ' 份 PDF · ' + pages + ' 頁' + (latest ? ' · 最近上傳 ' + dsEsc(latest) : '') + '</div>' +
         (zoneCodes.length ? '<div class="ds-meta ds-proj-zones">工程區：' + zoneCodes.map(dsEsc).join('、') + '</div>' : '') +
         '</div><span class="ds-proj-arrow" aria-hidden="true">›</span></div>';
-    }).join('');
+    }).join(''));
     return;
   }
   // ── 第二層:某工程的各工程區 PDF(或搜尋結果)──
@@ -62462,8 +62487,8 @@ function dsRenderFiles() {
   const backHtml = dsFilesProject != null
     ? '<div class="ds-proj-back"><button class="btn" type="button" onclick="dsFilesOpenProject(null)">‹ 全部工程</button><span class="ds-proj-back-name">' + dsEsc(projLabel(dsFilesProject)) + '</span></div>'
     : '';
-  if (!shown.length) { box.innerHTML = backHtml + '<div class="ds-empty">找不到符合條件的已上傳圖面。</div>'; return; }
-  box.innerHTML = backHtml + shown.map(file => {
+  if (!shown.length) { setHtml(backHtml + '<div class="ds-empty">找不到符合條件的已上傳圖面。</div>'); return; }
+  setHtml(backHtml + shown.map(file => {
     const rows = pagesByFile[file.id] || [];
     const drawingCount = new Set(rows.map(row => dsNorm(row.drawing_no)).filter(Boolean)).size;
     const project = projectsById.get(String(file.project_id));
@@ -62486,7 +62511,7 @@ function dsRenderFiles() {
       (canManage && !dsTouchTab() ? '<button class="btn" onclick="dsReplaceOpen(\'' + file.id + '\',1)" title="上傳新的單頁 PDF 或圖片換掉某一頁，其他頁不用重傳">換頁</button>' : '') +
       (canManage ? '<button class="btn" onclick="dsDeleteFile(\'' + file.id + '\')">刪除</button>' : '') +
       '</div></div>';
-  }).join('');
+  }).join(''));
 }
 
 // 打字防抖:手機每打一字就整區重算+重畫 300 張卡片會卡住。
@@ -62501,6 +62526,7 @@ function dsSearch() {
   clearTimeout(dsSearchTimer);
   const box = dsEl('ds-results');
   if (!box) return;
+  if (dsOpening) { dsSearchResults = []; dsRenderOpening(); dsUpdatePrintControls(); return; }
   if (!dsZoneId()) { dsSearchResults = []; box.innerHTML = '<div class="ds-empty">請先選擇工程與工程區。</div>'; dsUpdatePrintControls(); return; }
   const rawQuery = dsEl('ds-search').value;
   const query = dsNorm(rawQuery);
@@ -68746,6 +68772,30 @@ async function ldDashPlan(){
   }
   document.addEventListener('touchend',end,{passive:true});
   document.addEventListener('touchcancel',()=>{ on=false; pull=0; hide(); },{passive:true});
+})();
+</script>
+<script>
+/* 手機點卡片:手指按下到放開之間,背景剛好把清單重畫(原本的卡片被換掉),瀏覽器會丟掉這一下。
+   這時同一個位置若是「同一張卡」(onclick 完全相同)就補點一次;不同張、有滑動、長按都不補。 */
+(function(){
+  let lastClick=0;
+  document.addEventListener('click',()=>{ lastClick=Date.now(); },true);
+  document.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1) return;
+    const t=e.target, card=t.closest?.('[onclick]');
+    if(!card||!/card/.test(card.className||'')) return;
+    const act=card.getAttribute('onclick'), data=JSON.stringify(card.dataset), x=e.touches[0].clientX, y=e.touches[0].clientY, at=Date.now();
+    t.addEventListener('touchend',ev=>{   // 掛在按到的元素上:它被移除後事件不會再傳到 document
+      const p=ev.changedTouches[0];
+      if(card.isConnected||!p||Date.now()-at>600||Math.abs(p.clientX-x)>10||Math.abs(p.clientY-y)>10) return;
+      const up=Date.now();
+      setTimeout(()=>{
+        if(lastClick>=up) return;   // 瀏覽器自己有點到
+        const el=document.elementFromPoint(p.clientX,p.clientY), now=el?.closest?.('[onclick]');
+        if(now&&now.getAttribute('onclick')===act&&JSON.stringify(now.dataset)===data) el.click();
+      },120);
+    },{once:true,passive:true});
+  },{passive:true,capture:true});
 })();
 </script>
 </body>
