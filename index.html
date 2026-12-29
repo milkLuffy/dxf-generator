@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.28.7"/>
+<meta name="sc-version" content="2026.12.29.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -6030,7 +6030,7 @@ window.normalizeFullWidth=function(value){
     #ds-viewer-part{white-space:nowrap}.ds-viewer-page-input{width:58px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:6px;text-align:center}
     @media(max-width:600px){#ds-viewer-head{height:92px;align-content:center;flex-wrap:wrap;padding:7px 9px}#ds-viewer-head .ds-viewer-info{width:100%}#ds-viewer-nav{width:100%;justify-content:space-between}#ds-frame,#ds-canvas-wrap{height:calc(100% - 92px)}.ds-viewer-page-input{width:48px}}
     @media(max-width:800px){#page-drawingsearch .ds-top{grid-template-columns:1fr}#page-drawingsearch .ds-card{padding:11px}.ds-code{font-size:16px}#page-drawingsearch .ds-map-row{grid-template-columns:58px minmax(0,1fr) auto}#page-drawingsearch .ds-map-detail{grid-column:2/4}#page-drawingsearch .ds-map-row .btn:last-child{grid-column:auto}#page-drawingsearch .ds-file-name{max-width:100%;flex:1 1 160px}#page-drawingsearch .ds-file-picker{flex:1 1 auto;justify-content:center}#page-drawingsearch .ds-files-head{align-items:stretch}#page-drawingsearch .ds-file-filter{width:100%}}
-    @media(max-width:768px){#page-drawingsearch #ds-upload-panel{display:none!important}}
+    @media(max-width:768px){#page-drawingsearch #ds-upload-panel,#page-drawingsearch .ds-edit-map{display:none!important}}
     /* 手機:進頁面預設只顯示「所有已上傳圖面」;點某份圖面才切到搜尋構件,上方有返回鈕 */
     #page-drawingsearch .ds-m-back{display:none}
     @media(max-width:768px){
@@ -61508,7 +61508,7 @@ async function drawingSearchInit() {
     select.innerHTML = '<option value="">' + (dsProjects.length ? '請選擇工程' : '目前沒有可用工程') + '</option>' +
       dsProjects.map(project => '<option value="' + project.id + '">' + dsEsc(project.proj_num || '') + ' ' + dsEsc(project.proj_name || '') + '</option>').join('');
     if (dsProjects.some(project => String(project.id) === oldValue)) select.value = oldValue;
-    if (select.value) await dsProjectChanged();
+    if (select.value || oldValue) await dsProjectChanged();   // 原本停在已完成工程:選單清空,畫面也要跟著清
     await dsLoadAllUploaded();
     dsProcessCleanupQueue();
     dsEnsurePreviews();   // 不 await:背景補產生手機預覽圖
@@ -61523,6 +61523,7 @@ async function drawingSearchInit() {
 async function dsProjectChanged() {
   const projectId = dsProjectId();
   dsActiveFileId = '';
+  dsEl('ds-project').querySelectorAll('option[data-done]').forEach(option => { if (option.value !== projectId) option.remove(); });
   const zoneSelect = dsEl('ds-zone');
   zoneSelect.innerHTML = '<option value="">載入中…</option>';
   dsEl('ds-file').value = '';
@@ -62342,43 +62343,40 @@ function dsPartsForFile(file) {
   })).sort((a, b) => a.page_start - b.page_start);
 }
 
+// 切到某份圖面的工程與工程區。下拉選單平常不列已完成的,但圖面出貨後還會留 14 天,
+// 從圖面清單點進來時要能用:把那一個已完成的工程/工程區臨時補進選單(換到別的工程就拿掉)。
+async function dsGotoFileZone(file) {
+  const ensure = (select, value, label, status) => {
+    if (!Array.from(select.options).some(option => option.value === value)) {
+      const option = new Option(label + (String(status || '').trim() === '已完成' ? '（已完成）' : ''), value);
+      option.dataset.done = '1';
+      select.add(option);
+    }
+    select.value = value;
+  };
+  const projectId = String(file.project_id), zoneId = String(file.zone_id);
+  const project = allBOM.find(item => String(item.id) === projectId);
+  if (!project) { alert('找不到此圖面的工程，可能已被刪除。'); return false; }
+  const zone = dsAllZones.find(item => String(item.id) === zoneId);
+  if (!zone) { alert('找不到此圖面的工程區，可能已被刪除。'); return false; }
+  ensure(dsEl('ds-project'), projectId, [project.proj_num, project.proj_name].filter(Boolean).join(' '), project.status);
+  await dsProjectChanged();
+  if (dsProjectId() !== projectId) return false;   // 載入途中換了工程
+  if (!dsZones.some(item => String(item.id) === zoneId)) dsZones.push(zone);
+  ensure(dsEl('ds-zone'), zoneId, [zone.zone_code, zone.zone_name].filter(Boolean).join(' '), zone.status);
+  await dsZoneChanged();
+  return dsZoneId() === zoneId;
+}
+
 async function dsSelectFileZone(id) {
   const file = dsAllFiles.find(item => item.id === id);
-  if (!file) return;
-  const projectSelect = dsEl('ds-project');
-  if (!Array.from(projectSelect.options).some(option => option.value === String(file.project_id))) {
-    alert('此圖面的工程已完成或不存在，無法編輯。');
-    return;
-  }
-  projectSelect.value = String(file.project_id);
-  await dsProjectChanged();
-  const zoneSelect = dsEl('ds-zone');
-  if (!Array.from(zoneSelect.options).some(option => option.value === String(file.zone_id))) {
-    alert('找不到此圖面的工程區，無法編輯。');
-    return;
-  }
-  zoneSelect.value = String(file.zone_id);
-  await dsZoneChanged();
+  if (!file || !await dsGotoFileZone(file)) return;
   dsEditFileMappings(id);
 }
 
 async function dsActivateFile(id) {
   const file = dsAllFiles.find(item => item.id === id);
-  if (!file) return;
-  const projectSelect = dsEl('ds-project');
-  if (!Array.from(projectSelect.options).some(option => option.value === String(file.project_id))) {
-    alert('此圖面的工程已完成或不存在，無法搜尋。');
-    return;
-  }
-  projectSelect.value = String(file.project_id);
-  await dsProjectChanged();
-  const zoneSelect = dsEl('ds-zone');
-  if (!Array.from(zoneSelect.options).some(option => option.value === String(file.zone_id))) {
-    alert('找不到此圖面的工程區，無法搜尋。');
-    return;
-  }
-  zoneSelect.value = String(file.zone_id);
-  await dsZoneChanged();
+  if (!file || !await dsGotoFileZone(file)) return;
   dsActiveFileId = id;
   dsEl('page-drawingsearch')?.classList.remove('ds-m-files');   // 手機:切到搜尋構件畫面
   dsEl('ds-search').value = '';
@@ -62484,7 +62482,7 @@ function dsRenderFiles() {
       file.page_count + ' 頁 · 已標記 ' + rows.length + ' 頁／' + drawingCount + ' 個圖號 · ' + (dsStoredBytes(file) / 1048576).toFixed(1) + ' MB' +
       (uploadedAt ? ' · ' + dsEsc(uploadedAt) : '') + dsReplacedText(file) + '</div></div><div class="ds-row">' +
       '<button class="btn" onclick="dsOpenFile(\'' + file.id + '\',1)">開啟</button>' +
-      (canManage ? '<button class="btn" onclick="' + (sameZone ? 'dsEditFileMappings' : 'dsSelectFileZone') + '(\'' + file.id + '\')">' + (sameZone ? '編輯標記' : '切換並編輯') + '</button>' : '') +
+      (canManage ? '<button class="btn ds-edit-map" onclick="' + (sameZone ? 'dsEditFileMappings' : 'dsSelectFileZone') + '(\'' + file.id + '\')">' + (sameZone ? '編輯標記' : '切換並編輯') + '</button>' : '') +
       (canManage && !dsTouchTab() ? '<button class="btn" onclick="dsReplaceOpen(\'' + file.id + '\',1)" title="上傳新的單頁 PDF 或圖片換掉某一頁，其他頁不用重傳">換頁</button>' : '') +
       (canManage ? '<button class="btn" onclick="dsDeleteFile(\'' + file.id + '\')">刪除</button>' : '') +
       '</div></div>';
@@ -62735,7 +62733,7 @@ async function dsAddPrintSafePage(output, srcPage, userRot) {
 
 /* 存檔名＝工程編號-工程區-構件編號（例：B820-8BG-B21B01.B21B02） */
 function dsFileBaseName(rows) {
-  const project = dsProjects.find(item => String(item.id) === dsProjectId());
+  const project = allBOM.find(item => String(item.id) === dsProjectId());
   const zone = dsZones.find(item => String(item.id) === dsZoneId());
   const segments = [project?.proj_num, zone?.zone_code, dsRowsTitle(rows)]
     .map(text => String(text || '').trim())
