@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.30.1"/>
+<meta name="sc-version" content="2026.12.30.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -4994,16 +4994,20 @@ window.normalizeFullWidth=function(value){
       <div class="zone-qty-sum" id="zone-qty-sum"></div>
       <div class="detail-grid" id="zone-detail-grid"></div>
 
-      <!-- 構件總表 / 成品材與材料 / 托樑 / CP 比對 四個分頁(zdTab*) -->
+      <!-- 構件總表 / 成品材與材料 / 托樑 / CP 比對 / 長榮 SP 五個分頁(zdTab*) -->
       <div class="ma-tabs zd-tabs" id="zd-tabs" role="tablist">
         <button type="button" class="ma-tab active" data-zd-tab="comp" onclick="zdTabSet('comp')">構件總表</button>
         <button type="button" class="ma-tab" data-zd-tab="mat" onclick="zdTabSet('mat')">成品材與材料 <span class="ma-tab-count" id="zd-tab-mat-count"></span></button>
         <button type="button" class="ma-tab" data-zd-tab="beam" onclick="zdTabSet('beam')">托樑 <span class="ma-tab-count" id="zd-tab-beam-count"></span></button>
         <button type="button" class="ma-tab" data-zd-tab="cp" onclick="zdTabSet('cp')">CP 比對 <span class="ma-tab-count" id="zd-tab-cp-count"></span></button>
+        <button type="button" class="ma-tab" data-zd-tab="egsp" id="zd-tab-egsp" onclick="zdTabSet('egsp')" hidden>長榮 SP</button>
       </div>
 
       <!-- CP 比對:長榮發的(圖號表 A15/A16＋單子上寫的 C 料單) 對 我收到的(CP 收圖登記) -->
       <div class="zd-pane" id="zd-pane-cp"><div id="zone-cp"></div></div>
+
+      <!-- 長榮 SP:內容跟「長榮 SP 進度」點進工程區一樣(egspEmbed),沒有那一頁權限的不顯示 -->
+      <div class="zd-pane" id="zd-pane-egsp"></div>
 
       <div class="zd-pane active" id="zd-pane-comp">
       <div class="bom-result-bar">
@@ -7613,62 +7617,62 @@ window.normalizeFullWidth=function(value){
     <!-- 長榮 SP 進度:登入程式(12/25 起自動排程暫停,改手動按)抓長榮 SP加工 的三個 Excel(缺料追蹤表、世文/外包月計畫),只留系統有的工程區 -->
     <div class="page" id="page-egsp">
       <style>
-        #page-egsp{--egsp-ok:#1f9d55;--egsp-ok-bg:rgba(31,157,85,.13);--egsp-warn:#c27c0e;--egsp-warn-bg:rgba(194,124,14,.14);--egsp-bad:#d93838;--egsp-bad-bg:rgba(217,56,56,.12)}
-        #page-egsp .egsp-sync{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:12px;font-size:12px;color:var(--text3)}
-        #page-egsp .egsp-sync b{color:var(--text2);font-weight:600}
-        #page-egsp .egsp-sync .ok{color:var(--egsp-ok)}#page-egsp .egsp-sync .bad{color:var(--egsp-bad)}
-        #page-egsp{--egsp-yel:rgba(255,205,0,.20);--egsp-yel-line:rgba(214,168,0,.75);--egsp-yel-t:#ffd84d}
-        [data-theme="light"] #page-egsp{--egsp-yel-t:#7a5900;--egsp-yel:rgba(255,214,0,.34)}
-        #page-egsp .egsp-tw .data-table tr.r-done td,#page-egsp .egsp-tw .data-table tbody tr.r-done:hover td{background:var(--egsp-yel)}
-        #page-egsp .egsp-tw .data-table tr.r-moved td,#page-egsp .egsp-tw .data-table tbody tr.r-moved:hover td{background:rgba(127,127,127,.16);color:var(--text3)}
-        @media(max-width:768px){#page-egsp .egsp-tw .data-table tbody tr.r-done{background:var(--egsp-yel)!important;border-color:var(--egsp-yel-line)!important}#page-egsp .egsp-tw .data-table tbody tr.r-moved{background:rgba(127,127,127,.16)!important}#page-egsp .egsp-tw .data-table tbody tr.r-done td,#page-egsp .egsp-tw .data-table tbody tr.r-moved td{background:none!important}}
-        #page-egsp .egsp-st{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
-        #page-egsp .egsp-st.done{background:var(--egsp-yel);color:var(--egsp-yel-t);box-shadow:inset 0 0 0 1px var(--egsp-yel-line)}
-        #page-egsp .egsp-st.moved{background:rgba(127,127,127,.2);color:var(--text2)}
-        #page-egsp .egsp-st.todo{color:var(--text3);font-weight:400;padding-left:0}
-        #page-egsp .egsp-card.all-done{background:var(--egsp-yel);border-color:var(--egsp-yel-line)}
-        #page-egsp .egsp-req{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;font-size:13px;color:var(--text2)}
-        #page-egsp .egsp-req[hidden]{display:none}
-        #page-egsp .egsp-req button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 16px;border:0;border-radius:9px;background:var(--accent2);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
-        #page-egsp .egsp-req button:disabled{opacity:.5;cursor:default}
-        #page-egsp .egsp-req svg{width:16px;height:16px;flex:none}
-        #page-egsp .egsp-req .ok{color:var(--egsp-ok)}#page-egsp .egsp-req .bad{color:var(--egsp-bad)}
-        #page-egsp .egsp-req button.run svg{animation:egspSpin 1.2s linear infinite}
+        :is(#page-egsp,#zd-pane-egsp){--egsp-ok:#1f9d55;--egsp-ok-bg:rgba(31,157,85,.13);--egsp-warn:#c27c0e;--egsp-warn-bg:rgba(194,124,14,.14);--egsp-bad:#d93838;--egsp-bad-bg:rgba(217,56,56,.12)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-sync{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:12px;font-size:12px;color:var(--text3)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-sync b{color:var(--text2);font-weight:600}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-sync .ok{color:var(--egsp-ok)}:is(#page-egsp,#zd-pane-egsp) .egsp-sync .bad{color:var(--egsp-bad)}
+        :is(#page-egsp,#zd-pane-egsp){--egsp-yel:rgba(255,205,0,.20);--egsp-yel-line:rgba(214,168,0,.75);--egsp-yel-t:#ffd84d}
+        [data-theme="light"] :is(#page-egsp,#zd-pane-egsp){--egsp-yel-t:#7a5900;--egsp-yel:rgba(255,214,0,.34)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tr.r-done td,:is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tbody tr.r-done:hover td{background:var(--egsp-yel)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tr.r-moved td,:is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tbody tr.r-moved:hover td{background:rgba(127,127,127,.16);color:var(--text3)}
+        @media(max-width:768px){:is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tbody tr.r-done{background:var(--egsp-yel)!important;border-color:var(--egsp-yel-line)!important}:is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tbody tr.r-moved{background:rgba(127,127,127,.16)!important}:is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tbody tr.r-done td,:is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tbody tr.r-moved td{background:none!important}}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-st{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-st.done{background:var(--egsp-yel);color:var(--egsp-yel-t);box-shadow:inset 0 0 0 1px var(--egsp-yel-line)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-st.moved{background:rgba(127,127,127,.2);color:var(--text2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-st.todo{color:var(--text3);font-weight:400;padding-left:0}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-card.all-done{background:var(--egsp-yel);border-color:var(--egsp-yel-line)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-req{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;font-size:13px;color:var(--text2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-req[hidden]{display:none}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-req button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 16px;border:0;border-radius:9px;background:var(--accent2);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-req button:disabled{opacity:.5;cursor:default}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-req svg{width:16px;height:16px;flex:none}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-req .ok{color:var(--egsp-ok)}:is(#page-egsp,#zd-pane-egsp) .egsp-req .bad{color:var(--egsp-bad)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-req button.run svg{animation:egspSpin 1.2s linear infinite}
         @keyframes egspSpin{to{transform:rotate(360deg)}}
-        @media(prefers-reduced-motion:reduce){#page-egsp .egsp-req button.run svg{animation:none}}
-        #page-egsp .egsp-files{display:flex;flex-wrap:wrap;gap:6px}
-        #page-egsp .egsp-file{cursor:pointer;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:3px 9px;font-size:12px;color:var(--text2)}
-        #page-egsp .egsp-share{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
-        #page-egsp .egsp-share code{font-size:12px;color:var(--text2);user-select:all;overflow-wrap:anywhere}
-        @media(max-width:768px){#page-egsp .egsp-share{display:none}}
-        #page-egsp .egsp-fx{display:inline-flex}#page-egsp .egsp-fx .egsp-file:first-child{border-radius:6px 0 0 6px}#page-egsp .egsp-fx .egsp-file:last-child{border-radius:0 6px 6px 0;margin-left:-1px;color:var(--text3)}
-        #page-egsp .egsp-file:hover{border-color:var(--accent2)}
-        #page-egsp .egsp-alert{margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--egsp-bad-bg);color:var(--egsp-bad);font-size:13px;line-height:1.6}
-        #page-egsp .egsp-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-        #page-egsp .egsp-toolbar .search-input{flex:1 1 220px;min-width:0;font-size:16px;padding:9px 12px}
-        #page-egsp .egsp-toolbar select{background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:14px;padding:8px 10px}
-        #page-egsp .egsp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-        #page-egsp .egsp-chip{cursor:pointer;border:1px solid var(--border);background:var(--bg2);color:var(--text2);border-radius:999px;padding:6px 12px;font-size:13px;min-height:34px}
-        #page-egsp .egsp-chip.on{border-color:var(--accent2);background:var(--bg3);color:var(--text);font-weight:600}
-        #page-egsp .egsp-chip small{color:var(--text3);margin-left:4px;font-family:var(--mono)}
-        #page-egsp .egsp-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);cursor:pointer;user-select:none}
-        #page-egsp .egsp-chk input{width:17px;height:17px}
-        #page-egsp .egsp-proj{margin-bottom:8px}
-        #page-egsp .egsp-proj .egsp-grid{margin:8px 0 16px}
-        #page-egsp .egsp-ptools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:12px;color:var(--text3)}
-        #page-egsp .egsp-ptools{flex-wrap:wrap}
-        #page-egsp .egsp-ptools>span:last-child{display:flex;flex-wrap:wrap;gap:8px}
-        #page-egsp .egsp-ptools button{min-height:36px;padding:6px 14px}
-        #page-egsp .egsp-ptools button:disabled{opacity:.5}
-        #page-egsp .egsp-phead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text2);font-family:inherit;font-size:12.5px;text-align:left;cursor:pointer}
-        #page-egsp .egsp-phead:hover{border-color:var(--accent2)}
-        #page-egsp .egsp-phead::before{content:'';flex:none;width:7px;height:7px;margin:0 2px;border-right:2px solid var(--text3);border-bottom:2px solid var(--text3);transform:rotate(-45deg)}
-        #page-egsp .egsp-phead[aria-expanded="true"]::before{transform:rotate(45deg)}
-        #page-egsp .egsp-phead .bad{color:var(--egsp-bad)}
-        #page-egsp .egsp-bombar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-        #page-egsp .egsp-bombar .egsp-legend{margin:0}
-        #page-egsp .egsp-bombar button{min-height:38px;padding:7px 14px;border:0;border-radius:8px;background:var(--accent2);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
-        #page-egsp .egsp-bombar button:disabled{opacity:.5}
+        @media(prefers-reduced-motion:reduce){:is(#page-egsp,#zd-pane-egsp) .egsp-req button.run svg{animation:none}}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-files{display:flex;flex-wrap:wrap;gap:6px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-file{cursor:pointer;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:3px 9px;font-size:12px;color:var(--text2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-share{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-share code{font-size:12px;color:var(--text2);user-select:all;overflow-wrap:anywhere}
+        @media(max-width:768px){:is(#page-egsp,#zd-pane-egsp) .egsp-share{display:none}}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-fx{display:inline-flex}:is(#page-egsp,#zd-pane-egsp) .egsp-fx .egsp-file:first-child{border-radius:6px 0 0 6px}:is(#page-egsp,#zd-pane-egsp) .egsp-fx .egsp-file:last-child{border-radius:0 6px 6px 0;margin-left:-1px;color:var(--text3)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-file:hover{border-color:var(--accent2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-alert{margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--egsp-bad-bg);color:var(--egsp-bad);font-size:13px;line-height:1.6}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-toolbar .search-input{flex:1 1 220px;min-width:0;font-size:16px;padding:9px 12px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-toolbar select{background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:14px;padding:8px 10px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-chip{cursor:pointer;border:1px solid var(--border);background:var(--bg2);color:var(--text2);border-radius:999px;padding:6px 12px;font-size:13px;min-height:34px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-chip.on{border-color:var(--accent2);background:var(--bg3);color:var(--text);font-weight:600}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-chip small{color:var(--text3);margin-left:4px;font-family:var(--mono)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);cursor:pointer;user-select:none}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-chk input{width:17px;height:17px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-proj{margin-bottom:8px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-proj .egsp-grid{margin:8px 0 16px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-ptools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:12px;color:var(--text3)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-ptools{flex-wrap:wrap}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-ptools>span:last-child{display:flex;flex-wrap:wrap;gap:8px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-ptools button{min-height:36px;padding:6px 14px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-ptools button:disabled{opacity:.5}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-phead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text2);font-family:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-phead:hover{border-color:var(--accent2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-phead::before{content:'';flex:none;width:7px;height:7px;margin:0 2px;border-right:2px solid var(--text3);border-bottom:2px solid var(--text3);transform:rotate(-45deg)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-phead[aria-expanded="true"]::before{transform:rotate(45deg)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-phead .bad{color:var(--egsp-bad)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-bombar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-bombar .egsp-legend{margin:0}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-bombar button{min-height:38px;padding:7px 14px;border:0;border-radius:8px;background:var(--accent2);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-bombar button:disabled{opacity:.5}
         #egsp-bom-modal .modal{max-width:640px}
         #egsp-bom-modal .eb-sum{font-size:14px;line-height:1.75;color:var(--text2)}
         #egsp-bom-modal .eb-sum b{color:var(--text)}
@@ -7710,88 +7714,92 @@ window.normalizeFullWidth=function(value){
         #egsp-bom-modal label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text);cursor:pointer}
         #egsp-bom-modal label input{width:18px;height:18px;flex:none}
         #egsp-bom-modal .eb-note{font-size:12.5px;line-height:1.7;color:var(--text3);overflow-wrap:anywhere}
-        #page-egsp .egsp-proj-title{font-family:var(--mono);font-size:13px;color:var(--text2);margin-bottom:6px}
-        #page-egsp .egsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:8px}
-        #page-egsp .egsp-card{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:11px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);cursor:pointer;text-align:left;min-height:70px;font:inherit}
-        #page-egsp .egsp-card:hover{border-color:var(--accent2)}
-        #page-egsp .egsp-card.none{opacity:.6}
-        #page-egsp .egsp-code{font-family:var(--mono);font-size:17px;font-weight:600}
-        #page-egsp .egsp-meta{font-size:12px;color:var(--text3);line-height:1.5}
-        #page-egsp .egsp-meta b{color:var(--text2);font-weight:600}
-        #page-egsp .egsp-pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg3);color:var(--text3);white-space:nowrap}
-        #page-egsp .egsp-pill.plan{background:var(--egsp-ok-bg);color:var(--egsp-ok)}
-        #page-egsp .egsp-pill.bom{background:var(--egsp-warn-bg);color:var(--egsp-warn)}
-        #page-egsp .egsp-pill.hot{background:var(--egsp-bad-bg);color:var(--egsp-bad);font-weight:600}
-        #page-egsp .egsp-empty{padding:28px 12px;text-align:center;color:var(--text3);font-size:14px;line-height:1.7}
-        #page-egsp .egsp-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-        #page-egsp .egsp-back{cursor:pointer;background:none;color:var(--text2);font-family:var(--mono);font-size:13px;border:1px solid var(--border-hi);border-radius:8px;padding:8px 14px;min-height:40px}
-        #page-egsp .egsp-title{font-family:var(--mono);font-size:22px;font-weight:600}
-        #page-egsp .egsp-seen{font-size:12px;color:var(--text3);width:100%}
-        #page-egsp .egsp-sec{margin:18px 0 8px;font-size:14px;font-weight:600;color:var(--text)}
-        #page-egsp .egsp-sec small{font-weight:400;color:var(--text3);margin-left:6px}
-        #page-egsp button.egsp-sec{display:flex;align-items:center;flex-wrap:wrap;gap:4px 0;width:100%;min-height:40px;padding:0;border:0;background:none;text-align:left;cursor:pointer;font-family:inherit}
-        #page-egsp button.egsp-sec::before{content:'';flex:none;width:7px;height:7px;margin:0 10px 0 3px;border-right:2px solid var(--text3);border-bottom:2px solid var(--text3);transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
-        #page-egsp button.egsp-sec[aria-expanded="false"]::before{transform:rotate(-45deg)}
-        #page-egsp .egsp-chips[hidden]{display:none}
-        #page-egsp .egsp-tbar{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:12px;color:var(--text3)}
-        #page-egsp .egsp-tw .cf-th-btn{font-size:10px;padding:4px 5px;margin:-4px 0 -4px 1px}
-        #page-egsp .egsp-tw .data-table tfoot td{position:static}
-        #page-egsp .egsp-seg{display:flex;gap:6px;margin-bottom:12px}
-        #page-egsp .egsp-seg button{flex:0 1 auto;min-height:40px;padding:8px 18px;border:1px solid var(--border);border-radius:9px;background:var(--bg2);color:var(--text2);font-size:14px;cursor:pointer}
-        #page-egsp .egsp-seg button.on{border-color:var(--accent2);background:var(--bg3);color:var(--text);font-weight:600}
-        /* 手機:構件清單、加工順序跟 BOM 一樣用表格左右滑,第一欄固定(mc-off＝不要變卡片) */
+        :is(#page-egsp,#zd-pane-egsp) .egsp-proj-title{font-family:var(--mono);font-size:13px;color:var(--text2);margin-bottom:6px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:8px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-card{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:11px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);cursor:pointer;text-align:left;min-height:70px;font:inherit}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-card:hover{border-color:var(--accent2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-card.none{opacity:.6}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-code{font-family:var(--mono);font-size:17px;font-weight:600}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-meta{font-size:12px;color:var(--text3);line-height:1.5}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-meta b{color:var(--text2);font-weight:600}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg3);color:var(--text3);white-space:nowrap}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-pill.plan{background:var(--egsp-ok-bg);color:var(--egsp-ok)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-pill.bom{background:var(--egsp-warn-bg);color:var(--egsp-warn)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-pill.hot{background:var(--egsp-bad-bg);color:var(--egsp-bad);font-weight:600}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-empty{padding:28px 12px;text-align:center;color:var(--text3);font-size:14px;line-height:1.7}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-back{cursor:pointer;background:none;color:var(--text2);font-family:var(--mono);font-size:13px;border:1px solid var(--border-hi);border-radius:8px;padding:8px 14px;min-height:40px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-title{font-family:var(--mono);font-size:22px;font-weight:600}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-seen{font-size:12px;color:var(--text3);width:100%}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-sec{margin:18px 0 8px;font-size:14px;font-weight:600;color:var(--text)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-sec small{font-weight:400;color:var(--text3);margin-left:6px}
+        :is(#page-egsp,#zd-pane-egsp) button.egsp-sec{display:flex;align-items:center;flex-wrap:wrap;gap:4px 0;width:100%;min-height:40px;padding:0;border:0;background:none;text-align:left;cursor:pointer;font-family:inherit}
+        :is(#page-egsp,#zd-pane-egsp) button.egsp-sec::before{content:'';flex:none;width:7px;height:7px;margin:0 10px 0 3px;border-right:2px solid var(--text3);border-bottom:2px solid var(--text3);transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
+        :is(#page-egsp,#zd-pane-egsp) button.egsp-sec[aria-expanded="false"]::before{transform:rotate(-45deg)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-chips[hidden]{display:none}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tbar{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:12px;color:var(--text3)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .cf-th-btn{font-size:10px;padding:4px 5px;margin:-4px 0 -4px 1px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tfoot td{position:static}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-seg{display:flex;gap:6px;margin-bottom:12px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-seg button{flex:0 1 auto;min-height:40px;padding:8px 18px;border:1px solid var(--border);border-radius:9px;background:var(--bg2);color:var(--text2);font-size:14px;cursor:pointer}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-seg button.on{border-color:var(--accent2);background:var(--bg3);color:var(--text);font-weight:600}
+        /* 手機:加工機表、加工順序跟 BOM 一樣用表格左右滑,第一欄固定(mc-off＝不要變卡片) */
         @media(max-width:768px){
-          #page-egsp .egsp-seg button{flex:1}
-          #page-egsp .egsp-tw.mc-off .data-table{width:auto;min-width:100%;font-size:14px;border-collapse:separate;border-spacing:0}
-          #page-egsp .egsp-tw.mc-off .data-table td{padding:7px 8px}
-          #page-egsp .egsp-tw.mc-off .data-table th{padding:8px;font-size:12px}
-          #page-egsp .egsp-tw.mc-off .data-table :is(th,td):first-child{position:sticky;left:0;z-index:2;background-color:var(--bg2);box-shadow:inset -1px 0 0 var(--border-hi,var(--border))}
-          #page-egsp .egsp-tw.mc-off .data-table :is(thead th,tfoot td):first-child{background-color:var(--bg3)}
-          #page-egsp .egsp-tw.mc-off .data-table thead th:first-child{z-index:20}
-          #page-egsp .egsp-tw.mc-off .egsp-more{position:sticky;left:0}
-          #page-egsp .egsp-tw.mc-off .data-table tbody tr.r-done{background:none!important}
-          #page-egsp .egsp-tw.mc-off .data-table tbody tr.r-done td{background:linear-gradient(var(--egsp-yel),var(--egsp-yel)),var(--bg2)!important}
-          #page-egsp .egsp-tw.mc-off .egsp-dot-t{display:none}
-          #page-egsp .egsp-tbar button{min-height:38px}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-seg button{flex:1}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .data-table{width:auto;min-width:100%;font-size:14px;border-collapse:separate;border-spacing:0}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .data-table td{padding:7px 8px}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .data-table th{padding:8px;font-size:12px}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .data-table :is(th,td):first-child{position:sticky;left:0;z-index:2;background-color:var(--bg2);box-shadow:inset -1px 0 0 var(--border-hi,var(--border))}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .data-table :is(thead th,tfoot td):first-child{background-color:var(--bg3)}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .data-table thead th:first-child{z-index:20}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .egsp-more{position:sticky;left:0}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .data-table tbody tr.r-done{background:none!important}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .data-table tbody tr.r-done td{background:linear-gradient(var(--egsp-yel),var(--egsp-yel)),var(--bg2)!important}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tw.mc-off .egsp-dot-t{display:none}
+          :is(#page-egsp,#zd-pane-egsp) .egsp-tbar button{min-height:38px}
         }
-        #page-egsp .egsp-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
-        #page-egsp .egsp-kv div{padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg2)}
-        #page-egsp .egsp-kv span{display:block;font-size:11px;color:var(--text3);margin-bottom:3px}
-        #page-egsp .egsp-kv b{font-family:var(--mono);font-size:16px;color:var(--text)}
-        #page-egsp .egsp-kv div.hot{border-color:var(--egsp-bad)}#page-egsp .egsp-kv div.hot b{color:var(--egsp-bad)}
-        #page-egsp .egsp-tw{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--bg2)}
-        #page-egsp .egsp-tw .data-table td{padding:7px 12px;white-space:nowrap;border-bottom:1px solid var(--border)}
-        #page-egsp .egsp-tw .data-table th{padding:9px 12px;font-size:11px;letter-spacing:.02em;text-transform:none;background:var(--bg3,var(--bg2))}
-        #page-egsp .egsp-tw .data-table tbody tr:last-child td{border-bottom:0}
-        #page-egsp .egsp-tw .data-table tbody tr:hover td{background:rgba(127,127,127,.06)}
-        #page-egsp .egsp-tw .data-table .n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
-        #page-egsp .egsp-tw .data-table .c{text-align:center}
-        #page-egsp .egsp-tw .data-table .k{font-family:var(--mono);color:var(--text);font-weight:600}
-        #page-egsp .egsp-tw .data-table .dim{color:var(--text3)}
-        #page-egsp .egsp-tw .data-table tr.gs td{border-top:2px solid var(--border-hi,var(--border))}
-        #page-egsp .egsp-tw .data-table .rep{visibility:hidden}
-        #page-egsp .egsp-tw .data-table tfoot td{border-top:1px solid var(--border-hi,var(--border));border-bottom:0;color:var(--text);font-weight:600;background:var(--bg3,var(--bg2))}
-        #page-egsp .egsp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--egsp-ok);vertical-align:middle}
-        #page-egsp .egsp-dot-t{display:none}
-        #page-egsp .egsp-tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.5px;background:rgba(127,127,127,.14);color:var(--text2)}
-        #page-egsp .egsp-more{display:block;width:100%;padding:9px;border:0;border-top:1px solid var(--border);background:none;color:var(--text2);font-size:13px;cursor:pointer}
-        #page-egsp .egsp-more:hover{color:var(--text)}
-        #page-egsp .egsp-legend{font-size:12px;color:var(--text3);margin:-2px 0 8px}
-        @media(min-width:900px){#page-egsp .egsp-kv{grid-template-columns:repeat(7,1fr)}}
-        @media(max-width:768px){#page-egsp .egsp-dot-t{display:inline;margin-left:5px;color:var(--egsp-ok)}#page-egsp .egsp-tw .data-table .rep{visibility:visible}#page-egsp .egsp-tw .data-table tr.gs td{border-top:0}}
-        #page-egsp .egsp-tabs{margin:16px 0 10px}
-        @media(max-width:768px){#page-egsp .egsp-tabs{gap:4px}#page-egsp .egsp-tabs .ma-tab{flex:1 0 auto;padding:8px 3px;font-size:12px;min-height:40px;letter-spacing:0;white-space:nowrap}#page-egsp .egsp-tabs .ma-tab-count{margin-left:1px;padding:1px 5px}}
-        #page-egsp .egsp-src{font-family:var(--mono);font-size:11px;color:var(--text3)}
-        #page-egsp .egsp-odd{color:var(--egsp-bad);border-bottom:1px dashed var(--egsp-bad)}
-        #page-egsp .egsp-none{padding:12px;color:var(--text3);font-size:13px}
-        #page-egsp .egsp-help{margin:0 0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2)}
-        #page-egsp .egsp-help summary{cursor:pointer;padding:9px 12px;font-size:13px;color:var(--text2);list-style:none}
-        #page-egsp .egsp-help summary::-webkit-details-marker{display:none}
-        #page-egsp .egsp-help[open] summary{border-bottom:1px solid var(--border)}
-        #page-egsp .egsp-help ul{margin:0;padding:10px 14px 12px 30px;font-size:13px;line-height:1.75;color:var(--text2)}
-        #page-egsp .egsp-help li+li{margin-top:2px}
-        #page-egsp .egsp-help b{color:var(--text)}
-        @media(max-width:768px){#page-egsp .egsp-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}#page-egsp .egsp-toolbar select{font-size:16px}}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-kv div{padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-kv span{display:block;font-size:11px;color:var(--text3);margin-bottom:3px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-kv b{font-family:var(--mono);font-size:16px;color:var(--text)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-kv div.hot{border-color:var(--egsp-bad)}:is(#page-egsp,#zd-pane-egsp) .egsp-kv div.hot b{color:var(--egsp-bad)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--bg2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table td{padding:7px 12px;white-space:nowrap;border-bottom:1px solid var(--border)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table th{padding:9px 12px;font-size:11px;letter-spacing:.02em;text-transform:none;background:var(--bg3,var(--bg2))}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tbody tr:last-child td{border-bottom:0}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tbody tr:hover td{background:rgba(127,127,127,.06)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table .n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table .c{text-align:center}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table .k{font-family:var(--mono);color:var(--text);font-weight:600}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table .dim{color:var(--text3)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tr.gs td{border-top:2px solid var(--border-hi,var(--border))}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table .rep{visibility:hidden}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tfoot td{border-top:1px solid var(--border-hi,var(--border));border-bottom:0;color:var(--text);font-weight:600;background:var(--bg3,var(--bg2))}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--egsp-ok);vertical-align:middle}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-dot-t{display:none}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.5px;background:rgba(127,127,127,.14);color:var(--text2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-more{display:block;width:100%;padding:9px;border:0;border-top:1px solid var(--border);background:none;color:var(--text2);font-size:13px;cursor:pointer}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-more:hover{color:var(--text)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-legend{font-size:12px;color:var(--text3);margin:-2px 0 8px}
+        @media(min-width:900px){:is(#page-egsp,#zd-pane-egsp) .egsp-kv{grid-template-columns:repeat(7,1fr)}}
+        @media(max-width:768px){:is(#page-egsp,#zd-pane-egsp) .egsp-dot-t{display:inline;margin-left:5px;color:var(--egsp-ok)}:is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table .rep{visibility:visible}:is(#page-egsp,#zd-pane-egsp) .egsp-tw .data-table tr.gs td{border-top:0}}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-tabs{margin:16px 0 10px}
+        @media(max-width:768px){:is(#page-egsp,#zd-pane-egsp) .egsp-tabs{gap:4px}:is(#page-egsp,#zd-pane-egsp) .egsp-tabs .ma-tab{flex:1 0 auto;padding:8px 3px;font-size:12px;min-height:40px;letter-spacing:0;white-space:nowrap}:is(#page-egsp,#zd-pane-egsp) .egsp-tabs .ma-tab-count{margin-left:1px;padding:1px 5px}}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-src{font-family:var(--mono);font-size:11px;color:var(--text3)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-odd{color:var(--egsp-bad);border-bottom:1px dashed var(--egsp-bad)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-none{padding:12px;color:var(--text3);font-size:13px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-help{margin:0 0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-help summary{cursor:pointer;padding:9px 12px;font-size:13px;color:var(--text2);list-style:none}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-help summary::-webkit-details-marker{display:none}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-help[open] summary{border-bottom:1px solid var(--border)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-help ul{margin:0;padding:10px 14px 12px 30px;font-size:13px;line-height:1.75;color:var(--text2)}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-help li+li{margin-top:2px}
+        :is(#page-egsp,#zd-pane-egsp) .egsp-help b{color:var(--text)}
+        @media(max-width:768px){:is(#page-egsp,#zd-pane-egsp) .egsp-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}:is(#page-egsp,#zd-pane-egsp) .egsp-toolbar select{font-size:16px}}
+        /* 構件總表裡的「長榮 SP」分頁:外層分頁已經固定在上面,裡面這排不要再固定 */
+        #zd-pane-egsp .egsp-tabs{position:static;margin-top:14px;background:none}
+        #zd-pane-egsp .egsp-ehead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:12px;color:var(--text3)}
+        #zd-pane-egsp .egsp-ehead button{margin-left:auto;min-height:36px}
       </style>
       <div class="page-header">
         <div class="page-title" style="margin-bottom:0">長榮 SP 進度</div>
@@ -7805,9 +7813,10 @@ window.normalizeFullWidth=function(value){
             <li><b>只看自己進行中的工程區：</b>工程或工程區在系統裡是「已完成」「轉包」或「異常」的，這頁不顯示，同步時也不保存它的長榮資料。</li>
             <li><b>三種狀態：</b>「已發包」＝長榮世文或外包月計畫有排到；「已有 BOM，尚未發包」＝缺料追蹤表有構件但月計畫還沒排；「長榮尚無資料」＝長榮檔案裡還找不到這個工程區，等長榮檔案出現後下次同步會自動帶進來。</li>
             <li><b>讀取範圍：</b>缺料追蹤表讀全部構件和總表；世文、外包讀最新兩個月的工作表，同一筆出現在兩個月時以新的為準；外包更早月份還沒完成的也會帶進來。長榮一格寫多個分區（例如 3D2G、3D2H）會拆開分別對到各工程區。</li>
-            <li><b>點進工程區：</b>看缺料摘要（BOM／已完成／未完成支數、未完成噸數、吊裝日）、構件清單、世文和外包月計畫。距吊裝 14 天內，或優先順序寫「注意／急／趕」會用紅色標示；年份明顯打錯的日期（例如 2004 年）會加虛線底線，滑過去可看長榮原值。</li>
+            <li><b>點進工程區：</b>看缺料摘要（BOM／已完成／未完成支數、未完成噸數、吊裝日）、加工機表、世文和外包月計畫。距吊裝 14 天內，或優先順序寫「注意／急／趕」會用紅色標示；年份明顯打錯的日期（例如 2004 年）會加虛線底線，滑過去可看長榮原值。</li>
             <li><b>SP 加工順序：</b>上方切到「SP 加工順序」，照長榮排的先後由上到下，只列有你進行中工程區的項目；「已完成」預設收起。排、切、加：綠點＝做完，ING＝進行中，「—」＝不用做，空白＝還沒開始。長榮一列寫多個分區的簡寫（例如 5D1G.B.5D2G.B）會拆開，點進工程區也看得到自己的那幾筆。</li>
-            <li><b>分頁和篩選：</b>點進工程區後，摘要固定在上面，構件清單、加工順序、D棟廠內（世文月計畫）、外包用分頁切換，數字是筆數；這台裝置會記住上次看的分頁，那一頁沒資料就自動換到有資料的。表頭的 ▼ 可以篩選，跟 BOM 一樣；手機的構件清單和加工順序用表格左右滑，第一欄固定。</li>
+            <li><b>分頁和篩選：</b>點進工程區後，摘要固定在上面，加工機表（缺料追蹤表的構件）、加工順序、D棟廠內（世文月計畫）、外包用分頁切換，數字是筆數；這台裝置會記住上次看的分頁，那一頁沒資料就自動換到有資料的。表頭的 ▼ 可以篩選，跟 BOM 一樣；手機的加工機表和加工順序用表格左右滑，第一欄固定。</li>
+            <li><b>在 BOM 構件總表也看得到：</b>BOM 工程區裡有「長榮 SP」分頁，內容跟這裡點進工程區看到的一樣，沒有資料的分頁不顯示。「立即同步」和「同步到 BOM 構件總表」只在這一頁按。看不到這一頁的帳號，那個分頁也不會出現。</li>
             <li><b>完成怎麼看：</b>黃底＝完成。<b>世文</b>看長榮 Excel 每列最後面的「OK」；寫「已完成待補KEY」的也算完成，會標「待補KEY」。<b>外包</b>有 OK 或有填「工單完成」日期就算完成；長榮塗了黃底但兩個都沒有的，多半是改回廠內做或取消，標成灰底「轉廠內／取消」，不算完成也不算未完成。</li>
             <li><b>月計畫全部完成：</b>工程區卡片整張變黃，表示目前月計畫排到的都完成了；長榮之後可能還會再發包，不等於整個工程區做完。</li>
             <li><b>紅字「沒抓到」：</b>長榮改了檔名不影響；工作表名稱改了，程式會改看欄位標題。還是認不出來時，上方會用紅字寫出缺哪一份、資料夾裡看到哪些檔案，畫面先保留上次的資料。</li>
@@ -7815,7 +7824,7 @@ window.normalizeFullWidth=function(value){
             <li><b>原始檔：</b>電腦按上方的檔名會直接用 Excel 開啟（唯讀，要改請另存新檔；第一次瀏覽器會問要不要開啟 Excel，按允許），旁邊的「下載」是存到自己電腦；手機和平板按檔名是下載。都是長榮原始 Excel（只留最新一份），按鈕上的日期是長榮那份檔案的修改日。</li>
             <li><b>共用資料夾：</b>每次同步也會把四份 Excel 存到公司的鎮山共用資料夾，電腦可以直接開，不用下載。按「複製路徑」後，Windows 貼到檔案總管的網址列；Mac 在 Finder 按 Command＋K 貼上。只留最新版而且是唯讀，要寫東西請另存一份；檔案開著時不會自動更新，關掉重開才是新的。放檔案的那台 Mac 沒開機時會連不到，請改用上方按鈕下載。手機也請用按鈕下載。</li>
             <li><b>工程編號：</b>進來先只列工程編號，點一下展開那個工程的工程區；右上角可以「全部展開」或「全部收合」。搜尋或選了工程時會自動展開。</li>
-            <li><b>同步到 BOM 構件總表：</b>點進工程區的「構件清單」，按「同步到 BOM 構件總表」，會先列出要改哪些構件，確認後才寫入。清單頁的「全部同步到 BOM」是一次處理全部工程區（不受上面的搜尋和篩選影響），點工程區可以看明細。寫完後按提示裡的工程區，就會跳到那一區的 BOM 構件總表。同步的結果清單會留在畫面角落，換頁也不會關；一區一區同步時，結果會累加在同一份清單。看過的工程區會打勾，按「下一區」會依序看下去；電腦可以拖標題列移開，手機跳過去會自動收成一條，核對完再按「關閉」（重新整理網頁也會關掉）。長榮的「加工機」寫到「加工機」、「日期」寫成「進料」紀錄。預設只補空白的；已經有資料但跟長榮不一樣的，要勾選才會改成長榮的。長榮空白的不會清掉系統資料；取消構件不同步；BOX 柱和日期寫「二次製作」的不登記進料。要有 BOM 編輯權限才看得到按鈕。</li>
+            <li><b>同步到 BOM 構件總表：</b>點進工程區的「加工機表」，按「同步到 BOM 構件總表」，會先列出要改哪些構件，確認後才寫入。清單頁的「全部同步到 BOM」是一次處理全部工程區（不受上面的搜尋和篩選影響），點工程區可以看明細。寫完後按提示裡的工程區，就會跳到那一區的 BOM 構件總表。同步的結果清單會留在畫面角落，換頁也不會關；一區一區同步時，結果會累加在同一份清單。看過的工程區會打勾，按「下一區」會依序看下去；電腦可以拖標題列移開，手機跳過去會自動收成一條，核對完再按「關閉」（重新整理網頁也會關掉）。長榮的「加工機」寫到「加工機」、「日期」寫成「進料」紀錄。預設只補空白的；已經有資料但跟長榮不一樣的，要勾選才會改成長榮的。長榮空白的不會清掉系統資料；取消構件不同步；BOX 柱和日期寫「二次製作」的不登記進料。要有 BOM 編輯權限才看得到按鈕。</li>
             <li><b>資料以長榮檔案為準：</b>有錯要請長榮修正。除了按「同步到 BOM 構件總表」以外，這頁的資料不會影響系統其他頁面。</li>
           </ul>
         </details>
@@ -8231,16 +8240,17 @@ window.normalizeFullWidth=function(value){
   function zoneTabs(tabs){
     var last='';try{last=localStorage.getItem('egsp_tab')||'';}catch(e){}
     var cur=tabs.find(function(t){return t.id===last&&t.n;})||tabs.find(function(t){return t.n;})||tabs[0];
-    return '<div class="ma-tabs zd-tabs egsp-tabs" id="egsp-tabs" role="tablist">'+tabs.map(function(t){
+    return '<div class="ma-tabs zd-tabs egsp-tabs" role="tablist">'+tabs.map(function(t){
         var on=t===cur;
-        return '<button type="button" class="ma-tab'+(on?' active':'')+'" role="tab" aria-selected="'+on+'" data-tab="'+t.id+'" onclick="egspTab(\''+t.id+'\')">'+h(t.title)+' <span class="ma-tab-count">'+t.n+'</span></button>';
+        return '<button type="button" class="ma-tab'+(on?' active':'')+'" role="tab" aria-selected="'+on+'" data-tab="'+t.id+'" onclick="egspTab(this)">'+h(t.title)+' <span class="ma-tab-count">'+t.n+'</span></button>';
       }).join('')+'</div>'+tabs.map(function(t){
         return '<div role="tabpanel" data-pane="'+t.id+'"'+(t===cur?'':' hidden')+'><div class="egsp-legend">'+t.small+'</div>'+t.body+'</div>';
       }).join('');
   }
-  window.egspTab=function(id){
-    document.querySelectorAll('#egsp-tabs .ma-tab').forEach(function(b){var on=b.dataset.tab===id;b.classList.toggle('active',on);b.setAttribute('aria-selected',on);});
-    document.querySelectorAll('#egsp-z-body [data-pane]').forEach(function(d){d.hidden=d.dataset.pane!==id;});
+  window.egspTab=function(btn){
+    var id=btn.dataset.tab,bar=btn.closest('.egsp-tabs');
+    bar.querySelectorAll('.ma-tab').forEach(function(b){var on=b.dataset.tab===id;b.classList.toggle('active',on);b.setAttribute('aria-selected',on);});
+    bar.parentElement.querySelectorAll('[data-pane]').forEach(function(d){d.hidden=d.dataset.pane!==id;});
     try{localStorage.setItem('egsp_tab',id);}catch(e){}
   };
   function secSaved(){try{return JSON.parse(localStorage.getItem('egsp_sec')||'{}')||{};}catch(e){return {};}}
@@ -8253,9 +8263,13 @@ window.normalizeFullWidth=function(value){
     btn.setAttribute('aria-expanded',open);btn.nextElementSibling.hidden=!open;
     v[id]=open?1:0;try{localStorage.setItem('egsp_sec',JSON.stringify(v));}catch(e){}
   };
+  // 換工程區才清篩選;兩個地方看同一區時篩選沿用
+  var filterZone='';
+  function keepFilter(k){if(filterZone!==k)['parts','shiwen','boan','zorder'].forEach(function(t){delete colFilterState['egsp_'+t];});filterZone=k;}
   async function openZone(proj,zone){
-    if(S.cur!==up(proj)+'|'+up(zone))['parts','shiwen','boan','zorder'].forEach(function(k){delete colFilterState['egsp_'+k];});
     proj=up(proj);zone=up(zone);S.cur=proj+'|'+zone;
+    keepFilter(S.cur);
+    var emb=el('zd-pane-egsp');if(emb)emb.innerHTML='';E.at=0;   // 兩邊表格的 id 一樣,同時只留一邊
     showView('zone');
     el('egsp-z-title').textContent=proj+'-'+zone;el('egsp-z-pill').innerHTML='';el('egsp-z-seen').textContent='';
     el('egsp-z-body').innerHTML='<div class="egsp-empty">載入中…</div>';
@@ -8275,44 +8289,78 @@ window.normalizeFullWidth=function(value){
         if(o.plan_first_seen){var pb=Math.abs(new Date(o.plan_first_seen)-new Date(base))<10*60000;seen+=';進月計畫:'+(pb?'第一次同步時就已經有了':stamp(o.plan_first_seen));}
       }
       el('egsp-z-seen').textContent=seen;
-      var by={summary:[],parts:[],shiwen:[],boan:[],order:[]};rows.forEach(function(r){(by[r.source]||[]).push(r);});
-      var html='';
-      var s=by.summary[0]&&by.summary[0].data;
-      html+='<div class="egsp-sec">摘要<small>缺料追蹤表·總表</small></div>';
-      if(s){
-        var er=g(s,'吊裝日期'),dd=daysTo(er),pr=String(g(s,'優先順序')).trim();
-        var kv=[['BOM 支數',g(s,'BOM支數')],['已完成',g(s,'已完成支數')],['未完成',g(s,'未完成支數')],['未完成噸數',g(s,'未完成噸數')!==''?Math.round(g(s,'未完成噸數')*1000)/1000:''],
-          ['吊裝日',er?fmtDate(er):''],['距吊裝',dd==null?'':(dd>=0?dd+' 天':'已過 '+(-dd)+' 天')],['優先順序',pr]];
-        html+='<div class="egsp-kv">'+kv.map(function(x,i){
-          var hot=(i===6&&HOT_RE.test(x[1]))||(i===5&&dd!=null&&dd<=14);
-          return '<div'+(hot?' class="hot"':'')+'><span>'+h(x[0])+'</span><b>'+(i===4?x[1]:h(x[1]===''?'—':x[1]))+'</b></div>';
-        }).join('')+'</div>';
-      }else html+='<div class="egsp-tw"><div class="egsp-none">總表沒有這個工程區</div></div>';
-
-      var tabs=[],orderTab=null;
-      if(by.order.length){
-        by.order.sort(function(a,b){return (rowStatus(a)?1:0)-(rowStatus(b)?1:0)||(a.row_no||0)-(b.row_no||0);});
-        orderTab={id:'order',title:'加工順序',n:by.order.length,small:'重量是整列的,可能含其他分區',body:table([['交期',['交期'],'d',1],['狀態',['完成狀態'],'s',1]].concat(ORDER_COLS.slice(1).filter(function(c){return c[0]!=='工程';})),by.order,{key:'zorder',row:rowClass,flat:1})};
-      }
-      by.parts.sort(function(a,b){return (a.row_no||0)-(b.row_no||0);});
-      tabs.push({id:'parts',title:'構件清單',n:by.parts.length,small:'來源:缺料追蹤表',body:bomBar(proj,zone,by.parts)+table([['構件編號',['構件編號'],'k'],['規格',['規格']],['圖號',['圖號']],['數量',['數量'],'n'],['總重 (kg)',['總重'],'n',0,2],['加工機',['加工機']],['日期',['日期'],'d'],['分包',['分包']]],by.parts,{key:'parts',sum:['數量','總重'],limit:50,flat:1})});
-      if(orderTab)tabs.push(orderTab);
-
-      var swSub=(by.shiwen.length?'完成 '+(o&&o.shiwen_done||0)+' / 共 ':'')+by.shiwen.length+' 筆(最新兩個月的工作表,同一筆以新的為準)',sw='';
-      if(by.shiwen.length)sw+='<div class="egsp-legend"><span class="egsp-dot"></span> ＝該站已完成;灰底文字是長榮填的備註(例如 12/18涵)</div>';
-      by.shiwen.sort(function(a,b){var x=String(g(a.data,'編號')),y=String(g(b.data,'編號'));return x<y?-1:x>y?1:(a.row_no||0)-(b.row_no||0);});
-      sw+=table([['編號',['編號'],'k'],['狀態',['完成狀態'],'s',1],['需求完成',['需求完成日'],'d'],['吊裝日',['吊裝日'],'d'],['二次廠商',['二次廠商']],['項目',['備註']],['淨重 (T)',['總淨重'],'n',0,3],
-        ['排版',['排版'],'f'],['切割',['切割'],'f'],['加工',['加工'],'f'],['完工 KEY IN',['完工KEYIN'],'f'],['E 打包',['E打包'],'f'],['發包回廠',['發包回廠'],'f'],['簽收',['簽收'],'f']],by.shiwen,{key:'shiwen',src:true,group:['編號','需求完成日','吊裝日','二次廠商'],sum:['總淨重'],row:rowClass});
-      tabs.push({id:'shiwen',title:'D棟廠內',n:by.shiwen.length,small:'世文月計畫　'+swSub,body:sw});
-
-      tabs.push({id:'boan',title:'外包',n:by.boan.length,small:'外包月計畫　'+(by.boan.length?'完成 '+(o&&o.boan_done||0)+(o&&o.boan_moved?'、轉廠內／取消 '+o.boan_moved:'')+' / 共 ':'')+by.boan.length+' 筆',
-        body:table([['CP 編號',['CP編號'],'k'],['狀態',['完成狀態'],'s',1],['類別',['類別']],['製作項目',['製作項目']],['製作廠商',['製作廠商']],['預計完成',['預計完成時間'],'d'],['工單完成',['工單完成'],'d'],['吊裝日',['吊裝日'],'d'],['總重 (T)',['總重(T)'],'n',0,3],['備註',['備註']]],by.boan,{key:'boan',src:true,sum:['總重(T)'],row:rowClass})});
-      html+=zoneTabs(tabs);
-      el('egsp-z-body').innerHTML=html;
+      el('egsp-z-body').innerHTML=zoneHtml(proj,zone,o,rows,false);
     }catch(e){
       el('egsp-z-body').innerHTML='<div class="egsp-empty">載入失敗：'+h(e.message)+'</div>';
     }
   }
+
+  // 摘要＋分頁:這頁點進工程區、BOM 構件總表的「長榮 SP」分頁共用;embed＝後者,沒資料的分頁不列
+  function zoneHtml(proj,zone,o,rows,embed){
+    var by={summary:[],parts:[],shiwen:[],boan:[],order:[]};rows.forEach(function(r){(by[r.source]||[]).push(r);});
+    var html='';
+    var s=by.summary[0]&&by.summary[0].data;
+    html+='<div class="egsp-sec">摘要<small>缺料追蹤表·總表</small></div>';
+    if(s){
+      var er=g(s,'吊裝日期'),dd=daysTo(er),pr=String(g(s,'優先順序')).trim();
+      var kv=[['BOM 支數',g(s,'BOM支數')],['已完成',g(s,'已完成支數')],['未完成',g(s,'未完成支數')],['未完成噸數',g(s,'未完成噸數')!==''?Math.round(g(s,'未完成噸數')*1000)/1000:''],
+        ['吊裝日',er?fmtDate(er):''],['距吊裝',dd==null?'':(dd>=0?dd+' 天':'已過 '+(-dd)+' 天')],['優先順序',pr]];
+      html+='<div class="egsp-kv">'+kv.map(function(x,i){
+        var hot=(i===6&&HOT_RE.test(x[1]))||(i===5&&dd!=null&&dd<=14);
+        return '<div'+(hot?' class="hot"':'')+'><span>'+h(x[0])+'</span><b>'+(i===4?x[1]:h(x[1]===''?'—':x[1]))+'</b></div>';
+      }).join('')+'</div>';
+    }else html+='<div class="egsp-tw"><div class="egsp-none">總表沒有這個工程區</div></div>';
+
+    var tabs=[],orderTab=null;
+    if(by.order.length){
+      by.order.sort(function(a,b){return (rowStatus(a)?1:0)-(rowStatus(b)?1:0)||(a.row_no||0)-(b.row_no||0);});
+      orderTab={id:'order',title:'加工順序',n:by.order.length,small:'重量是整列的,可能含其他分區',body:table([['交期',['交期'],'d',1],['狀態',['完成狀態'],'s',1]].concat(ORDER_COLS.slice(1).filter(function(c){return c[0]!=='工程';})),by.order,{key:'zorder',row:rowClass,flat:1})};
+    }
+    by.parts.sort(function(a,b){return (a.row_no||0)-(b.row_no||0);});
+    tabs.push({id:'parts',title:'加工機表',n:by.parts.length,small:'來源:缺料追蹤表',body:(embed?'':bomBar(proj,zone,by.parts))+table([['構件編號',['構件編號'],'k'],['規格',['規格']],['圖號',['圖號']],['數量',['數量'],'n'],['總重 (kg)',['總重'],'n',0,2],['加工機',['加工機']],['日期',['日期'],'d'],['分包',['分包']]],by.parts,{key:'parts',sum:['數量','總重'],limit:50,flat:1})});
+    if(orderTab)tabs.push(orderTab);
+
+    var swSub=(by.shiwen.length?'完成 '+(o&&o.shiwen_done||0)+' / 共 ':'')+by.shiwen.length+' 筆(最新兩個月的工作表,同一筆以新的為準)',sw='';
+    if(by.shiwen.length)sw+='<div class="egsp-legend"><span class="egsp-dot"></span> ＝該站已完成;灰底文字是長榮填的備註(例如 12/18涵)</div>';
+    by.shiwen.sort(function(a,b){var x=String(g(a.data,'編號')),y=String(g(b.data,'編號'));return x<y?-1:x>y?1:(a.row_no||0)-(b.row_no||0);});
+    sw+=table([['編號',['編號'],'k'],['狀態',['完成狀態'],'s',1],['需求完成',['需求完成日'],'d'],['吊裝日',['吊裝日'],'d'],['二次廠商',['二次廠商']],['項目',['備註']],['淨重 (T)',['總淨重'],'n',0,3],
+      ['排版',['排版'],'f'],['切割',['切割'],'f'],['加工',['加工'],'f'],['完工 KEY IN',['完工KEYIN'],'f'],['E 打包',['E打包'],'f'],['發包回廠',['發包回廠'],'f'],['簽收',['簽收'],'f']],by.shiwen,{key:'shiwen',src:true,group:['編號','需求完成日','吊裝日','二次廠商'],sum:['總淨重'],row:rowClass});
+    tabs.push({id:'shiwen',title:'D棟廠內',n:by.shiwen.length,small:'世文月計畫　'+swSub,body:sw});
+
+    tabs.push({id:'boan',title:'外包',n:by.boan.length,small:'外包月計畫　'+(by.boan.length?'完成 '+(o&&o.boan_done||0)+(o&&o.boan_moved?'、轉廠內／取消 '+o.boan_moved:'')+' / 共 ':'')+by.boan.length+' 筆',
+      body:table([['CP 編號',['CP編號'],'k'],['狀態',['完成狀態'],'s',1],['類別',['類別']],['製作項目',['製作項目']],['製作廠商',['製作廠商']],['預計完成',['預計完成時間'],'d'],['工單完成',['工單完成'],'d'],['吊裝日',['吊裝日'],'d'],['總重 (T)',['總重(T)'],'n',0,3],['備註',['備註']]],by.boan,{key:'boan',src:true,sum:['總重(T)'],row:rowClass})});
+    if(embed)tabs=tabs.filter(function(t){return t.n;});
+    return html+(tabs.length?zoneTabs(tabs):'');
+  }
+
+  // ── BOM 工程區的「長榮 SP」分頁 ──(有切到這個分頁才讀;帶參數＝換了工程區)
+  var E={proj:'',zone:'',skip:'',seq:0,at:0};
+  window.egspEmbed=async function(proj,zone,ps,zs){
+    var box=el('zd-pane-egsp');if(!box)return;
+    if(proj!==undefined){E={proj:up(proj),zone:up(zone),skip:[zs,ps].map(function(x){return String(x||'').trim();}).find(function(x){return x==='已完成'||x==='轉包'||x==='異常';})||'',seq:E.seq+1,at:0};box.innerHTML='';}
+    if(zdTab!=='egsp'||!E.proj||!E.zone||typeof pagePerm!=='function'||pagePerm('egsp')==='hide')return;
+    if(E.at&&Date.now()-E.at<120000&&box.innerHTML)return;   // 2 分鐘內切來切去不重讀
+    if(E.skip){box.innerHTML='<div class="egsp-empty">這一區在系統是「'+h(E.skip)+'」，不再同步長榮資料。</div>';return;}
+    var seq=++E.seq,q='proj=eq.'+encodeURIComponent(E.proj)+'&zone=eq.'+encodeURIComponent(E.zone);
+    if(!box.innerHTML)box.innerHTML='<div class="egsp-empty">載入中…</div>';
+    try{
+      var r=await Promise.all([
+        sbFetch('/rest/v1/eg_sp_zone_overview?select=proj,zone,parts,shiwen,boan,shiwen_done,boan_done,boan_moved,orders,summary&'+q),
+        sbFetchAll('/rest/v1/eg_sp_rows?select=id,source,sheet,row_no,data&'+q+'&order=id'),
+        sbFetch('/rest/v1/eg_sp_runs?select=finished_at&ok=is.true&order=id.desc&limit=1')
+      ]);
+      if(seq!==E.seq)return;
+      var bad=r.find(function(x){return !x.ok;});if(bad)throw new Error('讀取失敗('+bad.status+')');
+      var o=(r[0].data||[])[0],rows=Array.isArray(r[1].data)?r[1].data:[],at=(r[2].data||[])[0];
+      keepFilter(E.proj+'|'+E.zone);
+      el('egsp-z-body').innerHTML='';
+      box.innerHTML='<div class="egsp-ehead">'+pill(state(o))+(allDone(o)?'<span class="egsp-st done">月計畫全部完成</span>':'')+'<span>'+(at?'長榮資料 '+h(stamp(at.finished_at))+' 同步':'還沒有同步過')+'</span>'
+        +'<button type="button" class="egsp-file" onclick="egspEmbedGo()">到長榮 SP 進度看</button></div>'
+        +(rows.length?zoneHtml(E.proj,E.zone,o,rows,true):'<div class="egsp-empty">長榮的檔案裡目前沒有這個工程區。</div>');
+      E.at=Date.now();
+    }catch(e){if(seq===E.seq){E.at=0;box.innerHTML='<div class="egsp-empty">載入失敗：'+h(e.message)+' <button type="button" class="egsp-file" onclick="egspEmbed()">再試一次</button></div>';}}
+  };
+  window.egspEmbedGo=function(){egspOpen(E.proj,E.zone);};
 
   // ── 同步到 BOM 構件總表:加工機→component_ext.extra.加工機;日期→進料(material_receipts)──
   function bomBar(proj,zone,parts){
@@ -23835,6 +23883,9 @@ async function showZoneDetail(id) {
   document.getElementById('zone-back-btn').onclick=()=>showProjectDetail(currentProjectId);
   zdMatZoneOpened(p?.proj_num||'', z.zone_code||'');
   zdCpZoneOpened(id, p?.proj_num||'', z.zone_code||'');
+  const canEgsp = pagePerm('egsp') !== 'hide'; document.getElementById('zd-tab-egsp').hidden = !canEgsp;
+  if (!canEgsp && zdTab === 'egsp') zdTabSet('comp');
+  egspEmbed(p?.proj_num||'', z.zone_code||'', p?.status||'', z.status||'');
   await loadComponents(id);
   zdTabCounts();
 }
@@ -23847,9 +23898,10 @@ let zdTab = 'comp';
 function zdTabSet(t) {
   zdTab = t;
   document.querySelectorAll('#zd-tabs .ma-tab').forEach(b => b.classList.toggle('active', b.dataset.zdTab === t));
-  ['comp', 'mat', 'beam', 'cp'].forEach(k => { const p = document.getElementById('zd-pane-' + k); if (p) p.classList.toggle('active', k === t); });
+  ['comp', 'mat', 'beam', 'cp', 'egsp'].forEach(k => { const p = document.getElementById('zd-pane-' + k); if (p) p.classList.toggle('active', k === t); });
   if (t === 'mat') zdMatEnsure();
   if (t === 'cp') zdCpShow();
+  if (t === 'egsp') egspEmbed();
   // 隱藏時量不到欄寬/固定欄位置:切回來重算一次
   const host = document.getElementById(t === 'beam' ? 'zone-beam' : t === 'comp' ? 'zone-components' : '');
   const tb = host && host.querySelector('.layout-table');
@@ -68493,7 +68545,8 @@ async function ldDashPlan(){
 // 第一個有內容的格當卡片標題;長文字整列寬;空白格不顯示;合併很多欄的列(分組/小計)整條顯示。
 // 不想被轉的表格加 class="mc-off";某一格固定整列寬加 class="mc-wide mc-wide-fixed"。
 (function(){
-  const MCARD_PAGES=['output','dxf','beveljig','payroll','leave','pricing','audit','emp','payrollcfg','egsp'];
+  const MCARD_PAGES=['output','dxf','beveljig','payroll','leave','pricing','audit','emp','payrollcfg','egsp','zd-pane-egsp'];
+  const mcPage=k=>document.getElementById('page-'+k)||document.getElementById(k);
   const MQ=window.matchMedia('(max-width:768px),(pointer:coarse) and (max-width:1100px)');
   const MIN_COLS=4;
   // 「重點卡片」規格:依表頭名稱指定每一欄的角色,讓卡片有主次(預設小卡,compact:0 改一般卡)——
@@ -68625,14 +68678,14 @@ async function ldDashPlan(){
     // 說明文字:電腦版照舊展開,手機版先收起來(點「計算規則與說明」再看)
     if(MQ.matches) document.querySelectorAll('details.mc-notes').forEach(d=>d.removeAttribute('open'));
     MCARD_PAGES.forEach(k=>{
-      const page=document.getElementById('page-'+k); if(!page) return;
+      const page=mcPage(k); if(!page) return;
       new MutationObserver(()=>{ if(!busy) queue(page); }).observe(page,{childList:true,subtree:true});
       queue(page);
     });
     const onMq=()=>window.mcRescan();
     MQ.addEventListener?MQ.addEventListener('change',onMq):MQ.addListener(onMq);
   }
-  window.mcRescan=()=>MCARD_PAGES.forEach(k=>queue(document.getElementById('page-'+k)));
+  window.mcRescan=()=>MCARD_PAGES.forEach(k=>queue(mcPage(k)));
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();
 </script>
