@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.29.2"/>
+<meta name="sc-version" content="2026.12.30.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -23934,7 +23934,7 @@ function zdCpDocText(r) {
     if (d.state === 'ok') t.push(d.file_name + (d.pages ? '，' + d.pages + ' 頁' : ''));
     else t.push(d.state === 'missing' ? '長榮資料夾找不到這份檔案' : '這次沒抓到檔案');
     if (!r.sub && d.read_state === 'blank') t.push('單子上的 C 編號看起來沒填');
-    if (d.read_state === 'unsure') t.push('第 1 頁的編號讀不清楚，請打開檔案看');
+    if (d.read_state === 'unsure') t.push(d.cp_no && zdCpUp(d.cp_no)[4] === 'C' ? '上面的製造圖編號讀不清楚' : '第 1 頁有寫 C 料單編號，但電腦讀不清楚，請打開檔案看');
     if (d.note) t.push(d.note);
   }
   return t.join('；');
@@ -23948,9 +23948,9 @@ function zdCpRender() {
   if (c.share && c.base && c.base.files_at) h += '<div class="zdcp-bar zdcp-path"><span>檔案放在共用資料夾</span><code>' + esc(c.share) + '</code><button type="button" class="btn btn-sm" onclick="zdCpCopy(this)">複製路徑</button></div>';
   if (!c.base) h += '<div class="zdcp-warn">這一區還沒去長榮找過，所以還不能比對。' + (c.allowed ? '按「去長榮找這一區的 CP」就會開始。' : '') + '下面先列出已經登記收到的。</div>';
   else {
-    const unsure = rows.filter(r => r.doc && r.doc.read_state === 'unsure').map(r => r.no);
+    const unsure = rows.filter(r => !r.sub && r.doc && r.doc.read_state === 'unsure').map(r => r.no);
     if (!c.base.files_at) h += '<div class="zdcp-warn">目前只有圖號表上的編號，單子裡的 C 料單還沒找，所以可能不只這些。</div>';
-    if (unsure.length) h += '<div class="zdcp-warn">' + esc(unsure.join('、')) + ' 第 1 頁的編號讀不清楚，可能還有 C 料單沒列出來，請打開檔案確認。</div>';
+    if (unsure.length) h += '<div class="zdcp-warn">' + esc(unsure.join('、')) + ' 第 1 頁的 C 料單編號讀不清楚，可能還有 C 料單沒列出來，請打開檔案確認，再看有沒有在「只有我登記的」裡面。</div>';
     h += '<div class="zdcp-h">長榮發的<small>' + rows.length + ' 份，已收到 ' + cnt('got') + (cnt('miss') ? '，少收到 ' + cnt('miss') : '') + (cnt('other') ? '，登記在別區 ' + cnt('other') : '') + '　圖號表 ' + esc(zdCpWhen(c.base.checked_at)) + ' 讀的</small></div>';
     // 少收到的那一組(發圖單＋它的 C 料單)排前面,組內不拆開
     const groups = []; rows.forEach(r => { if (!r.sub || !groups.length) groups.push([]); groups[groups.length - 1].push(r); });
@@ -23958,12 +23958,12 @@ function zdCpRender() {
     h += '<div class="zdcp-list">' + groups.flat().map(r => '<div class="zdcp-row' + (r.sub ? ' sub' : '') + (r.st === 'miss' ? ' miss' : '') + '"><span class="no">' + esc(r.no) + '</span><span class="st ' + r.st + '">' + ZDCP_ST[r.st] + '</span><span class="dt">'
       + esc(r.st === 'got' ? zdCpMineText(r.got) : r.st === 'other' ? '登記在 ' + [...new Set(r.others.flatMap(x => x.zones))].join('、') : '') + '</span><span class="ex">' + esc(zdCpDocText(r)) + '</span></div>').join('') + '</div>';
   }
-  const mineRow = r => '<div class="zdcp-row"><span class="no">' + esc(r.no) + '</span><span class="st mine">只有我登記</span><span class="dt">' + esc(zdCpMineText(r.got)) + '</span><span class="ex"></span></div>';
+  const mineRow = r => '<div class="zdcp-row"><span class="no">' + esc(r.no) + '</span><span class="st mine">只有我登記</span><span class="dt">' + esc(zdCpMineText(r.got)) + '</span><span class="ex">' + (c.docs.get(r.no) ? esc(zdCpDocText({ doc: c.docs.get(r.no), sub: false, no: r.no })) : '') + '</span></div>';
   const own = extra.filter(r => !r.common), common = extra.filter(r => r.common);
   if (own.length) h += '<div class="zdcp-h">只有我登記的<small>' + own.length + ' 份，這一區的圖號表沒有，不一定是錯</small></div><div class="zdcp-list">' + own.map(mineRow).join('') + '</div>';
   if (common.length) h += '<details class="zdcp-more"><summary>通圖、很多工程區共用的 ' + common.length + ' 份</summary><div class="zdcp-list">' + common.map(mineRow).join('') + '</div></details>';
   h += '<div class="zd-mat-foot"><details class="zd-rules"><summary>說明</summary>'
-    + '<br>・「長榮發的」：圖號表上這一區用到的 A15（初版）、A16（修正），加上這些單子第 1 頁寫的 C 料單。<br>・「已收到」看的是 CP 收圖登記，這裡不用再輸入；轉包的登記不算。<br>・一次找一個工程區，會用到虛擬機；長榮同步正在跑時會排隊。<br>・圖號表和 PDF 在長榮那邊沒更新的，就用上次抓的，不重抓；檔案多時約 11 分鐘會先存好，再按一次接著抓。<br>・同一份發圖單很多區共用時，系統有的、還沒完成的工程區各放一份檔案；系統沒有的工程區不建。<br>・檔案依 A15、A16 分資料夾，C 料單跟著放。<br>・手寫的編號電腦可能讀錯，讀不清楚會標出來。</details></div>';
+    + '<br>・「長榮發的」：圖號表上這一區用到的 A15（初版）、A16（修正），加上這些單子第 1 頁寫的 C 料單。<br>・「已收到」看的是 CP 收圖登記，這裡不用再輸入；轉包的登記不算。<br>・一次找一個工程區，會用到虛擬機；長榮同步正在跑時會排隊。<br>・圖號表和 PDF 在長榮那邊沒更新的，就用上次抓的，不重抓；檔案多時約 11 分鐘會先存好，再按一次接著抓。<br>・同一份發圖單很多區共用時，系統有的、還沒完成的工程區各放一份檔案；系統沒有的工程區不建。<br>・檔案依 A15、A16 分資料夾，C 料單跟著放。<br>・C 料單編號如果是手寫的，電腦認不出來：格子裡有寫字會標「讀不清楚」，空白或劃掉才算「沒填」。讀不清楚的，會拿你登記在這一區的 C 料單去找檔案，上面寫的製造圖編號對得上就自動接起來；對不上的要自己打開檔案看。</details></div>';
   box.innerHTML = h;
 }
 function zdCpBtnHtml() {

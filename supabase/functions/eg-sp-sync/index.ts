@@ -11,7 +11,7 @@
 //  ・POST {action:'finish', id, ok, message} → 回報那一筆的結果
 //  ・POST {action:'sheets', full, projects, missing, sheets:[{proj,zone,file,labels}]} → 圖面快搜的圖號表:沒有的補上;
 //      已有而內容不同的不直接換,另存 ds_sheet_new_<zoneId>,由使用者在圖面快搜決定
-//  ・POST {action:'cp_plan', proj, zone} → 這個工程在 BOM 的工程區,和已經找過的 CP 檔案
+//  ・POST {action:'cp_plan', proj, zone} → 這個工程在 BOM 的工程區、已經找過的 CP 檔案,和登記在這一區的 C 料單
 //  ・POST {action:'cp_save', proj, zone, file, zones:[{zone,issues}], docs:[…]} → 構件總表「CP 比對」的長榮那一邊
 //  ・POST {action:'file_urls', kinds:['parts','shiwen','boan','order']} → 原始 Excel 的覆蓋上傳網址
 // 部署:supabase functions deploy eg-sp-sync --project-ref eblatxdgcxyjvrpixbnr --no-verify-jwt --use-api
@@ -125,10 +125,15 @@ async function cpZones(proj: string) {
     active: !['已完成', '轉包', '異常'].includes(cpText(z.status, 20)) && !['已完成', '轉包', '異常'].includes(cpText(z.projects?.status, 20)),
   })).filter((z) => z.zone);
 }
-async function cpPlan(proj: string) {
-  const [zs, docs] = await Promise.all([cpZones(proj), rest('/rest/v1/eg_cp_docs?select=cp_no,state,file_name,file_size,file_ticks,pages,refs,read_state,note&limit=5000&proj=eq.' + encodeURIComponent(proj))]);
+async function cpPlan(proj: string, zone: string) {
+  const [zs, rec, docs] = await Promise.all([cpZones(proj), rest('/rest/v1/cp_receipts?select=cp_no,zone_scope,zone_text,is_subcontract&cp_no=ilike.A1*C*&order=id.desc&limit=2000&project_no=eq.' + encodeURIComponent(proj)), rest('/rest/v1/eg_cp_docs?select=cp_no,state,file_name,file_size,file_ticks,pages,refs,read_state,note&limit=5000&proj=eq.' + encodeURIComponent(proj))]);
   if (!docs.ok) throw new Error('讀 CP 紀錄失敗(' + docs.status + ')');
-  return { zones: zs, docs: docs.data };
+  if (!rec.ok || !Array.isArray(rec.data)) throw new Error('讀 CP 收圖登記失敗(' + rec.status + ')');
+  // 登記在這一區的 C 料單(全區、轉包的不算):單子上手寫的編號認不出來時,exe 拿這些去對;只登記這一區的排前面
+  const mine = (rec.data as Record<string, unknown>[]).filter((r) => r.zone_scope !== 'all' && r.is_subcontract !== true)
+    .map((r) => ({ no: cpText(r.cp_no, 12).toUpperCase(), zones: cpText(r.zone_text, 2000).toUpperCase().split(/[、,，.。/／;；+＋&＆\s]+/).filter(Boolean) }))
+    .filter((r) => CP_NO.test(r.no) && r.no[4] === 'C' && r.zones.length < 8 && r.zones.includes(zone)).sort((a, b) => a.zones.length - b.zones.length);
+  return { zones: zs, docs: docs.data, mine: [...new Set(mine.map((r) => r.no))].slice(0, 50) };
 }
 async function cpSave(body: Record<string, unknown>) {
   const proj = cpText(body.proj, 20).toUpperCase(), zone = cpText(body.zone, 40).toUpperCase(), at = new Date().toISOString();
@@ -193,7 +198,7 @@ Deno.serve(async (req) => {
 
     if (action === 'sheets') return json({ ok: true, ...await saveSheets(body) });
 
-    if (action === 'cp_plan') return json({ ok: true, ...await cpPlan(cpText(body.proj, 20).toUpperCase()) });
+    if (action === 'cp_plan') return json({ ok: true, ...await cpPlan(cpText(body.proj, 20).toUpperCase(), cpText(body.zone, 40).toUpperCase()) });
     if (action === 'cp_save') return json({ ok: true, ...await cpSave(body) });
 
     if (action === 'poll') {
