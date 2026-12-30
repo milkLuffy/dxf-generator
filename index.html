@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.30.3"/>
+<meta name="sc-version" content="2026.12.30.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2208,6 +2208,12 @@ body.lc-dragging *{cursor:grabbing!important}
 .dedup-line.del .dedup-desc{color:var(--text2)}
 .dedup-desc b{color:var(--text)}
 .page-title#zone-detail-title{display:flex;align-items:center}
+.stud-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px}
+.stud-tag{font-family:var(--sans);font-size:13px;line-height:1.5;font-weight:400;letter-spacing:0;color:var(--text2);padding:2px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);min-width:0}
+.stud-tag[hidden]{display:none}
+.stud-tag b{font-weight:700;color:var(--text)}
+.stud-tag small{font-size:12px;color:var(--text3)}
+#zone-detail-title .stud-tag{margin:0 14px}
 .zone-build-date{margin-left:auto;font-family:var(--mono);font-size:13px;color:var(--text3);font-weight:400}
 /* 工程區詳細頁:標題下方四格總支數(進料/上線/完成/BOM),非本公司製作不計 */
 .zone-qty-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -2225,6 +2231,7 @@ body.lc-dragging *{cursor:grabbing!important}
   .page-title#zone-detail-title{flex-wrap:wrap;row-gap:8px;column-gap:8px}
   #zone-detail-title>span:first-child{flex:1 1 100%;min-width:0;word-break:break-word}
   #zone-detail-title .status-badge{margin-left:0!important;white-space:nowrap;flex:none}
+  #zone-detail-title .stud-tag{margin:0}
   #zone-detail-title .zone-build-date{white-space:nowrap;letter-spacing:0;font-size:12px}
   .zone-qty-sum{gap:5px;margin-top:8px}
   .zqs-c{padding:4px 6px 5px}
@@ -4976,7 +4983,7 @@ window.normalizeFullWidth=function(value){
       <div class="back-btn" onclick="navTo('bom')">← 返回工程列表</div>
       <div class="page-header">
         <div>
-          <div class="page-title" id="detail-title" style="margin-bottom:4px">—</div>
+          <div class="stud-row"><div class="page-title" id="detail-title" style="margin-bottom:4px">—</div><span class="stud-tag" id="detail-stud" hidden></span></div>
           <div id="detail-subtitle" style="font-family:var(--mono);font-size:12px;color:var(--text3)"></div>
         </div>
         <div style="display:flex;gap:8px;align-items:center">
@@ -23274,6 +23281,7 @@ async function showProjectDetail(id) {
   currentProjectId=id;
   setView({page:'bom', proj:id});   // 記住停在此工程詳細頁
   document.getElementById('detail-title').textContent=`${p.proj_num}`;
+  studShow('detail-stud', p.proj_num||'', '');
   document.getElementById('detail-subtitle').textContent=`${p.proj_name} · ${p.client||''} · ${p.status}`;
   document.querySelectorAll('.page').forEach(pg=>pg.classList.remove('active'));
   document.getElementById('page-project-detail').classList.add('active');
@@ -23860,6 +23868,57 @@ async function deleteZone(id) {
   await loadZones(currentProjectId);
 }
 
+// ══ 剪力釘廠牌:標在工程、工程區標題旁 ══
+// 來源是成品材領料單明細的規格尾巴(D19X100 (NON-THRU DECK)-聚亨),不另外存;每個工程的廠牌不一樣。
+let studCache = { proj: '', at: 0, p: null };
+function studLoad(proj) {
+  const base = prodProductProjBase(proj);
+  if (studCache.proj === base && Date.now() - studCache.at < 60000) return studCache.p;
+  const p = sbFetchAll('/rest/v1/product_material?select=id,proj_no,reason,remark&proj_no=like.' + encodeURIComponent(base + '*') + '&order=id').then(r => {
+    if (!r.ok || r.partial || !Array.isArray(r.data)) throw new Error('load');
+    const list = [];   // 一筆明細一列;舊領料單沒有明細,只記得「有領過」
+    r.data.filter(x => prodProductProjBase(x.proj_no) === base).forEach(x => {
+      const m = pmMeta(x.remark), ds = m && Array.isArray(m.details) ? m.details : null;
+      if (!ds) { if (/剪力釘/.test(x.reason || '')) list.push({ row: x, old: true }); return; }
+      ds.filter(d => /剪力釘/.test(d.item || '')).forEach(d => {
+        const sp = String(d.spec || '').trim(), b = sp.match(/[-－]\s*([^\x00-\x7F－][^-－]*)$/), k = pmChkSpecKey(sp).match(/^D\d+X\d+/);
+        list.push({ row: x, zone: pmChkUp(d.area), spec: k ? k[0] : sp, brand: b ? b[1].trim() : '', qty: Number(d.qty) || 0 });
+      });
+    });
+    return list;
+  });
+  studCache = { proj: base, at: Date.now(), p };
+  p.catch(() => { if (studCache.p === p) studCache.at = 0; });
+  return p;
+}
+// 用量最多的廠牌排前面只寫名稱;其他廠牌寫出是哪一區、哪個規格
+function studBrandsHtml(list, zone) {
+  const m = new Map(), uniq = a => [...new Set(a.filter(Boolean))];
+  list.filter(x => x.brand).forEach(x => { if (!m.has(x.brand)) m.set(x.brand, []); m.get(x.brand).push(x); });
+  const sum = a => a.reduce((n, x) => n + x.qty, 0), names = [...m].sort((a, b) => sum(b[1]) - sum(a[1]));
+  if (!names.length) return '';
+  const where = a => { const w = uniq(a.map(x => ((zone ? '' : x.zone + ' ') + x.spec).trim())); return w.slice(0, 3).join('、') + (w.length > 3 ? ' 等 ' + w.length + ' 項' : ''); };
+  const none = list.filter(x => !x.old && !x.brand);
+  return names.map(([b, a], i) => '<b>' + esc(b) + '</b>' + (i ? '<small>（' + esc(where(a)) + '）</small>' : '')).join('、')
+    + (none.length ? '<small>，' + esc(where(none)) + ' 沒寫廠牌</small>' : '');
+}
+function studHtml(list, zone) {
+  const z = pmChkUp(zone), mine = z ? list.filter(x => x.old ? pmZoneMatch(x.row, zone) : x.zone ? x.zone === z : pmZoneMatch(x.row, zone)) : list;
+  const own = studBrandsHtml(mine, z); if (own) return own;
+  const why = mine.some(x => !x.old) ? '領料單沒寫廠牌' : mine.length ? '舊領料單沒有廠牌' : z ? '這區尚未領料' : '尚未領料';
+  const all = z ? studBrandsHtml(list, '') : '';
+  return all ? all + '<small>（同工程，' + why + '）</small>' : '<small>' + (z && !list.length ? '尚未領料' : why) + '</small>';
+}
+async function studShow(id, proj, zone) {
+  const el = document.getElementById(id); if (!el) return;
+  const key = proj + '|' + zone; el.dataset.key = key; el.hidden = true; el.innerHTML = '';
+  if (!prodProductProjBase(proj) || !zdMatChkAllowed()) return;   // 領料資料跟「線上進度」同一個權限
+  let h;
+  try { h = studHtml(await studLoad(proj), zone); } catch (e) { h = '<small>廠牌沒讀到</small>'; }
+  if (!el.isConnected || el.dataset.key !== key) return;   // 已經切到別區
+  el.innerHTML = '剪力釘 ' + h; el.hidden = false;
+}
+
 let currentZone = null, zoneComponents = [];
 async function showZoneDetail(id) {
   const z=allZones.find(x=>x.id===id);
@@ -23872,6 +23931,7 @@ async function showZoneDetail(id) {
   const procPart = z.proc_code ? (' / ' + z.proc_code) : '';
   titleEl.innerHTML = `<span>${p?.proj_num||''} / ${z.zone_code}${subPart}${procPart}</span>` + zoneLenFbBadge(z.zone_code) +
     `<span class="status-badge ${z.status}" style="margin-left:14px;vertical-align:middle">${z.status}</span>` +
+    `<span class="stud-tag" id="zd-stud" hidden></span>` +
     `<span class="zone-build-date">建立日期：${new Date(z.created_at).toLocaleDateString('zh-TW')}</span>`;
   document.getElementById('zone-detail-grid').innerHTML = '';
   document.getElementById('zone-qty-sum').innerHTML = '';
@@ -23882,6 +23942,7 @@ async function showZoneDetail(id) {
   document.querySelectorAll('.page').forEach(pg=>pg.classList.remove('active'));
   document.getElementById('page-zone-detail').classList.add('active');
   document.getElementById('zone-back-btn').onclick=()=>showProjectDetail(currentProjectId);
+  studShow('zd-stud', p?.proj_num||'', z.zone_code||'');
   zdMatZoneOpened(p?.proj_num||'', z.zone_code||'');
   zdCpZoneOpened(id, p?.proj_num||'', z.zone_code||'');
   const canEgsp = pagePerm('egsp') !== 'hide'; document.getElementById('zd-tab-egsp').hidden = !canEgsp;
@@ -24254,7 +24315,7 @@ function zdMatRender() {
   const a = zdMat.analysis, d = String(a.created_at || '').slice(0, 10).replace(/-/g, '/');
   const chkNote = !zdMatChkAllowed() ? '領料核對需要「線上進度」頁的檢視權限' : !c ? '領料核對資料載入中…' : '領料單 ' + c.notices + ' 張' + (c.zState === 'sub' ? '・成品材轉包' : '');
   html += '<div class="zd-mat-foot">多階 #' + esc(a.id) + ' · ' + esc(d) + (a.created_by_name ? ' · ' + esc(a.created_by_name) : '') + ' · ' + esc(chkNote) + ' · ' + maLink + '開啟多階分析</a>' +
-    ' · <details class="zd-rules"><summary>比對規則</summary>已領／差額只有成品材有(成品材領料單);角鐵、槽鐵只列多階數量。應領=這一區最新一版多階的成品材,已排除工地用 E、業主供料、灌漿管、BOX 一次加工;規格比對忽略空白、「-」與廠商尾巴;瓷罩依附瓷罩剪力釘的直徑計算。代用規格對全部工程區生效,「這區不用補」只算這一區。</details></div>';
+    ' · <details class="zd-rules"><summary>比對規則</summary>已領／差額只有成品材有(成品材領料單);角鐵、槽鐵只列多階數量。應領=這一區最新一版多階的成品材,已排除工地用 E、業主供料、灌漿管、BOX 一次加工;規格比對忽略空白、「-」與廠商尾巴;瓷罩依附瓷罩剪力釘的直徑計算。代用規格對全部工程區生效,「這區不用補」只算這一區。標題旁的剪力釘廠牌取自成品材領料單的規格尾巴；這一區還沒領時，顯示同工程其他區用的廠牌。</details></div>';
   box.innerHTML = html;
 }
 const zdNum = n => (typeof pmChkQty === 'function' ? pmChkQty(n) : String(n));
