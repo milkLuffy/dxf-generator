@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.30.6"/>
+<meta name="sc-version" content="2026.12.31.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -1767,6 +1767,10 @@ html.dtv-open,html.dtv-open body{overflow:hidden}
 /* 取消構件:整列刪除線、變淡,不列入合計 */
 #zone-components .layout-table tr.comp-cancel td,#zone-components .layout-table tr.comp-cancel td input{text-decoration:line-through;color:var(--text3)!important}
 #zone-components .layout-table tr.comp-cancel td:not(.chk-col){opacity:.75}
+/* 構件編號:圖面快搜有圖的才加底線、可點開 */
+.comp-pn.has-dwg{cursor:pointer;color:var(--accent2);text-decoration:underline;text-underline-offset:3px;touch-action:manipulation}
+.comp-pn.has-dwg:hover{text-decoration-thickness:2px}
+@media(pointer:coarse){.comp-pn.has-dwg{display:inline-block;padding:6px 4px;margin:-6px -4px}}
 .comp-cancel-tag{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:var(--danger);color:#fff;font-size:10px;line-height:16px;text-decoration:none;vertical-align:1px}
 .btn-cancel-on{background:var(--danger);border-color:var(--danger);color:#fff}
 .zbc-list{max-height:46vh;overflow:auto;border:1px solid var(--border);border-radius:8px;margin:10px 0}
@@ -6099,6 +6103,7 @@ window.normalizeFullWidth=function(value){
             <br>系統只比對<b>頁數和順序</b>，不會讀圖上的圖號，上傳前還是要預覽確認。</li>
           <li><b>自動壓縮：</b>上傳的彩色掃描圖超過 300 dpi 時，會先在電腦上自動壓到 300 dpi 再上傳（檔案約剩四到六成，字和尺寸仍清楚）；本來就小的檔案、黑白掃描和電腦直接轉出的 PDF 不會動。單頁更新用 PDF 換頁也一樣。以前上傳的圖面不會改。</li>
           <li><b>容量條：</b>顯示整個系統的雲端檔案空間（圖面、手機預覽圖、驗貨報告都算）。快滿時會變色，請先刪掉用不到的圖面。</li>
+          <li><b>從 BOM 構件總表開圖：</b>工程區上傳圖面後，構件總表裡有圖的構件編號會加底線，點一下就開啟圖面。</li>
           <li><b>手機看圖：</b>手機看的是預覽圖（不是原始 PDF，才不會當機）。電腦上傳完、或任何人用電腦登入系統時會在背景自動產生（中斷了下次會從停下的那頁接著做）；還沒產生的頁手機會提示「還在產生中」。可兩指縮放、點兩下放大，直向橫向都能看。</li>
           <li><b>原始畫質、列印、合併多張：</b>請用電腦。</li>
         </ul>
@@ -24604,6 +24609,7 @@ async function loadComponents(zoneId) {
     }
   }
   renderCompTable();
+  compDwgLoad(zoneId);   // 背景讀,不 await:構件編號點開圖面
   await applyCurrentZoneStatus();   // 即時計算工程區/工程狀態 (未開始/進行中/已完成)
   // beam table
   await loadBeam(zoneId);
@@ -25238,7 +25244,7 @@ function renderCompTable() {
       else html += '<td class="chk-col"><input type="checkbox" class="nonco-chk" data-part="'+dp+'" onchange="toggleExcludePart(this.dataset.part, this.checked)"></td>';
     }
     vcols.forEach(col => {
-      if (!col.ext) { html += '<td'+(col.key==='part_no'?' class="partno"':'')+'>'+(r[col.key]||'')+(col.key==='part_no'&&isCancel?'<span class="comp-cancel-tag">取消</span>':'')+'</td>'; return; }
+      if (!col.ext) { html += '<td'+(col.key==='part_no'?' class="partno"':'')+'>'+(col.key==='part_no'?compPnHtml(r):(r[col.key]||''))+(col.key==='part_no'&&isCancel?'<span class="comp-cancel-tag">取消</span>':'')+'</td>'; return; }
       const c = col.label;
       if (c === '進料' && compIsBox(r)) {
         html += '<td><span style="color:var(--text3)" title="BOX 不登記進料(統計當作已進料)">—</span></td>';
@@ -25318,7 +25324,51 @@ function renderCompTable() {
   if (ct) { tblInitSelection(ct); zoneTblFit(ct); zoneCompZoomApply(); }
   // 底部「非本公司製作構件」表
   renderExcludedTable(excluded);
+  compDwgPaint();
 }
+
+// ── 構件編號點開圖面 ──
+// 用 BOM 圖號對圖面快搜的頁碼標記;有圖的編號加底線可點,沒圖的維持一般文字。
+// 對應資料在表格畫好後才背景讀,讀到只改編號的樣式、不重畫表格(不會打斷正在輸入的格子)。
+let compDwg = { zoneId: null, pages: new Map(), removed: new Set(), files: [] };
+function compPnHtml(r) {
+  return '<span class="comp-pn" data-dk="' + dsNorm(r.drawing_no) + '">' + dsEsc(r.part_no || '') + '</span>';
+}
+async function compDwgLoad(zoneId) {
+  if (String(compDwg.zoneId) !== String(zoneId)) compDwg = { zoneId, pages: new Map(), removed: new Set(), files: [] };
+  if (pagePerm('drawingsearch') === 'hide') return;   // 沒有圖面快搜權限的帳號不給連結
+  try {
+    const [pr, fr] = await Promise.all([
+      sbFetchAll('/rest/v1/drawing_page_drawings?select=file_id,drawing_no,page_no&zone_id=eq.' + encodeURIComponent(zoneId)),
+      sbFetch('/rest/v1/drawing_files?select=*&zone_id=eq.' + encodeURIComponent(zoneId) + '&order=created_at.desc')
+    ]);
+    if (String(currentZoneId) !== String(zoneId)) return;   // 等待中已換到別區
+    if (!pr.ok || pr.partial || !fr.ok || !Array.isArray(fr.data)) throw new Error('讀取圖面索引失敗');
+    const m = dsPagesByDrawing(pr.data, fr.data);
+    compDwg = { zoneId, pages: m.pagesByDrawing, removed: m.removedKeys, files: fr.data };
+    compDwgPaint();
+  } catch (e) { console.warn('構件總表:圖面對應讀取失敗', e); }
+}
+function compDwgPaint() {
+  const off = zoneExcludeMode || zoneMatMode || zoneCancelMode || String(compDwg.zoneId) !== String(currentZoneId);   // 勾選模式中先停用,避免誤點
+  document.querySelectorAll('#zone-components .comp-pn, #zone-excluded .comp-pn').forEach(el => {
+    const list = off ? null : compDwg.pages.get(el.dataset.dk);
+    el.classList.toggle('has-dwg', !!list);
+    const tip = list ? '點一下開啟圖面' + (list.length > 1 ? '（' + list.length + ' 張）' : '') : (!off && compDwg.removed.has(el.dataset.dk) ? '已出貨滿 14 天，圖面已移除' : '');
+    if (tip) el.title = tip; else el.removeAttribute('title');
+  });
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest && e.target.closest('.comp-pn.has-dwg');
+  if (!el || e.shiftKey || e.ctrlKey || e.metaKey || String(window.getSelection() || '')) return;   // 選取文字、Shift／Ctrl 選格:不開圖
+  const list = compDwg.pages.get(el.dataset.dk);
+  if (!list || !list.length) return;
+  if (dsOpenBusy || dsPrintBusy) { showToast('上一張圖面還在準備中，請稍候'); return; }
+  const part = el.textContent.trim() || '圖面';
+  const proj = allBOM.find(x => x.id === currentProjectId), zone = allZones.find(x => x.id === currentZoneId);
+  const base = [proj && proj.proj_num, zone && zone.zone_code, part].filter(Boolean).join('-').replace(/[\\/:*?"<>|]/g, '');
+  dsOpenPages(list.map(p => ({ file_id: p.file_id, page_no: Math.max(1, Number(p.page_no) || 1), part_no: part, drawing_no: p.drawing_no || '' })), part, { files: compDwg.files, baseName: base });
+});
 
 // 底部「非本公司製作構件（不列入統計）」表
 function renderExcludedTable(excluded) {
@@ -25336,7 +25386,7 @@ function renderExcludedTable(excluded) {
     '<th>共通編號</th><th>規格</th><th>數量</th><th>總重</th><th>圖號</th></tr></thead><tbody>';
   excluded.forEach(r=>{
     h+='<tr><td class="chk-col"><input type="checkbox" class="nonco-chk" checked title="取消勾選,移回統計" data-part="'+String(r.part_no||'').replace(/"/g,'&quot;')+'" onchange="toggleExcludePart(this.dataset.part, this.checked)"></td>';
-    h+='<td>'+(r.seq||'')+'</td><td class="partno">'+(r.part_no||'')+'</td><td>'+(r.common_no||'')+'</td>'+
+    h+='<td>'+(r.seq||'')+'</td><td class="partno">'+compPnHtml(r)+'</td><td>'+(r.common_no||'')+'</td>'+
        '<td>'+(r.spec||'')+'</td><td>'+(r.qty||'')+'</td><td>'+(r.net_weight||'')+'</td><td>'+(r.drawing_no||'')+'</td></tr>';
   });
   h+='<tr class="total-row"><td colspan="5">合計（不列入統計）</td><td>'+tq+'</td>'+
@@ -36381,6 +36431,25 @@ function inspAttachSummary() {
   if (!s.pages) return '　⚠ 附圖沒有產生：勾選構件都找不到已標記的圖面（請先到「圖面快搜」上傳並標記圖號頁碼）';
   return '　＋ 附圖 ' + s.pages + ' 頁（' + s.fileName + '）' + miss;
 }
+// 圖面快搜的頁碼標記整理成「圖號 → 頁」(報驗附圖、BOM 構件總表點編號開圖共用)。files 要新→舊排序
+// 同一圖號若有多份上傳(改版重傳),只用最新上傳那份 PDF 的頁;出貨滿 14 天已移除的頁只剩說明,不算,記在 removedKeys
+function dsPagesByDrawing(pageRows, files) {
+  const fileRank = new Map(files.map((f, i) => [f.id, i]));
+  const pagesByDrawing = new Map(), removedKeys = new Set();
+  (pageRows || []).forEach(p => {
+    if (!fileRank.has(p.file_id)) return;
+    const k = dsNorm(p.drawing_no);
+    if (!k) return;
+    if (dsIsRemoved(files[fileRank.get(p.file_id)], p.page_no)) { removedKeys.add(k); return; }
+    if (!pagesByDrawing.has(k)) pagesByDrawing.set(k, []);
+    pagesByDrawing.get(k).push(p);
+  });
+  pagesByDrawing.forEach((list, k) => {
+    const newest = Math.min(...list.map(p => fileRank.get(p.file_id)));
+    pagesByDrawing.set(k, list.filter(p => fileRank.get(p.file_id) === newest).sort((a, b) => a.page_no - b.page_no));
+  });
+  return { pagesByDrawing, removedKeys };
+}
 // 依構件圖號找圖面快搜的頁並合併;回傳 {rows, missing, bytes}
 async function inspMergeDrawingAttachment(checked, zoneId, title) {
   setInspStatus('📎 附圖：查詢圖面快搜索引…', true);
@@ -36390,31 +36459,18 @@ async function inspMergeDrawingAttachment(checked, zoneId, title) {
   ]);
   if (!pageResult.ok || !fileResult.ok) throw new Error('讀取圖面快搜索引失敗（HTTP ' + (pageResult.ok ? fileResult.status : pageResult.status) + '）');
   const files = Array.isArray(fileResult.data) ? fileResult.data : [];
-  // 同一圖號若有多份上傳(改版重傳),只用最新上傳那份 PDF 的頁
-  const fileRank = new Map(files.map((f, i) => [f.id, i]));
-  const pagesByDrawing = new Map(), removedKeys = new Set();
-  (pageResult.data || []).forEach(p => {
-    if (!fileRank.has(p.file_id)) return;
-    const k = dsNorm(p.drawing_no);
-    if (!k) return;
-    if (dsIsRemoved(files[fileRank.get(p.file_id)], p.page_no)) { removedKeys.add(k); return; }   // 出貨滿 14 天已移除的頁只剩說明,不附
-    if (!pagesByDrawing.has(k)) pagesByDrawing.set(k, []);
-    pagesByDrawing.get(k).push(p);
-  });
+  const { pagesByDrawing, removedKeys } = dsPagesByDrawing(pageResult.data, files);
   const rows = [], missing = [], seen = new Set();
   checked.forEach(c => {
     const k = dsNorm(c && c.drawing_no);
     const list = k ? pagesByDrawing.get(k) : null;
     if (!list || !list.length) { if (c && c.part_no) missing.push(c.part_no + (removedKeys.has(k) ? '（已出貨，圖面已移除）' : c.drawing_no ? '（圖號 ' + c.drawing_no + '）' : '（BOM 沒填圖號）')); return; }
-    const newest = Math.min(...list.map(p => fileRank.get(p.file_id)));
-    list.filter(p => fileRank.get(p.file_id) === newest)
-      .sort((a, b) => a.page_no - b.page_no)
-      .forEach(p => {
-        const key = p.file_id + '|' + p.page_no;
-        if (seen.has(key)) return;
-        seen.add(key);
-        rows.push({ part_no: c.part_no, drawing_no: c.drawing_no, file_id: p.file_id, page_no: p.page_no });
-      });
+    list.forEach(p => {
+      const key = p.file_id + '|' + p.page_no;
+      if (seen.has(key)) return;
+      seen.add(key);
+      rows.push({ part_no: c.part_no, drawing_no: c.drawing_no, file_id: p.file_id, page_no: p.page_no });
+    });
   });
   if (!rows.length) return { rows, missing, bytes:null };
   setInspStatus('📎 附圖：下載並合併 ' + rows.length + ' 頁製造圖（原始 PDF 較大時要等一下）…', true);
@@ -62986,7 +63042,8 @@ function dsOpenPdfDirectly(win, url, tabTitle) {
 }
 
 /* 一次開啟：選幾張就合成幾頁的同一份 PDF，只跳一個分頁，用瀏覽器內建檢視器依序翻頁 */
-async function dsOpenPages(rows, titleOverride = '') {
+// opt.files / opt.baseName:從圖面快搜以外的頁面開圖時,自帶圖面檔資料與下載檔名
+async function dsOpenPages(rows, titleOverride = '', opt = {}) {
   if (dsOpenBusy || dsPrintBusy || !rows.length) return;
   const uniqueRows = dsUniqueRows(rows);
   const tabTitle = String(titleOverride || dsRowsTitle(uniqueRows)).trim() || '圖面';
@@ -62995,9 +63052,9 @@ async function dsOpenPages(rows, titleOverride = '') {
     dsOpenBusy = true; dsUpdatePrintControls();
     const loading = dsTouchOverlay(tabTitle);
     try {
-      const images = await dsRowsToImagesLite(uniqueRows, (done, total) => { if (total > 1) loading.say('正在準備圖面 ' + done + ' / ' + total + '…'); });
+      const images = await dsRowsToImagesLite(uniqueRows, (done, total) => { if (total > 1) loading.say('正在準備圖面 ' + done + ' / ' + total + '…'); }, opt.files);
       if (!document.getElementById('ds-touch-view')) { images.forEach(image => { try { URL.revokeObjectURL(image.url); } catch (_) {} }); return; }   // 等待中被關掉
-      loading.show(images, dsFileBaseName(uniqueRows) + '.pdf');
+      loading.show(images, (opt.baseName || dsFileBaseName(uniqueRows)) + '.pdf');
     } catch (error) {
       console.error(error);
       loading.close();
@@ -63019,9 +63076,9 @@ async function dsOpenPages(rows, titleOverride = '') {
       if (total < 2) return;
       say('正在合併圖面 ' + done + ' / ' + total + '…');
       dsSetProgress(5 + Math.round(done / total * 85), '正在合併圖面 ' + done + ' / ' + total + '…');
-    }, tabTitle);
+    }, tabTitle, opt.files || null);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    const fileName = dsFileBaseName(uniqueRows) + '.pdf';
+    const fileName = (opt.baseName || dsFileBaseName(uniqueRows)) + '.pdf';
     // 手機／平板不再耗時轉成頁圖；PDF 合併完成後立即交給瀏覽器原生檢視器。
     if (win && !win.closed && dsTouchTab() && dsOpenPdfDirectly(win, url, tabTitle)) {
       // 直接導向後不可立即 revoke，否則部分手機尚未讀完 PDF 就會變成空白。
@@ -63198,12 +63255,12 @@ async function dsRotatePreview(preview, rot) {
   } catch (_) { return preview; }
 }
 /* 手機:每張圖面讀預覽 JPG;沒有預覽圖的舊檔在電腦上才用 pdf.js 直接轉(手機直接轉會當機) */
-async function dsRowsToImagesLite(rows, onProgress) {
+async function dsRowsToImagesLite(rows, onProgress, files = null) {
   const docs = new Map(), images = [];
   try {
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index];
-      const file = dsFiles.find(item => item.id === row.file_id) || dsAllFiles.find(item => item.id === row.file_id);
+      const file = (files || dsFiles).find(item => item.id === row.file_id) || dsAllFiles.find(item => item.id === row.file_id);
       if (!file) throw new Error('找不到第 ' + row.page_no + ' 頁所屬 PDF。');
       let preview = await dsLoadPreviewImage(file, Number(row.page_no));
       if (preview && dsPageRot(file, row.page_no)) preview = await dsRotatePreview(preview, dsPageRot(file, row.page_no));
