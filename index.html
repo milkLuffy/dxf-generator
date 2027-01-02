@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2027.01.02.2"/>
+<meta name="sc-version" content="2027.01.02.3"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -34226,8 +34226,9 @@ let inspCompExt = {};   // part_no -> extra obj (含 R0~R6 版次欄位)，供�
 
 // 版次判定:BOM 固定欄位 R0~R6。若被選中構件所有 R 開頭欄位皆無資料 → R0;
 // 否則顯示「有資料的 R 欄位中編號最大的那一個」(即最後一次改版)。
-function inspCompRev(partNo) {
-  const ext = inspCompExt[partNo] || {};
+function inspCompRev(partNo) { return inspRevOfExt(inspCompExt[partNo]); }   // inspCompExt 只有「目前選的工程區」
+function inspRevOfExt(ext) {
+  ext = ext || {};
   let best = -1;
   for (const k in ext) {
     const m = /^R(\d+)$/.exec(k);
@@ -36343,7 +36344,29 @@ async function inspMergeExistingBatchParts(newParts, ctx) {
     + '&proj_num=eq.' + encodeURIComponent(ctx.projNum)
     + '&order=id.asc';
   const r = await sbFetch(url);
-  const rows = Array.isArray(r.data) ? r.data : [];
+  if (!r.ok || !Array.isArray(r.data)) throw new Error('讀不到這個流水號原有的構件，請稍後再試');   // 不能當成空的,否則 Word 會少掉原有構件
+  const rows = r.data;
+  // 原有構件可能在別的工程區:版次要查它自己那一區(inspCompExt 只有目前這區,查不到會印成 R0);
+  // 有無板、UT 沿用上次產單的快照(一律當有板的話,無板構件的非破壞檢查會勾錯)。
+  const pk = (part, zone) => String(part||'').trim() + '|' + String(zone||'').trim();
+  const revBy = new Map(), snapBy = new Map(), noBoard = [];
+  if (rows.length) {
+    const zoneIds = new Map();
+    (inspZones || []).forEach(z => zoneIds.set(String(z.id), z.zone_code));
+    const codes = new Set(rows.map(x => String(x.zone_code||'').trim()));
+    const ids = [...zoneIds.keys()].filter(id => codes.has(String(zoneIds.get(id)||'').trim()));
+    const names = [...new Set(rows.map(x => x.part_no).filter(Boolean))].map(n => '"' + String(n).replace(/"/g,'\\"') + '"').join(',');
+    const [er, sr] = await Promise.all([
+      ids.length ? sbFetch('/rest/v1/component_ext?select=zone_id,part_no,extra&zone_id=in.(' + ids.join(',') + ')&part_no=in.(' + encodeURIComponent(names) + ')') : Promise.resolve({ok:true,data:[]}),
+      sbFetch('/rest/v1/inspection_reports?select=snapshot&report_date=eq.' + encodeURIComponent(ctx.date)
+        + '&proj_num=eq.' + encodeURIComponent(ctx.projNum) + '&serial_no=eq.' + encodeURIComponent(ctx.docNo) + '&limit=1')
+    ]);
+    if (!er.ok || !Array.isArray(er.data)) throw new Error('讀不到原有構件的版次，請稍後再試');
+    if (!sr.ok || !Array.isArray(sr.data)) throw new Error('讀不到原有構件的有無板紀錄，請稍後再試');
+    er.data.forEach(e => revBy.set(pk(e.part_no, zoneIds.get(String(e.zone_id))), inspRevOfExt(e.extra)));
+    const snap = sr.data[0] && sr.data[0].snapshot;
+    ((snap && snap.parts) || []).forEach(x => snapBy.set(pk(x.part_no, x.zone_code), x));
+  }
   const merged = [], byKey = new Map();
   const add = (c, qty, isExisting) => {
     const key = [c.part_no||'',c._zone_code||'',c.drawing_no||'',c.spec||''].join('|');
@@ -36352,9 +36375,11 @@ async function inspMergeExistingBatchParts(newParts, ctx) {
     const item = Object.assign({}, c, {_inspQty:qty});
     if (isExisting) {
       const prefix = ((item.spec||'').match(/^[A-Za-z]+/) || [''])[0];
-      item._board = item._board || (prefix ? prefix + '有板' : '');
-      item._utList = Array.isArray(item._utList) ? item._utList : [];
-      item._rev = item._rev || inspCompRev(item.part_no || '');
+      const k = pk(item.part_no, item._zone_code), old = snapBy.get(k) || {};
+      if (!old.board) noBoard.push(item.part_no);   // 沒有快照可查:先當有板,產單後提醒核對
+      item._board = old.board || (prefix ? prefix + '有板' : '');
+      item._utList = Array.isArray(old.ut_list) ? old.ut_list : [];
+      item._rev = revBy.get(k) || old.rev || 'R0';
     }
     byKey.set(key, item); merged.push(item);
   };
@@ -36364,6 +36389,7 @@ async function inspMergeExistingBatchParts(newParts, ctx) {
     _proc_code:row.proc_code||''
   }, 1, true));
   newParts.forEach(c => add(c, Math.max(1,parseInt(c._inspQty)||1), false));
+  merged.noBoard = noBoard;
   return merged;
 }
 
@@ -36845,6 +36871,9 @@ async function _generateInspectionRun() {
     if (realChecked.length && inspLastArchiveState && !inspLastArchiveState.ok) {
       setInspStatus('⚠ Word 已產生，但雲端備份失敗：' + inspLastArchiveState.error + '。請保留本機檔案並確認已執行 inspection_reports_migration.sql。' + inspAttachSummary(), false);
     }
+
+    if (wordChecked.noBoard && wordChecked.noBoard.length)
+      alert('這張單原有的 ' + wordChecked.noBoard.join('、') + ' 查不到上次的有／無板紀錄，Word 先當「有板」。\n請核對第一頁備註和檢驗明細表的非破壞檢查。');
 
     // 及時重新整理「可報數量」(重讀每日產量) + 預報暫存區
     try { await inspLoadComponents(); } catch(e) {}
