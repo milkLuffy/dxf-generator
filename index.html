@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2026.12.31.3"/>
+<meta name="sc-version" content="2027.01.02.1"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -2517,6 +2517,15 @@ body.lc-dragging *{cursor:grabbing!important}
 .ship-wait-t{font-family:var(--mono);font-size:12px;color:var(--text2);margin-right:auto}
 .ship-wait-x{border:0;background:none;color:var(--text3);cursor:pointer;padding:2px 4px}
 .ship-wait-note{font-size:12px;color:var(--text3)}
+.ship-bed-h.lock{cursor:default}
+.ship-bed-recv,.ship-bed-n,.ship-bed-disp{white-space:nowrap}
+.ship-lock{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:4px;background:var(--yellow,#f5b83d);color:var(--bg2)}
+.ship-lock svg{width:80%;height:80%}
+.ship-bed-h .ship-lock{width:18px;height:18px}
+.ship-part-sent{display:inline-flex;align-items:center;gap:4px;color:var(--text3);cursor:pointer}
+.ship-sent-h{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:40px;padding:6px 12px;border:1px dashed var(--yellow,#f5b83d);border-radius:10px;background:none;color:var(--text);font-size:13px;font-weight:700;text-align:left;cursor:pointer;flex:0 0 auto}
+.ship-sent-h>span:last-child{margin-left:auto;font-weight:400;font-size:12px;color:var(--text2)}
+@media(max-width:600px){.ship-bed-h{flex-wrap:wrap;gap:4px 10px}}
 .ship-bed-disp{font-size:11px;font-weight:700;color:var(--yellow,#f5b83d);border:1px solid currentColor;border-radius:999px;padding:1px 7px}
 .ship-dash-wait{padding:5px 8px;margin-bottom:2px;border-radius:var(--rad);background:rgba(245,184,61,.12);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer}
 .ship-dash-wait .ship-wait-t{margin:0}
@@ -38947,16 +38956,19 @@ async function openShipBoard(reload, pickKey){
     if(myGen!==shipLoadGen) return;   // 中途按了「重新載入」,交給新的那次畫
     if(typeof shipDashRender==='function') shipDashRender();
   }
-  if(pickKey && shipGroupBed(pickKey)!=='未排柱位' && shipBoardRows.some(r=>shipGroupKey(r)===pickKey)){ shipBoardSel={}; shipToggleBed(pickKey,true); }
+  const pickRows=pickKey?shipBoardRows.filter(r=>shipGroupKey(r)===pickKey):[];
+  if(pickRows.length&&pickRows.every(shipIsSent)) shipSentOpen=true;   // 點的那組已經全派了:展開已派車區給他看,不勾
+  if(pickRows.some(r=>!shipIsSent(r)) && shipGroupBed(pickKey)!=='未排柱位'){ shipBoardSel={}; shipToggleBed(pickKey,true); }
   else shipRender();
-  if(pickKey){ const el=[...document.querySelectorAll('#ship-body .ship-bed-h input')].find(i=>i.dataset.key===pickKey); if(el) el.closest('.ship-bed').scrollIntoView({block:'nearest'}); }
+  if(pickKey){ const el=[...document.querySelectorAll('#ship-body .ship-bed-h[data-key]')].find(i=>i.dataset.key===pickKey); if(el) el.closest('.ship-bed').scrollIntoView({block:'nearest'}); }
 }
 // 主頁「待出貨」分頁:每個柱位＋受檢時間一行摘要,點了開看板並先勾好那一組
 function shipDashSummary(){
   const groups=new Map();
   shipBoardRows.forEach(r=>{
     const k=shipGroupKey(r);
-    const g=groups.get(k)||{key:k,bed:r.bed,recv:r.recv||'',beam:0,col:0,projs:new Set()};
+    const g=groups.get(k)||{key:k,bed:r.bed,recv:r.recv||'',beam:0,col:0,projs:new Set(),list:[]};
+    g.list.push(r);
     if(r.col) g.col+=r.qty; else g.beam+=r.qty;
     g.projs.add(r.proj);
     groups.set(k,g);
@@ -38971,7 +38983,7 @@ function shipDashRender(){
   const waitHtml=shipDispatches.length?('<div class="ship-dash-wait" onclick="openShipBoard()" title="點開看板按「車到了」">等車中 '+shipDispatches.length+' 趟 · 最久 <span class="ship-wait-t'+(shipIsLate(shipDispatches[0])?' late':'')+'" data-short="1" data-at="'+esc(shipDispatches[0].dispatched_at)+'">已等 '+shipWaitTxt(shipDispatches[0].dispatched_at)+'</span></div>'):'';
   if(!list.length){ box.innerHTML=waitHtml+'<span style="color:var(--text3);font-size:13px">目前沒有已報驗、待出貨的構件</span>'; return; }
   box.innerHTML=waitHtml+list.map(g=>'<div class="ship-dash-item" data-key="'+esc(g.key)+'" onclick="openShipBoard(false,this.dataset.key)" title="點一下開啟待出貨看板">'
-      +'<span class="ship-dash-bed">'+esc(g.bed)+'</span>'+(shipBedDispatch(g.bed).length?'<span class="ship-dash-disp">已派</span>':'')
+      +'<span class="ship-dash-bed">'+esc(g.bed)+'</span>'+(st=>st.n?'<span class="ship-dash-disp">'+(st.all?'已派':'部分已派')+'</span>':'')(shipSentInfo(g.list))
       +'<span class="ship-dash-n">'+[g.beam?'樑 '+g.beam:'',g.col?'柱 '+g.col:''].filter(Boolean).join('・')+'</span>'
       +'<span class="ship-dash-proj">'+esc([...g.projs].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).join('、'))+'</span>'
       +'<span class="ship-dash-recv">'+(g.recv?'受檢 '+esc(g.recv):'')+'</span>'
@@ -38993,22 +39005,26 @@ function shipRender(){
   shipBoardRows.forEach(r=>{ const k=shipGroupKey(r); if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(r); });
   const order=[...groups.keys()].sort(shipGroupOrder);
   const total=shipBoardRows.reduce((a,r)=>a+r.qty,0), bedCnt=new Set(shipBoardRows.map(r=>r.bed)).size;
-  const sum=document.getElementById('ship-sum'); if(sum) sum.textContent=total?('共 '+total+' 支 · '+bedCnt+' 個柱位'):'';
+  const sum=document.getElementById('ship-sum'); if(sum) { const sentN=shipSentInfo(shipBoardRows).n; sum.textContent=total?('共 '+total+' 支 · '+bedCnt+' 個柱位'+(sentN?' · 還沒派 '+(total-sentN)+' 支':'')):''; }
   if(!order.length){ body.innerHTML=shipWaitBoxHtml()+'<div class="empty-state">目前沒有已報驗、待出貨的構件<br>要叫料進廠請切到上面的「進料派車」</div>'; shipBuildMsg(); return; }
-  body.innerHTML=shipWaitBoxHtml()+order.map(key=>{
-    const list=groups.get(key), sel=shipBoardSel[key]||{}, bed=shipGroupBed(key), recv=shipGroupRecv(key);
+  // 已經派車的構件不能再勾(勾著的也拿掉),免得同一支派兩次
+  Object.keys(shipBoardSel).forEach(k=>{ const s=shipBoardSel[k]; if(!s.on) return;
+    (groups.get(k)||[]).forEach(r=>{ if(s.pick&&s.pick[r.id]&&shipIsSent(r)) delete s.pick[r.id]; });
+    if(!Object.keys(s.pick||{}).length) s.on=false; });
+  const groupHtml=key=>{
+    const list=groups.get(key), sent=shipSentInfo(list), sel=shipBoardSel[key]||{}, bed=shipGroupBed(key), recv=shipGroupRecv(key);
     const k=esc(key), noBed=bed==='未排柱位';
     const projs=new Map(); list.forEach(r=>{ if(!projs.has(r.proj)) projs.set(r.proj,[]); projs.get(r.proj).push(r); });
     let h='<div class="ship-bed'+(sel.on?' on':'')+'">'
-      +'<label class="ship-bed-h"><input type="checkbox"'+(sel.on?' checked':'')+(noBed?' disabled title="未排柱位,無法產生派車訊息"':'')+' data-key="'+k+'" onchange="shipToggleBed(this.dataset.key,this.checked)">'
+      +(sent.all?'<div class="ship-bed-h lock" data-key="'+k+'">'+SHIP_LOCK:'<label class="ship-bed-h" data-key="'+k+'"><input type="checkbox"'+(sel.on?' checked':'')+(noBed?' disabled title="未排柱位,無法產生派車訊息"':'')+' data-key="'+k+'" onchange="shipToggleBed(this.dataset.key,this.checked)">')
       +'<b>'+esc(bed)+'</b>'+(recv?'<span class="ship-bed-recv">受檢 '+esc(recv)+'</span>':'')
-      +(shipBedDispatch(bed).length?'<span class="ship-bed-disp">已派車 '+shipBedDispatch(bed).map(d=>shipHm(d.dispatched_at)+(shipIsMulti(d)?' 第'+d.trip_no+'車':'')).join('、')+'</span>':'')
-      +'<span class="ship-bed-n" data-key="'+k+'">'+shipBedCountTxt(key)+'</span></label>';
+      +(sent.n?'<span class="ship-bed-disp">已派'+(sent.all?'車':' '+sent.n+' 支')+' '+esc(sent.txt)+'</span>':'')
+      +'<span class="ship-bed-n" data-key="'+k+'">'+shipBedCountTxt(key)+'</span>'+(sent.all?'</div>':'</label>');
     [...projs.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).forEach(pj=>{
       const pr=projs.get(pj);
       h+='<div class="ship-proj"><div class="ship-proj-h"><b>'+esc(pj)+'</b></div>';
       const beams=pr.filter(r=>!r.col), cols=pr.filter(r=>r.col);
-      const chk=r=>'<label><input type="checkbox"'+(sel.on&&sel.pick&&sel.pick[r.id]?' checked':'')+(noBed?' disabled':'')
+      const chk=r=>shipIsSent(r)?'<span class="ship-part-sent" title="已派車,要改請按上面那趟的「編輯構件」" onclick="shipSentTip()">'+SHIP_LOCK+(r.col?'柱 ':'')+esc(r.part)+(r.qty>1?' ×'+r.qty:'')+'</span>':'<label><input type="checkbox"'+(sel.on&&sel.pick&&sel.pick[r.id]?' checked':'')+(noBed?' disabled':'')
         +' data-key="'+k+'" data-id="'+esc(r.id)+'" onchange="shipTogglePart(this.dataset.key,this.dataset.id,this.checked)">'
         +(r.col?'柱 ':'')+esc(r.part)+(r.qty>1?' ×'+r.qty:'')+'</label>';
       if(beams.length) h+='<div class="ship-parts ship-cols">'+beams.map(chk).join('')+'</div>';
@@ -39016,7 +39032,15 @@ function shipRender(){
       h+='</div>';
     });
     return h+'</div>';
-  }).join('');
+  };
+  // 全部派完的組收到最下面,上面只留還要派的
+  const isAll=key=>shipSentInfo(groups.get(key)).all;
+  const todo=order.filter(k=>!isAll(k)), done=order.filter(isAll);
+  const doneN=done.reduce((a,k)=>a+groups.get(k).reduce((x,r)=>x+r.qty,0),0);
+  body.innerHTML=shipWaitBoxHtml()
+    +(todo.length?todo.map(groupHtml).join(''):'<div class="empty-state">待出貨的都已經派車了</div>')
+    +(done.length?'<button type="button" class="ship-sent-h" aria-expanded="'+shipSentOpen+'" onclick="shipSentToggle()">'+SHIP_LOCK+'已派車,等車到 '+doneN+' 支<span>'+(shipSentOpen?'收起':'展開')+'</span></button>'
+      +(shipSentOpen?done.map(groupHtml).join(''):''):'');
   shipBuildMsg();
 }
 // 柱位標題右邊的支數:沒勾就顯示總數,勾了顯示「勾的/總數」
@@ -39028,7 +39052,7 @@ function shipBedCountTxt(key){
   return [txt(beams,'樑'),txt(cols,'柱')].filter(Boolean).join(' · ');
 }
 window.shipToggleBed=function(key,on){
-  const list=shipBoardRows.filter(r=>shipGroupKey(r)===key);
+  const list=shipBoardRows.filter(r=>shipGroupKey(r)===key&&!shipIsSent(r));   // 已派的不再勾
   const sel=shipBoardSel[key]||(shipBoardSel[key]={pick:{}});
   sel.on=!!on;
   if(on){ sel.pick={}; list.forEach(r=>{ sel.pick[r.id]=true; }); }   // 勾柱位時樑、柱都預設全勾,不出的再取消
@@ -39037,7 +39061,7 @@ window.shipToggleBed=function(key,on){
 // 逐支勾(樑、柱共用):只更新訊息與標題支數,不整塊重畫,免得勾到一半跳掉
 // 柱位沒勾也能直接點構件:點了就自動勾這個柱位(只算點的那幾支);整個柱位都取消了,柱位也跟著取消
 window.shipTogglePart=function(key,id,on){
-  const r=shipBoardRows.find(x=>String(x.id)===String(id)); if(!r) return;
+  const r=shipBoardRows.find(x=>String(x.id)===String(id)); if(!r||shipIsSent(r)) return;
   let sel=shipBoardSel[key];
   if(!sel||!sel.on){
     if(!on) return;
@@ -39129,7 +39153,26 @@ function shipDispatchLabel(d){
   if(d.kind!=='col'&&shipIsMulti(d)) return 'C棟'+(d.beds||[]).join('.')+' · '+shipTripTxt(d);
   return 'C棟'+(d.beds||[]).join('.')+(d.kind==='col'?(' · '+(d.col_qty||0)+' 支柱子'):(' · '+(d.cars||0)+' 車'));
 }
-function shipBedDispatch(bed){ return shipDispatches.filter(d=>!shipIsIn(d)&&(d.beds||[]).includes(bed)); }   // 柱位上的「已派車」只算出貨
+// 這支構件在哪幾趟等車中的出貨裡(逐支看 layout_ids,不看柱位:同柱位別的受檢時段、後來才報驗的不能跟著算已派)。
+// 舊紀錄沒記 layout_ids 的,才退回看柱位＋樑/柱。
+function shipPartDispatch(r){
+  return shipDispatches.filter(d=>{
+    if(shipIsIn(d)) return false;
+    const ids=d.layout_ids||[];
+    return ids.length?ids.some(x=>String(x)===String(r.id)):((d.beds||[]).includes(r.bed)&&(d.kind==='col')===!!r.col);
+  });
+}
+function shipIsSent(r){ return shipPartDispatch(r).length>0; }
+// 一組構件的派車狀態:n=已派支數、all=全部都派了、txt=派車時間
+function shipSentInfo(list){
+  const ds=new Map(); let n=0, total=0;
+  list.forEach(r=>{ const a=shipPartDispatch(r); total+=r.qty; if(a.length) n+=r.qty; a.forEach(d=>ds.set(d.id,d)); });
+  return {n:n, all:total>0&&n===total, txt:[...ds.values()].map(d=>shipHm(d.dispatched_at)+(shipIsMulti(d)?' 第'+d.trip_no+'車':'')).join('、')};
+}
+const SHIP_LOCK='<span class="ship-lock"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg></span>';
+let shipSentOpen=false;   // 「已派車,等車到」那一區有沒有展開
+window.shipSentToggle=function(){ shipSentOpen=!shipSentOpen; shipRender(); };
+window.shipSentTip=function(){ if(typeof showToast==='function') showToast('這支已經派車了;要加減構件請按上面那趟的「編輯構件」'); };
 async function shipRecordDispatch(txt){
   const meta=shipLastMeta; if(!meta) return;
   if(shipLastRecorded.txt===txt && Date.now()-shipLastRecorded.at<10*60000) return;   // 同一則訊息 10 分鐘內重複複製不重記
@@ -42632,7 +42675,7 @@ function attLineBlock(iso, title, recs, field, withLeave){
   if(withLeave){
     const lv=new Map();   // 同樣的假別(含時數)併成一行:*綮予.蘇提拉，病假
     rows.forEach(x=>{
-      const t=String(x.r.leave_type||'').trim(); if(!t) return;
+      const t=String(x.r.leave_type||'').trim(); if(!t||t==='國定假日') return;   // 國定假日大家都放,不列名單
       const h=+x.r.leave_hours||0;
       const key=t+((h>0&&h<8)?attN(h)+'小時':'');
       if(!lv.has(key)) lv.set(key,[]);
