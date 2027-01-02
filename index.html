@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2027.01.02.3"/>
+<meta name="sc-version" content="2027.01.02.4"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -35901,6 +35901,80 @@ function inspFitDetailPage(xml) {
   return out + xml.slice(pos);
 }
 
+// ── 產單後的跑版檢查 ──
+// 瀏覽器數不到 Word 的實際頁數,所以依 欄寬／字級／字型／列高 估每一頁的高度,超過可用高度就算跑版。
+// 沒裝的字型(標楷體、新細明體以外,例如華康楷書體W4)換字後會變高,用較高的係數估,寧可先提醒。
+// 回傳問題清單(空陣列=正常)。換範本、構件編號太多太長、工程名稱太長都會在這裡被抓到。
+function inspLayoutCheck(xml, wantTables) {
+  const issues = [], num = (s, re) => { const m = s.match(re); return m ? +m[1] : 0; };
+  const body = xml.slice(xml.indexOf('<w:body>') + 8).replace(/<mc:AlternateContent>[\s\S]*?<\/mc:AlternateContent>/g, '');
+  const sect = (body.match(/<w:sectPr[\s\S]*?<\/w:sectPr>/g) || []).pop() || '';
+  const pageH = (num(sect, /<w:pgSz[^>]*w:h="(\d+)"/) || 16838) - num(sect, /<w:pgMar[^>]*w:top="(\d+)"/) - num(sect, /<w:pgMar[^>]*w:bottom="(\d+)"/);
+  const pageW = (num(sect, /<w:pgSz[^>]*w:w="(\d+)"/) || 11906) - num(sect, /<w:pgMar[^>]*w:left="(\d+)"/) - num(sect, /<w:pgMar[^>]*w:right="(\d+)"/);
+  const grid = num(sect, /<w:docGrid[^>]*w:linePitch="(\d+)"/) || 360;
+  const PARA = /<w:p(?: [^>]*)?>[\s\S]*?<\/w:p>/g;
+  const paraH = (p, width, inCell) => {
+    const ppr = (p.match(/<w:pPr>[\s\S]*?<\/w:pPr>/) || [''])[0], runs = p.slice(p.indexOf(ppr) + ppr.length).match(/<w:r(?: [^>]*)?>[\s\S]*?<\/w:r>/g) || [];
+    let len = 0, sz = 0, tall = false;
+    runs.forEach(r => {
+      const t = xmlGetText(r); if (!t) return;
+      const z = num(r, /<w:sz w:val="(\d+)"/) || 24; sz = Math.max(sz, z);
+      for (const ch of t) len += (ch.charCodeAt(0) < 256 ? 0.5 : 1) * z * 10;
+    });
+    if (!sz) { sz = num(ppr, /<w:sz w:val="(\d+)"/) || 24; tall = /華康/.test(ppr); }
+    let line = sz * 10 * (tall ? 1.75 : 1.3);
+    if (!inCell && !/<w:snapToGrid w:val="0"\/>/.test(ppr)) line = Math.ceil(line / grid - 0.15) * grid;
+    return Math.max(1, Math.ceil(len / Math.max(200, width) - 0.02)) * line + num(ppr, /<w:spacing[^>]*w:before="(\d+)"/) + num(ppr, /<w:spacing[^>]*w:after="(\d+)"/);
+  };
+  const tblH = rows => {
+    const hs = [], merged = {};   // merged:欄位起點 → {from, need},直向合併格跨好幾列,內容比那幾列加起來高時由最後一列撐開
+    const settle = (k, last) => { const g = merged[k]; if (!g) return; delete merged[k];
+      const sum = hs.slice(g.from, last + 1).reduce((x, y) => x + y, 0); if (g.need > sum) hs[last] += g.need - sum; };
+    rows.forEach((row, i) => {
+      const exact = /<w:trHeight[^>]*w:hRule="exact"/.test(row);
+      let max = num(row, /<w:trHeight[^>]*w:val="(\d+)"/), col = 0;
+      const begin = [], cont = new Set();
+      (row.match(/<w:tc>[\s\S]*?<\/w:tc>/g) || []).forEach(c => {
+        const at = col; col += num(c, /<w:gridSpan w:val="(\d+)"/) || 1;
+        const vm = c.match(/<w:vMerge([^>]*)\/>/);
+        if (vm && !/restart/.test(vm[1])) { cont.add(String(at)); return; }
+        const need = (c.match(PARA) || []).reduce((x, p) => x + paraH(p, num(c, /<w:tcW w:w="(\d+)"/) - 56, true), 0);
+        if (vm) begin.push([at, need]); else if (!exact) max = Math.max(max, need);
+      });
+      Object.keys(merged).forEach(k => { if (!cont.has(k)) settle(k, i - 1); });
+      hs.push(max + (exact ? 0 : 10));
+      begin.forEach(([at, need]) => { merged[at] = { from: i, need: need }; });
+    });
+    Object.keys(merged).forEach(k => settle(k, rows.length - 1));
+    return hs.reduce((x, y) => x + y, 0);
+  };
+  // 依序走過段落與表格,遇到分頁就換下一頁
+  const pages = [{ h: 0, name: '' }], BLOCK = /<w:tbl>[\s\S]*?<\/w:tbl>|<w:p(?: [^>]*)?>[\s\S]*?<\/w:p>/g;
+  let m, tables = 0, titles = 0;
+  while ((m = BLOCK.exec(body))) {
+    const b = m[0];
+    if (b.startsWith('<w:tbl>')) {
+      tables++;
+      const rows = b.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g) || [];
+      if (xmlGetText(b).indexOf('合計請驗量') >= 0) {
+        const fixed = rows.filter(r => /是\([^)]*\)否\(/.test(xmlGetText(r)) && /w:hRule="exact"/.test(r)).length;
+        if (fixed !== 20) issues.push('檢驗明細表的 20 列沒有固定列高(範本可能換過)');
+      }
+      pages[pages.length - 1].h += tblH(rows);
+      continue;
+    }
+    const txt = xmlGetText(b).replace(/\s/g, ''), big = Math.max(0, ...(b.match(/<w:sz w:val="(\d+)"/g) || []).map(x => +x.replace(/\D/g, ''))) >= 36;
+    if (/<w:br w:type="page"\/>|<w:pageBreakBefore\/>/.test(b)) pages.push({ h: 0, name: '' });
+    const pg = pages[pages.length - 1];
+    if (txt && big) { titles++; if (pg.name) issues.push('「' + txt + '」沒有從新的一頁開始'); else pg.name = txt; }
+    pg.h += paraH(b, pageW);
+  }
+  if (wantTables && tables !== wantTables) issues.push('表格應有 ' + wantTables + ' 張,實際 ' + tables + ' 張');
+  pages.forEach((p, i) => { if (p.h > pageH) issues.push('第 ' + (i + 1) + ' 頁「' + (p.name || '未命名') + '」內容太高,會被擠到下一頁(超出約 ' + Math.ceil((p.h - pageH) / 567 * 10) / 10 + ' 公分)'); });
+  inspLayoutCheck.last = pages.map(p => Math.round(p.h / pageH * 100));
+  return issues;
+}
+
 // ── 申驗單 Word 組建(共用引擎)──────────────────────────────────────────
 // 「首次報驗」與「補報驗(預報構件)」兩條路徑共用同一份組單邏輯。
 // checked：構件陣列(需含 part_no/spec/drawing_no/_inspQty/_board/_utList/_zone_code/_sub;
@@ -36501,7 +36575,11 @@ async function inspBuildDocx(checked, ctx) {
   });
   doc.render(data);
   const outZip = doc.getZip();
-  outZip.file('word/document.xml', inspFitDetailPage(outZip.file('word/document.xml').asText()));
+  const fitXml = inspFitDetailPage(outZip.file('word/document.xml').asText());
+  outZip.file('word/document.xml', fitXml);
+  let layoutIssues = [];
+  try { layoutIssues = inspLayoutCheck(fitXml, nPages * 2 + 1 + ((ndtParts.length || anyUTPart) ? 1 : 0)); }
+  catch (e) { console.warn('報驗單跑版檢查失敗', e); layoutIssues = ['跑版檢查沒有跑完(' + (e.message || e) + '),請打開 Word 看一下版面']; }
   inspForceBlackZipText(outZip);
   // 一定要壓縮:沒加 compression 時 PizZip 用 STORE(不壓縮),每份申驗單約 700 KB,壓縮後約 1/10,存檔(inspection-reports)才不會吃光空間
   const out = doc.getZip().generate({
@@ -36512,6 +36590,10 @@ async function inspBuildDocx(checked, ctx) {
   const ymd = String(today.getFullYear()) + String(today.getMonth()+1).padStart(2,'0') + String(today.getDate()).padStart(2,'0');
   const fname = (ctx.proj_no || '申驗單') + '_申驗單_' + ymd + '_' + docNo + (ctx.fnameSuffix || '') + '.docx';
   const saveResult = await inspSaveDocx(out, fname, ctx.proj_no || '');
+  if (layoutIssues.length) {   // 有跑版就馬上通知:畫面跳提醒,同時記進錯誤紀錄(系統健康頁看得到)
+    try { window.errlogPush && window.errlogPush({kind:'layout', message:'報驗單可能跑版 ' + fname + ':' + layoutIssues.join(' / '), source:'inspLayoutCheck'}); } catch (e) {}
+    alert('這張報驗單可能跑版,送出前請先打開 Word 確認:\n' + fname + '\n\n・' + layoutIssues.join('\n・'));
+  }
   inspLastAttachState = null;
   const attachBox = document.getElementById('insp-attach-result');
   if (attachBox) { attachBox.style.display = 'none'; attachBox.innerHTML = ''; }
