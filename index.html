@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2027.01.02.1"/>
+<meta name="sc-version" content="2027.01.02.2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -35861,6 +35861,45 @@ function inspLockTableWidths(xml) {
   });
 }
 
+// 檢驗明細表(第3頁)固定在一頁內。
+// 範本 20 列明細沒設列高,「備註」格又是 13pt 華康楷書體W4:沒裝這字型的電腦(例如 Mac)換成別的字型後列變高,
+// 整張表多出一截,表格下方的「本單流程…NFP0716-23A」就被擠到下一頁。
+// 所以 20 列明細改成固定列高(不再受字型影響),太長的編號縮字級免得被切掉,並拿掉頁尾後面用來湊版面的空白段落。
+// 在 render 之後呼叫(要看實際文字長度)。
+const INSP_DETAIL_ROW_H = 400;   // twips,20pt
+function inspFitDetailPage(xml) {
+  const TBL = /<w:tbl>[\s\S]*?<\/w:tbl>/g;
+  let out = '', pos = 0, m;
+  while ((m = TBL.exec(xml))) {
+    if (xmlGetText(m[0]).indexOf('合計請驗量') < 0) continue;
+    const tbl = m[0].replace(/<w:tr[ >][\s\S]*?<\/w:tr>/g, function(row) {
+      if (!/是\([^)]*\)否\(/.test(xmlGetText(row))) return row;   // 只動明細列
+      const h = '<w:trHeight w:val="' + INSP_DETAIL_ROW_H + '" w:hRule="exact"/>';
+      row = row.replace(/<w:trHeight[^>]*\/>/g, '');
+      row = /<w:trPr>/.test(row) ? row.replace('</w:trPr>', h + '</w:trPr>') : row.replace(/^(<w:tr(?: [^>]*)?>)/, '$1<w:trPr>' + h + '</w:trPr>');
+      return row.replace(/<w:tc>[\s\S]*?<\/w:tc>/g, function(cell) {
+        const t = xmlGetText(cell), w = (cell.match(/<w:tcW w:w="(\d+)"/) || [])[1];
+        if (!t || !w || /是\(/.test(t)) return cell;
+        let em = 0; for (const ch of t) em += ch.charCodeAt(0) < 256 ? 0.5 : 1;
+        const fit = Math.floor((w - 56) / 10 / em);   // 一行放得下的最大字級(half-points)
+        if (fit >= 24) return cell;
+        const sz = Math.max(10, fit), tag = '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/>';
+        return cell.replace(/<w:r(?: [^>]*)?>[\s\S]*?<\/w:r>/g, r => r.replace(/<w:rPr>([\s\S]*?)<\/w:rPr>/, (x, inner) => '<w:rPr>' + inner.replace(/<w:szC?s? [^>]*\/>/g, '') + tag + '</w:rPr>'));
+      });
+    });
+    out += xml.slice(pos, m.index) + tbl;
+    pos = m.index + m[0].length;
+    // 表格後到下一張大標題之間的空白段落(沒有文字、圖、分頁、節設定)拿掉
+    let next = inspNextTitleStart(xml, pos);
+    if (next < 0) next = xml.lastIndexOf('<w:sectPr');   // 沒有第4頁(NDT)時,這頁就是最後一頁
+    if (next > pos) {
+      out += xml.slice(pos, next).replace(/<w:p(?: [^>]*)?>[\s\S]*?<\/w:p>/g, p => /<w:(?:t|sym|br|drawing|pict|object|sectPr)[ >\/]/.test(p) ? p : '');
+      pos = next;
+    }
+  }
+  return out + xml.slice(pos);
+}
+
 // ── 申驗單 Word 組建(共用引擎)──────────────────────────────────────────
 // 「首次報驗」與「補報驗(預報構件)」兩條路徑共用同一份組單邏輯。
 // checked：構件陣列(需含 part_no/spec/drawing_no/_inspQty/_board/_utList/_zone_code/_sub;
@@ -36435,7 +36474,9 @@ async function inspBuildDocx(checked, ctx) {
     nullGetter: function() { return ''; }
   });
   doc.render(data);
-  inspForceBlackZipText(doc.getZip());
+  const outZip = doc.getZip();
+  outZip.file('word/document.xml', inspFitDetailPage(outZip.file('word/document.xml').asText()));
+  inspForceBlackZipText(outZip);
   // 一定要壓縮:沒加 compression 時 PizZip 用 STORE(不壓縮),每份申驗單約 700 KB,壓縮後約 1/10,存檔(inspection-reports)才不會吃光空間
   const out = doc.getZip().generate({
     type: 'blob',
