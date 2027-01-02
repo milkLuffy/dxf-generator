@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png"/>
 <meta name="theme-color" content="#1f7a55"/>
-<meta name="sc-version" content="2027.01.02.4"/>
+<meta name="sc-version" content="2027.01.02.5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="鎮山工程"/>
@@ -35867,6 +35867,12 @@ function inspLockTableWidths(xml) {
 // 整張表多出一截,表格下方的「本單流程…NFP0716-23A」就被擠到下一頁。
 // 所以 20 列明細改成固定列高(不再受字型影響),太長的編號縮字級免得被切掉,並拿掉頁尾後面用來湊版面的空白段落。
 // 在 render 之後呼叫(要看實際文字長度)。
+// 報驗單只留 Mac 和 Windows 的 Word 都有的字型。範本裡的華康楷書體W4 等字型兩邊都沒裝,會各自換成不同的字,
+// 行高跟著不同 → 同一份檔 Windows 4 頁、Mac 5 頁。不在清單裡的一律改標楷體。
+const INSP_SAFE_FONTS = /^(標楷體|新細明體|細明體|Times New Roman|Arial|Calibri|Symbol|Wingdings( [23])?)$/;
+function inspSafeFonts(xml) {
+  return xml.replace(/<w:rFonts[^>]*>/g, f => f.replace(/ w:(ascii|eastAsia|hAnsi|cs)="([^"]*)"/g, (m, k, name) => INSP_SAFE_FONTS.test(name) ? m : ' w:' + k + '="標楷體"'));
+}
 const INSP_DETAIL_ROW_H = 400;   // twips,20pt
 function inspFitDetailPage(xml) {
   const TBL = /<w:tbl>[\s\S]*?<\/w:tbl>/g;
@@ -36575,7 +36581,7 @@ async function inspBuildDocx(checked, ctx) {
   });
   doc.render(data);
   const outZip = doc.getZip();
-  const fitXml = inspFitDetailPage(outZip.file('word/document.xml').asText());
+  const fitXml = inspFitDetailPage(inspSafeFonts(outZip.file('word/document.xml').asText()));
   outZip.file('word/document.xml', fitXml);
   let layoutIssues = [];
   try { layoutIssues = inspLayoutCheck(fitXml, nPages * 2 + 1 + ((ndtParts.length || anyUTPart) ? 1 : 0)); }
